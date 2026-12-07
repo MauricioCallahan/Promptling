@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeClaudeAi, parseMcpConfig, parseMcpList, parseMcpStatus, redact, statusLine } from './mcpConfig';
+import { claudeAiArgs, mergeClaudeAi, parseMcpConfig, parseMcpList, parseMcpStatus, redact, statusLine, toolPrefix } from './mcpConfig';
 
 const stdio = { command: 'npx', args: ['-y', 'some-server'], env: { TOKEN: '${TOKEN}' }, extra: { keep: 1 } };
 const http = { type: 'http', url: 'https://example.com/mcp', headers: { Authorization: 'Bearer ${TOKEN}' } };
@@ -140,4 +140,27 @@ test('statusLine for a claude.ai connector says from claude.ai and never mention
   assert.ok(!/mcp\.json|"headers"|"command"/.test(line));
   assert.match(statusLine({ name: 'claude.ai Gmail', status: 'failed', claudeAi: true })!, /reconnect it on claude\.ai/);
   assert.equal(statusLine({ name: 'claude.ai Gmail', status: 'connected', claudeAi: true }), undefined);
+});
+
+test('toolPrefix maps every character outside [A-Za-z0-9_-] to an underscore, and refuses an unsafe result', () => {
+  assert.equal(toolPrefix('claude.ai Gmail'), 'mcp__claude_ai_Gmail');
+  assert.equal(toolPrefix('claude.ai Google Drive'), 'mcp__claude_ai_Google_Drive');
+  assert.equal(toolPrefix('claude.ai Microsoft 365'), 'mcp__claude_ai_Microsoft_365');
+  assert.equal(toolPrefix('a&b"c'), 'mcp__a_b_c'); // never a shell character
+  for (const bad of ['', '_x', '-x']) assert.equal(toolPrefix(bad), undefined);
+  assert.equal(toolPrefix('x'.repeat(200)), undefined);
+});
+test('claudeAiArgs: nothing on gives nothing, one on disallows the other connectors and user servers', () => {
+  const known = [
+    { name: 'claude.ai Gmail', status: 'connected', claudeAi: true as const },
+    { name: 'claude.ai Notion', status: 'connected', claudeAi: true as const },
+    { name: 'claude.ai Google Drive', status: 'needs-auth', claudeAi: true as const },
+    { name: 'mine', status: 'connected', user: true as const },
+    { name: 'x'.repeat(200), status: 'connected', user: true as const },
+  ];
+  assert.deepEqual(claudeAiArgs(known, []), { enabled: [], disallowed: [] });
+  assert.deepEqual(claudeAiArgs([], ['claude.ai Gmail']), { enabled: [], disallowed: [] }); // not known: nothing to turn on
+  assert.deepEqual(claudeAiArgs(known, ['mine', 'echo']), { enabled: [], disallowed: [] }); // only claude.ai names count
+  assert.deepEqual(claudeAiArgs(known, ['claude.ai Gmail', 'claude.ai Gmail']), { enabled: ['claude.ai Gmail'], disallowed: ['mcp__claude_ai_Notion', 'mcp__claude_ai_Google_Drive', 'mcp__mine'] });
+  assert.deepEqual(claudeAiArgs(known.slice(0, 3), ['claude.ai Gmail', 'claude.ai Notion', 'claude.ai Google Drive']).disallowed, []);
 });

@@ -97,7 +97,24 @@ export function mergeClaudeAi(known: McpStatus[], list: McpStatus[]): McpStatus[
   return own.length ? own : known;
 }
 
-const isStrings = (v: unknown): boolean => Array.isArray(v) && v.every((a) => typeof a === 'string');
+// The tool prefix Claude Code gives a server: "mcp__" and its name with every character outside [A-Za-z0-9_-] as "_"
+// ("claude.ai Gmail" -> "mcp__claude_ai_Gmail"). It becomes a shell argument, so anything odd gives undefined.
+export function toolPrefix(name: string): string | undefined {
+  const prefix = `mcp__${name.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+  return /^mcp__[A-Za-z0-9][\w-]{0,127}$/.test(prefix) ? prefix : undefined;
+}
+
+// Which claude.ai connectors are on (by name) and which tool prefixes to disallow: every other known connector and every
+// leaked user-scope server, so their tools (and token cost) never reach the context. Both empty when nothing is on,
+// because --strict-mcp-config then covers it.
+export function claudeAiArgs(known: McpStatus[], on: string[]): { enabled: string[]; disallowed: string[] } {
+  const enabled = [...new Set(known.filter((s) => s.claudeAi && on.includes(s.name)).map((s) => s.name))];
+  if (!enabled.length) return { enabled: [], disallowed: [] };
+  const off = known.filter((s) => (s.claudeAi && !enabled.includes(s.name)) || s.user).map((s) => toolPrefix(s.name));
+  return { enabled, disallowed: [...new Set(off.filter((p): p is string => !!p))] };
+}
+
+const isStrings =(v: unknown): boolean => Array.isArray(v) && v.every((a) => typeof a === 'string');
 
 function checkEntry(name: string, e: unknown): string | undefined {
   if (!e || typeof e !== 'object' || Array.isArray(e)) return `Server "${name}" must be an object.`;

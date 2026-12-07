@@ -216,6 +216,74 @@ test('a chat with an enabled server writes it into mcp-run.json even when nothin
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+const GMAIL = { enabled: ['claude.ai Gmail'], disallowed: ['mcp__claude_ai_Notion', 'mcp__claude_ai_Google_Drive'] };
+test('buildArgs with no connector on equals the args without the option', () => {
+  for (const claudeAi of [undefined, { enabled: [], disallowed: [] }, { enabled: [], disallowed: ['mcp__claude_ai_Notion'] }]) {
+    assert.deepEqual(buildArgs({ claudeAi }), buildArgs());
+    assert.deepEqual(buildArgs({ claudeAi, approvals: 'r.json', servers: ['a'] }), buildArgs({ approvals: 'r.json', servers: ['a'] }));
+  }
+});
+test('buildArgs with a connector on drops only --strict-mcp-config and disallows the ones that are off', () => {
+  const off = buildArgs();
+  const on = buildArgs({ claudeAi: GMAIL });
+  assert.ok(!on.includes('--strict-mcp-config'));
+  assert.equal(on[on.indexOf('--setting-sources') + 1], '');
+  assert.ok(on.includes('--disable-slash-commands'));
+  assert.equal(on[on.indexOf('--disallowedTools') + 1], 'mcp__claude_ai_Notion,mcp__claude_ai_Google_Drive');
+  assert.deepEqual(on.filter((a) => !off.includes(a)), ['--disallowedTools', 'mcp__claude_ai_Notion,mcp__claude_ai_Google_Drive']);
+  assert.ok(!buildArgs({ claudeAi: { enabled: ['claude.ai Gmail'], disallowed: [] } }).includes('--disallowedTools'));
+  assert.ok(!buildArgs({ mode: 'code', claudeAi: GMAIL }).includes('--disallowedTools')); // code mode ignores it
+  assert.deepEqual(buildArgs({ mode: 'code', claudeAi: GMAIL }), buildArgs({ mode: 'code' }));
+});
+test('claude.ai names never reach --allowedTools, even with an allow rule', () => {
+  const a = buildArgs({ tools: { webSearch: true, webFetch: false }, rules: { mcp__claude_ai_Gmail: 'allow' }, approvals: 'r.json', claudeAi: GMAIL });
+  assert.equal(a[a.indexOf('--allowedTools') + 1], 'WebSearch');
+  assert.ok(!a[a.indexOf('--allowedTools') + 1].includes('claude_ai'));
+});
+test('a chat with only a connector on starts the approval session, and waits for the connectors', async () => {
+  const { ApprovalPipe, Approvals } = await import('./approvals');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-claudeai-'));
+  const pipe = new ApprovalPipe();
+  const approvals = new Approvals(pipe, { command: 'app.exe', args: ['server.js'] }, () => {});
+  // A stand-in claude that records the variable and the arguments it was started with.
+  const seen = path.join(dir, 'seen.json');
+  fs.writeFileSync(path.join(dir, 'probe.js'), `require('fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ nb: process.env.MCP_CONNECTION_NONBLOCKING ?? null, args: process.argv.slice(2) }));`);
+  fs.writeFileSync(path.join(dir, 'probe.cmd'), `@node "%~dp0probe.js" %*\r\n`);
+  const run = async (claudeAi?: { enabled: string[]; disallowed: string[] }, mode: 'chat' | 'code' = 'chat') => {
+    fs.rmSync(seen, { force: true });
+    const b = new ClaudeBridge({
+      exe: () => path.join(dir, 'probe.cmd'),
+      cwd: path.join(dir, 'workspace'),
+      sessions: { get: () => undefined, set: () => {} },
+      mode: () => mode,
+      model: () => undefined,
+      tools: () => ({ webSearch: false, webFetch: false }),
+      claudeAi: claudeAi && (() => claudeAi),
+      approvals,
+      runConfigFile: path.join(dir, 'mcp-run.json'),
+      instructions: () => undefined,
+      promptFile: path.join(dir, 'prompt.md'),
+      idleMs: 30_000,
+    });
+    for await (const _ of b.send('c', 'hi', new AbortController().signal)); // eslint-disable-line no-empty
+    return JSON.parse(fs.readFileSync(seen, 'utf8')) as { nb: string | null; args: string[] };
+  };
+  try {
+    const on = await run(GMAIL);
+    assert.equal(on.nb, '0');
+    assert.ok(on.args.includes('--mcp-config') && on.args.includes('--permission-prompt-tool') && !on.args.includes('--strict-mcp-config'));
+    assert.ok(fs.existsSync(path.join(dir, 'mcp-run.json')));
+    for (const none of [undefined, { enabled: [], disallowed: [] }]) {
+      const off = await run(none);
+      assert.equal(off.nb, process.env.MCP_CONNECTION_NONBLOCKING ?? null); // not set by Promptling
+      assert.ok(off.args.includes('--strict-mcp-config') && !off.args.includes('--mcp-config'));
+    }
+    assert.equal((await run(GMAIL, 'code')).nb, process.env.MCP_CONNECTION_NONBLOCKING ?? null); // chat mode only
+  } finally {
+    pipe.dispose();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 test('parseLine: truncated or non-JSON lines are ignored, not thrown', () => {
   for (const line of [delta('cut off').slice(0, 60), '', 'Warning: something on stdout', 'null', '5', '"text"']) assert.equal(parseLine(line), null);
 });

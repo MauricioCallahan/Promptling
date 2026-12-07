@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { approvalRules, connectorSettings, DEFAULT_PET_ID, parseSettings, petSettings, toolSettings, uiSettings } from './settings';
+import { approvalRules, claudeAiSettings, connectorSettings, DEFAULT_PET_ID, parseSettings, petSettings, toolSettings, uiSettings } from './settings';
 
 test('returns a valid settings object', () => {
   assert.deepEqual(parseSettings('{"x":1,"y":2}'), { x: 1, y: 2 });
@@ -72,4 +72,10 @@ test('approval rules drop unsafe names and unknown values, and a bad approval se
   const bad = { 'Web Fetch': 'allow', 'x & calc': 'allow', '--dangerously-skip-permissions': 'allow', '': 'allow', WebSearch: 'yes', Bash: true, WebFetch: 'ask' };
   assert.deepEqual(approvalRules({ tools: { approval: bad } }), { WebFetch: 'ask' });
   for (const approval of ['ask', null, ['WebFetch'], 5]) assert.deepEqual(approvalRules({ tools: { approval } }), {});
+});
+test('a claude.ai connector is on only for a real enabled: true', () => {
+  const c = { 'claude.ai Gmail': { enabled: true }, 'claude.ai Notion': { enabled: 'true' }, 'claude.ai Figma': {}, 'claude.ai Drive': null, 'claude.ai Docs': { enabled: false }, echo: { enabled: true } };
+  assert.deepEqual(claudeAiSettings({ connectors: c }), ['claude.ai Gmail', 'echo']); // the caller keeps only the claude.ai names it knows
+  for (const connectors of [undefined, null, 'true', 5, [], {}]) assert.deepEqual(claudeAiSettings({ connectors }), []);
+  assert.deepEqual(connectorSettings({ connectors: c })['echo'], true); // mcp.json servers stay on by default
 });

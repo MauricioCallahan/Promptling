@@ -48,6 +48,8 @@ The pet package format (`pet.json` and the sprite sheet layout) is described in 
 
 Claude can search and read the web on its own. Before it uses any other tool, a card appears above the chat input: **Allow once**, **Allow for this chat** or **Deny**. A card nobody answers is denied after 5 minutes, so a chat never hangs. You can also add your own [MCP](https://modelcontextprotocol.io) servers in `%APPDATA%\Promptling\mcp.json`.
 
+Connectors you set up on claude.ai (Gmail, Google Drive and so on) are off by default. Turn one on in `settings.json` with `"connectors": { "claude.ai Gmail": { "enabled": true } }`. Each one on adds its tools to every message, which costs usage: about 4k input tokens per message with none, about 39k with only Gmail, about 244k with all seven. Their tools ask first like any other; rules use the tool prefix, for example `mcp__claude_ai_Gmail`.
+
 This works differently from Claude Code in a terminal, which asks you itself. See [docs/tools.md](docs/tools.md) for the details, the approval rules and the `mcp.json` format.
 
 ## Settings
@@ -62,7 +64,7 @@ Settings live in `%APPDATA%\Promptling\settings.json`, which you can edit by han
 | `pet.enabled` / `pet.id` | `true` / `"pip"` | Show the pet, and which one. Usually set from **Pet → Choose pet…**. |
 | `tools.webSearch` / `tools.webFetch` | `true` | Let Claude search and read the web. |
 | `tools.approval` | none | Rules that allow, ask or deny a tool. See [docs/tools.md](docs/tools.md). |
-| `connectors` | all on | Turn a server from `mcp.json` off with `{ "<name>": { "enabled": false } }`. |
+| `connectors` | `mcp.json` servers on, claude.ai off | Turn a server from `mcp.json` off with `{ "<name>": { "enabled": false } }`; turn a claude.ai connector on with `{ "claude.ai <Name>": { "enabled": true } }`. |
 
 ## Roadmap
 

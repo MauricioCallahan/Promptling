@@ -138,6 +138,7 @@ export interface ClaudeBridgeOptions {
   tools: () => ToolSettings; // read on every send, like model
   rules?: () => Rules; // approval rules, read on every send
   servers?: () => Record<string, McpServer>; // the enabled servers from mcp.json, read on every send
+  claudeAi?: () => ClaudeAiArgs; // the claude.ai connectors that are on and the prefixes to disallow, read on every send (chat mode only)
   onMcpStatus?: (list: McpStatus[]) => void; // each reply's init line: how every server started
   approvals?: ApprovalHost; // without it, a tool that would ask is denied
   instructions: () => string | undefined; // the user's own custom instructions file, if any
@@ -183,6 +184,11 @@ export function allowedServers(names: string[], rules: Rules = {}): string[] {
   return names.filter((n) => ruleFor(`mcp__${n}`, rules) === 'allow' && !Object.entries(rules).some(([k, r]) => k.startsWith(`mcp__${n}__`) && r !== 'allow'));
 }
 
+export interface ClaudeAiArgs {
+  enabled: string[];
+  disallowed: string[];
+}
+
 // The approval server's tool, as named in mcp-run.json; Claude Code calls it before any tool that would ask.
 export const APPROVE_TOOL = 'mcp__promptling__approve';
 
@@ -197,7 +203,8 @@ export function buildArgs({
   rules,
   approvals,
   servers = [],
-}: { mode?: Mode; sessionId?: string; model?: unknown; promptFile?: string; tools?: ToolSettings; rules?: Rules; approvals?: string; servers?: string[] } = {}): string[] {
+  claudeAi,
+}: { mode?: Mode; sessionId?: string; model?: unknown; promptFile?: string; tools?: ToolSettings; rules?: Rules; approvals?: string; servers?: string[]; claudeAi?: ClaudeAiArgs } = {}): string[] {
   const asking = mode === 'chat' && !!approvals;
   // --verbose is required for stream-json in print mode; partial messages give text as it is written.
   // --permission-prompts none: the process is hidden, so without the approval tool anything that would ask is denied, never left waiting.
@@ -205,7 +212,11 @@ export function buildArgs({
   args.push('--model', typeof model === 'string' && MODEL.test(model) ? model : DEFAULT_MODEL);
   if (mode === 'chat') {
     const { on, allowed } = chatTools(tools, rules);
-    args.push('--tools', on.join(','), ...CHAT_ONLY);
+    // A claude.ai connector on drops --strict-mcp-config (it removes them); --setting-sources "" stays, so only connectors load.
+    // The ones that are off are disallowed by prefix, so their tools never reach the context. Their names never go into --allowedTools.
+    const connectors = !!claudeAi?.enabled.length;
+    args.push('--tools', on.join(','), ...CHAT_ONLY.filter((a) => !connectors || a !== '--strict-mcp-config'));
+    if (connectors && claudeAi.disallowed.length) args.push('--disallowedTools', claudeAi.disallowed.join(','));
     // Allowed tools run without asking; the rest go to the approval tool, or are denied without it.
     const run = [...allowed, ...(asking ? allowedServers(servers, rules).map((n) => `mcp__${n}`) : [])];
     if (run.length) args.push('--allowedTools', run.join(','));
@@ -265,16 +276,19 @@ export class ClaudeBridge implements Bridge {
     const { on, allowed } = chatTools(tools, rules);
     const servers = mode === 'chat' ? (this.opts.servers?.() ?? {}) : {};
     const names = Object.keys(servers);
+    const claudeAi = mode === 'chat' ? this.opts.claudeAi?.() : undefined;
+    const connectors = !!claudeAi?.enabled.length;
     // The run config (approval server + mcp.json servers) is used when some tool on can ask (or is denied by a rule, which
     // the server answers) or a server is enabled.
     const { approvals, runConfigFile } = this.opts;
-    const session = mode === 'chat' && approvals && runConfigFile && (on.length > allowed.length || names.length) ? approvals.begin(chatId) : undefined;
+    const session = mode === 'chat' && approvals && runConfigFile && (on.length > allowed.length || names.length || connectors) ? approvals.begin(chatId) : undefined;
     let child: ChildProcessWithoutNullStreams;
     try {
       if (session) writeRunConfig(runConfigFile!, approvals!.server, session.env, servers);
-      const args = buildArgs({ mode, sessionId: before, model: this.opts.model(), tools, rules, servers: session ? names : [], promptFile: path.relative(cwd, promptFile), approvals: session && path.relative(cwd, runConfigFile!) });
+      const args = buildArgs({ mode, sessionId: before, model: this.opts.model(), tools, rules, servers: session ? names : [], claudeAi, promptFile: path.relative(cwd, promptFile), approvals: session && path.relative(cwd, runConfigFile!) });
       // Claude Code's own MCP tool timeout must not fire before Promptling answers an open card.
-      const env = session ? { ...process.env, MCP_TOOL_TIMEOUT: String(MCP_TOOL_TIMEOUT_MS) } : process.env;
+      // With a connector on, the first turn must wait for the connectors, or it starts without their tools.
+      const env = { ...process.env, ...(session ? { MCP_TOOL_TIMEOUT: String(MCP_TOOL_TIMEOUT_MS) } : {}), ...(connectors ? { MCP_CONNECTION_NONBLOCKING: '0' } : {}) };
       child = spawn(file, shellArgs(args, shell), { cwd, shell, windowsHide: true, env });
     } catch (err) {
       session?.end();

@@ -10,7 +10,7 @@ export interface Settings {
   pet?: { enabled?: unknown; id?: unknown }; // read through petSettings; saveSettings merges shallowly, so save the whole object
   ui?: { compact?: unknown }; // read through uiSettings, once at startup
   tools?: unknown; // read through toolSettings on every send; saveSettings merges shallowly, so save the whole object
-  connectors?: unknown; // { "<server in mcp.json>": { enabled } }, read through connectorSettings on every send; save the whole object
+  connectors?: unknown; // { "<server in mcp.json or claude.ai <Name>>": { enabled } }, read through connectorSettings / claudeAiSettings on every send; save the whole object
 }
 
 export type ToolSettings = { webSearch: boolean; webFetch: boolean };
@@ -47,6 +47,12 @@ export function toolSettings(s: Settings): ToolSettings {
 export function connectorSettings(s: Settings): Record<string, boolean> {
   const c = s.connectors && typeof s.connectors === 'object' && !Array.isArray(s.connectors) ? Object.entries(s.connectors) : [];
   return Object.fromEntries(c.map(([name, v]) => [name, (v as { enabled?: unknown } | null)?.enabled !== false]));
+}
+
+// claude.ai connectors (keyed "claude.ai <Name>") are off unless their "enabled" is a real true: they reach personal mail and files.
+export function claudeAiSettings(s: Settings): string[] {
+  const c = s.connectors && typeof s.connectors === 'object' && !Array.isArray(s.connectors) ? Object.entries(s.connectors) : [];
+  return c.filter(([, v]) => (v as { enabled?: unknown } | null)?.enabled === true).map(([name]) => name);
 }
 
 export type Rule = 'allow' | 'ask' | 'deny';

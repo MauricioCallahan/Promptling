@@ -8,8 +8,8 @@ import { ClaudeBridge, findClaude, readMcpList, readVersion } from './claudeBrid
 import { BridgeError, logLine, type ReplyError } from './errors';
 import { anchorOnScreen, compactBounds, fitPosition, type Rect } from './bounds';
 import { isWebUrl } from './links';
-import { mergeClaudeAi, parseMcpConfig, parseMcpList, statusLine, type McpServer, type McpStatus } from './mcpConfig';
-import { approvalRules, connectorSettings, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, toolSettings, uiSettings } from './settings';
+import { claudeAiArgs, mergeClaudeAi, parseMcpConfig, parseMcpList, statusLine, type McpServer, type McpStatus } from './mcpConfig';
+import { approvalRules, claudeAiSettings, connectorSettings, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, toolSettings, uiSettings } from './settings';
 import { ApprovalPipe, Approvals } from './approvals';
 import { createPet, PET_SIZE, playRow, setPet, setPetEnabled } from './petWindow';
 import { createMood, STATE_ROW } from './petState';
@@ -236,12 +236,15 @@ export const mcpStatus = (): McpStatus[] => [...mcpState.values(), ...claudeAiSt
 const isOutside = (s: McpStatus): boolean => !!(s.claudeAi || s.user);
 
 // Each reply's list replaces the last; a server that did not connect is logged once, when its status changes.
+// Of the claude.ai connectors and leaked user servers, only the ones you turned on are logged: the rest are never used.
 function onMcpStatus(list: McpStatus[]): void {
   const before = new Map(mcpStatus().map((s) => [s.name, s]));
   mcpState.clear();
   for (const s of list) if (!isOutside(s)) mcpState.set(s.name, s);
   claudeAiState = mergeClaudeAi(claudeAiState, list);
+  const on = claudeAiSettings(loadSettings());
   for (const s of mcpStatus()) {
+    if (isOutside(s) && !(s.claudeAi && on.includes(s.name))) continue;
     const was = before.get(s.name);
     if (was?.status === s.status && was.error === s.error) continue;
     const line = statusLine(s, knownServers[s.name]);
@@ -282,6 +285,7 @@ const bridge: Bridge =
         tools: () => toolSettings(loadSettings()),
         rules: () => approvalRules(loadSettings()),
         servers: enabledServers,
+        claudeAi: () => claudeAiArgs(claudeAiState, claudeAiSettings(loadSettings())),
         onMcpStatus,
         approvals,
         runConfigFile: path.join(app.getPath('userData'), 'mcp-run.json'),

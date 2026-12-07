@@ -84,4 +84,8 @@ test('deniedMessage names the setting for a web tool and keeps the old message f
   assert.equal(deniedMessage('WebSearch'), 'Web search is off. Turn it on in Tools and connectors.');
   assert.equal(deniedMessage('WebFetch'), 'Web fetch is off. Turn it on in Tools and connectors.');
   assert.equal(deniedMessage('Bash'), 'Claude Code asked to use Bash, but tools are off in pet chats.');
-  assert.equal(deniedMessage('websearch'), 'Claude Code asked to use websearch, but tools are off in pet chats.');});
+  assert.equal(deniedMessage('websearch'), 'Claude Code asked to use websearch, but tools are off in pet chats.');
+  assert.equal(deniedMessage('mcp__claude_ai_Gmail__search_threads'), 'Gmail (claude.ai) is off. Turn it on in Tools and connectors.');
+  assert.equal(deniedMessage('mcp__claude_ai_Google_Drive__search'), 'Google Drive (claude.ai) is off. Turn it on in Tools and connectors.');
+  assert.equal(deniedMessage('mcp__echo__echo_text'), 'Claude Code asked to use mcp__echo__echo_text, but tools are off in pet chats.');
+});

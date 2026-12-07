@@ -120,7 +120,7 @@ Plan: `docs/milestones/m2.6/bullet-5-claude-ai-connectors.md` (spike steps and r
   _Done when:_ the plan file says yes (with flags and token numbers) or no (and the bullet moves to v0.4, with "add Gmail or Drive as your own MCP server in `mcp.json`" as the way to get them meanwhile).
 - [x] **M2.6-5.2 List them.** If yes: read the claude.ai connector names and status from the `init` line and show them next to the `mcp.json` servers, marked "from claude.ai". Promptling never stores their tokens; they stay with Claude Code.
   _Done when:_ a connector set up on claude.ai shows in the list with its status.
-- [ ] **M2.6-5.3 On and off.** The same `connectors.<name>.enabled` setting covers them (default off, since they reach personal mail and files). Off ones are left out through whatever mechanism the spike found.
+- [x] **M2.6-5.3 On and off.** The same `connectors.<name>.enabled` setting covers them (default off, since they reach personal mail and files). Off ones are left out through whatever mechanism the spike found.
   _Done when:_ turning one on makes its tools usable, and off makes them get the "turned off" message.
 - [x] **M2.6-5.4 Approval defaults.** claude.ai connector tools always go through the approval card unless you add an `allow` rule, and the card says which account it uses ("Gmail (claude.ai)").
   _Done when:_ a first Gmail search shows the card, and an `allow` rule skips it.
