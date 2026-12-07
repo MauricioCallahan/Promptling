@@ -116,7 +116,7 @@ The connectors you already set up on claude.ai (Gmail, Google Drive, Calendar an
 
 Plan: `docs/milestones/m2.6/bullet-5-claude-ai-connectors.md` (spike steps and results, assumed mechanism, open questions, worker manifest).
 
-- [ ] **M2.6-5.1 Spike.** On your PC with your Pro login, run Promptling's chat flags with and without `--strict-mcp-config` (and `--setting-sources ""`), on three different days. Write down whether the claude.ai connectors load and their status, the input tokens, whether a connector tool really answers, what else loads, and what `--disallowedTools` removes. Steps in the plan file.
+- [x] **M2.6-5.1 Spike.** On your PC with your Pro login, run Promptling's chat flags with and without `--strict-mcp-config` (and `--setting-sources ""`), on three different days. Write down whether the claude.ai connectors load and their status, the input tokens, whether a connector tool really answers, what else loads, and what `--disallowedTools` removes. Steps in the plan file.
   _Done when:_ the plan file says yes (with flags and token numbers) or no (and the bullet moves to v0.4, with "add Gmail or Drive as your own MCP server in `mcp.json`" as the way to get them meanwhile).
 - [ ] **M2.6-5.2 List them.** If yes: read the claude.ai connector names and status from the `init` line and show them next to the `mcp.json` servers, marked "from claude.ai". Promptling never stores their tokens; they stay with Claude Code.
   _Done when:_ a connector set up on claude.ai shows in the list with its status.
@@ -146,7 +146,7 @@ One place to see and switch everything, without editing JSON by hand. Branch: `m
 
 ## Risks
 
-- **Usage.** Every enabled connector's tool definitions go out with every message. Keep `--strict-mcp-config` on unless bullet 5's spike says otherwise, and show the count of enabled connectors (M2.6-6.3) so it's visible.
+- **Usage.** Every enabled connector's tool definitions go out with every message. Bullet 5's spike measured about 244k input tokens per message with all 7 claude.ai connectors on and about 39k with only Gmail on (about 4k with none), so `--strict-mcp-config` stays on until one is turned on, every off connector goes in `--disallowedTools`, and show the count of enabled connectors (M2.6-6.3) so it's visible.
 - **Slow replies.** MCP servers start with every message (one process per message today). Bullet 4.4 measures it; the fix is the existing "one Claude Code process per conversation" roadmap item.
 - **Prompt injection.** Web pages and emails can tell Claude to do things. Approvals default to ask, claude.ai connectors default off, and only read-only web tools ever run without a card by default.
 - **Secrets.** `mcp.json` can hold tokens. It stays in `%APPDATA%\Promptling`, is never logged, never sent to the renderer, and never copied into chats.
