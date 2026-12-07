@@ -124,7 +124,7 @@ Plan: `docs/milestones/m2.6/bullet-5-claude-ai-connectors.md` (spike steps and r
   _Done when:_ turning one on makes its tools usable, and off makes them get the "turned off" message.
 - [x] **M2.6-5.4 Approval defaults.** claude.ai connector tools always go through the approval card unless you add an `allow` rule, and the card says which account it uses ("Gmail (claude.ai)").
   _Done when:_ a first Gmail search shows the card, and an `allow` rule skips it.
-- [ ] **M2.6-5.5 Smoke test.** The fake init line gets a claude.ai connector; `e2e/claude-ai-connectors.spec.ts` checks it lists as "from claude.ai", defaults off, and turning it on changes the run flags. By hand: search your mail from the pet.
+- [x] **M2.6-5.5 Smoke test.** The fake init line gets a claude.ai connector; `e2e/claude-ai-connectors.spec.ts` checks it lists as "from claude.ai", defaults off, and turning it on changes the run flags. By hand: search your mail from the pet.
   _Done when:_ the spec passes and a real Gmail (or Drive) question gets an answer.
 
 ## Bullet 6: Tools and connectors menu

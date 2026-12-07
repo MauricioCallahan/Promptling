@@ -6,6 +6,19 @@ const session_id = resume ?? '11111111-2222-4333-8444-555555555555';
 const out = (o) => process.stdout.write(JSON.stringify(o) + '\n');
 const say = (text) => out({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } }, session_id });
 
+// claude.ai connectors the account has (FAKE_CLAUDE_AI, comma-separated names such as "claude.ai Gmail,claude.ai Google Drive").
+const names = (v) => (v ?? '').split(',').map((n) => n.trim()).filter(Boolean);
+const connectors = names(process.env.FAKE_CLAUDE_AI);
+// Of those, the ones the init line says need a sign-in. Like the real one (5.1 spike), `claude mcp list` still says Connected.
+const needsAuth = names(process.env.FAKE_CLAUDE_AI_NEEDS_AUTH);
+// `claude mcp list` in the shape claude 2.1.335 prints it; answers at once, without reading stdin.
+if (args[0] === 'mcp' && args[1] === 'list') {
+  console.log('Checking MCP server health...');
+  console.log('');
+  for (const n of connectors) console.log(`${n}: https://example.invalid/mcp - ✓ Connected`);
+  process.exit(0);
+}
+
 let prompt = '';
 process.stdin.on('data', (d) => (prompt += d));
 process.stdin.on('end', () => {
@@ -14,6 +27,11 @@ process.stdin.on('end', () => {
   const mcp_servers = mcpFile
     ? Object.entries(JSON.parse(fs.readFileSync(mcpFile, 'utf8')).mcpServers).map(([name, s]) => ({ name, status: s.command === 'missing-command' ? 'failed' : 'connected', source: 'dynamic' }))
     : [];
+  // Like claude, a run with --strict-mcp-config lists no connectors; without MCP_CONNECTION_NONBLOCKING=0 they are still pending.
+  if (!args.includes('--strict-mcp-config')) {
+    const status = process.env.MCP_CONNECTION_NONBLOCKING === '0' ? 'connected' : 'pending';
+    for (const name of connectors) mcp_servers.push({ name, status: needsAuth.includes(name) ? 'needs-auth' : status, source: 'claudeai' });
+  }
   out({ type: 'system', subtype: 'init', session_id, mcp_servers });
   // Like claude, the user's turn reaches the session transcript as the turn starts.
   if (process.env.FAKE_TRANSCRIPT) fs.appendFileSync(process.env.FAKE_TRANSCRIPT, JSON.stringify({ type: 'user', prompt }) + '\n');
@@ -24,7 +42,7 @@ process.stdin.on('end', () => {
   }
   if (prompt.startsWith('/args')) {
     // In a code block so Markdown leaves the backslashes alone; lets a spec check exactly how the bridge started us.
-    say('```\n' + JSON.stringify({ args, cwd: process.cwd() }) + '\n```');
+    say('```\n' + JSON.stringify({ args, cwd: process.cwd(), nonblocking: process.env.MCP_CONNECTION_NONBLOCKING }) + '\n```');
     out({ type: 'result', subtype: 'success', is_error: false, result: '', session_id });
     return;
   }
