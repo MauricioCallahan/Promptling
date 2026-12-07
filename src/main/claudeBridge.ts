@@ -40,6 +40,14 @@ export function readVersion(exe: string): Promise<string | undefined> {
   });
 }
 
+// `claude mcp list` output, for the startup list of claude.ai connectors; undefined on any error. Fixed arguments only.
+export function readMcpList(exe: string, cwd: string, timeout = 30_000): Promise<string | undefined> {
+  const { file, shell } = command(exe);
+  return new Promise((resolve) => {
+    execFile(file, ['mcp', 'list'], { shell, cwd, timeout, windowsHide: true }, (err, stdout) => resolve(err ? undefined : stdout));
+  });
+}
+
 export interface BridgeEvent {
   chunk?: string;
   tools?: ToolUse[]; // one message can start two tools at once

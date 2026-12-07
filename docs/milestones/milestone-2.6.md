@@ -118,7 +118,7 @@ Plan: `docs/milestones/m2.6/bullet-5-claude-ai-connectors.md` (spike steps and r
 
 - [x] **M2.6-5.1 Spike.** On your PC with your Pro login, run Promptling's chat flags with and without `--strict-mcp-config` (and `--setting-sources ""`), on three different days. Write down whether the claude.ai connectors load and their status, the input tokens, whether a connector tool really answers, what else loads, and what `--disallowedTools` removes. Steps in the plan file.
   _Done when:_ the plan file says yes (with flags and token numbers) or no (and the bullet moves to v0.4, with "add Gmail or Drive as your own MCP server in `mcp.json`" as the way to get them meanwhile).
-- [ ] **M2.6-5.2 List them.** If yes: read the claude.ai connector names and status from the `init` line and show them next to the `mcp.json` servers, marked "from claude.ai". Promptling never stores their tokens; they stay with Claude Code.
+- [x] **M2.6-5.2 List them.** If yes: read the claude.ai connector names and status from the `init` line and show them next to the `mcp.json` servers, marked "from claude.ai". Promptling never stores their tokens; they stay with Claude Code.
   _Done when:_ a connector set up on claude.ai shows in the list with its status.
 - [ ] **M2.6-5.3 On and off.** The same `connectors.<name>.enabled` setting covers them (default off, since they reach personal mail and files). Off ones are left out through whatever mechanism the spike found.
   _Done when:_ turning one on makes its tools usable, and off makes them get the "turned off" message.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMcpConfig, parseMcpStatus, redact, statusLine } from './mcpConfig';
+import { mergeClaudeAi, parseMcpConfig, parseMcpList, parseMcpStatus, redact, statusLine } from './mcpConfig';
 
 const stdio = { command: 'npx', args: ['-y', 'some-server'], env: { TOKEN: '${TOKEN}' }, extra: { keep: 1 } };
 const http = { type: 'http', url: 'https://example.com/mcp', headers: { Authorization: 'Bearer ${TOKEN}' } };
@@ -79,4 +79,65 @@ test('the log holds no env or header value, even when Claude Code repeats one in
   assert.ok(line.includes('***') && line.includes('"1"')); // a 1-character value is not masked (see the shortcut in redact)
   assert.equal(redact('no secrets here', server), 'no secrets here');
   assert.equal(redact('s3cr3t-value', undefined), 's3cr3t-value');
+});
+
+// The mcp parts of an init line without --strict-mcp-config (spike 2026-12-03, names only): connectors carry source "claudeai".
+const CLAUDE_AI_INIT = {
+  type: 'system',
+  subtype: 'init',
+  mcp_servers: [
+    { name: 'echo', status: 'connected', source: 'dynamic' },
+    { name: 'claude.ai Gmail', status: 'connected', source: 'claudeai' },
+    { name: 'claude.ai Google Drive', status: 'needs-auth', source: 'claudeai' },
+    { name: 'plugin:productivity:slack', status: 'needs-auth', source: 'plugin' },
+  ],
+};
+// `claude mcp list` in the shape the spike recorded, with the URLs removed.
+const MCP_LIST = [
+  'Checking MCP server health...',
+  '',
+  'claude.ai Gmail: https://example.invalid/mcp - ✔ Connected',
+  'claude.ai Google Drive: https://example.invalid/mcp - Connected',
+  'claude.ai Notion: https://example.invalid/mcp - ! Needs authentication',
+  'plugin:productivity:slack: https://example.invalid/mcp (HTTP) - ! Needs authentication',
+  'plugin:productivity:gmail:  (HTTP) - - Not configured',
+].join('\r\n');
+
+test('parseMcpStatus marks claude.ai connectors and leaked servers, and leaves mcp.json entries unmarked', () => {
+  assert.deepEqual(parseMcpStatus(CLAUDE_AI_INIT), [
+    { name: 'echo', status: 'connected' },
+    { name: 'claude.ai Gmail', status: 'connected', claudeAi: true },
+    { name: 'claude.ai Google Drive', status: 'needs-auth', claudeAi: true },
+    { name: 'plugin:productivity:slack', status: 'needs-auth', user: true },
+  ]);
+  assert.deepEqual(parseMcpStatus({ mcp_server_errors: [{ name: 'claude.ai X', message: 'bad' }] }), [{ name: 'claude.ai X', status: 'invalid', error: 'bad', claudeAi: true }]);
+});
+test('parseMcpList reads names and statuses, keeps no URL, skips plugin servers and other lines', () => {
+  const list = parseMcpList(MCP_LIST);
+  assert.deepEqual(list, [
+    { name: 'claude.ai Gmail', status: 'connected', claudeAi: true },
+    { name: 'claude.ai Google Drive', status: 'connected', claudeAi: true },
+    { name: 'claude.ai Notion', status: 'needs-auth', claudeAi: true },
+  ]);
+  assert.ok(!JSON.stringify(list).includes('http'));
+  assert.deepEqual(parseMcpList(''), []);
+  assert.deepEqual(parseMcpList('garbage\n: - \nno colon - Connected'), []);
+  assert.deepEqual(parseMcpList('mine: node x.js - Failed to connect'), [{ name: 'mine', status: 'failed', user: true }]);
+});
+test('mergeClaudeAi keeps the known list on a strict run, and a run that lists them replaces it', () => {
+  const known = parseMcpList(MCP_LIST);
+  assert.deepEqual(mergeClaudeAi(known, parseMcpStatus(REAL_INIT)!), known);
+  assert.deepEqual(mergeClaudeAi(known, []), known);
+  const run = parseMcpStatus(CLAUDE_AI_INIT)!;
+  const merged = mergeClaudeAi(known, run);
+  // Google Drive: the list said connected, the init line says needs-auth, and the init line wins
+  assert.equal(merged.find((s) => s.name === 'claude.ai Google Drive')?.status, 'needs-auth');
+  assert.ok(merged.every((s) => s.claudeAi || s.user));
+});
+test('statusLine for a claude.ai connector says from claude.ai and never mentions mcp.json', () => {
+  const line = statusLine({ name: 'claude.ai Google Drive', status: 'needs-auth', claudeAi: true })!;
+  assert.match(line, /^claude\.ai Google Drive \(from claude\.ai\) needs-auth: .*claude\.ai/);
+  assert.ok(!/mcp\.json|"headers"|"command"/.test(line));
+  assert.match(statusLine({ name: 'claude.ai Gmail', status: 'failed', claudeAi: true })!, /reconnect it on claude\.ai/);
+  assert.equal(statusLine({ name: 'claude.ai Gmail', status: 'connected', claudeAi: true }), undefined);
 });

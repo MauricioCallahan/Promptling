@@ -14,7 +14,14 @@ export interface McpStatus {
   name: string;
   status: string;
   error?: string;
+  claudeAi?: true; // a connector from the user's claude.ai account ("claude.ai <Name>", source "claudeai"); its tokens stay with Claude Code
+  user?: true; // a server from the user's own Claude Code setup that leaked into the run (not Promptling's run config)
 }
+
+const CLAUDE_AI_PREFIX = 'claude.ai ';
+const OWN_SOURCE = 'dynamic'; // the source Claude Code gives servers passed with --mcp-config
+const mark = (name: string, source: unknown): Pick<McpStatus, 'claudeAi' | 'user'> =>
+  source === 'claudeai' || name.startsWith(CLAUDE_AI_PREFIX) ? { claudeAi: true } : typeof source === 'string' && source !== OWN_SOURCE ? { user: true } : {};
 
 // mcp_servers and mcp_server_errors from an init line; undefined when it has neither (an older or odd shape).
 // The approval server is Promptling's own and is left out.
@@ -23,11 +30,11 @@ export function parseMcpStatus(init: any): McpStatus[] | undefined {
   const errors = init?.mcp_server_errors;
   if (!Array.isArray(servers) && !Array.isArray(errors)) return undefined;
   const list = new Map<string, McpStatus>();
-  for (const s of Array.isArray(servers) ? servers : []) if (typeof s?.name === 'string' && typeof s.status === 'string') list.set(s.name, { name: s.name, status: s.status });
+  for (const s of Array.isArray(servers) ? servers : []) if (typeof s?.name === 'string' && typeof s.status === 'string') list.set(s.name, { name: s.name, status: s.status, ...mark(s.name, s.source) });
   for (const e of Array.isArray(errors) ? errors : []) {
     if (typeof e?.name !== 'string') continue;
     const error = typeof e.message === 'string' ? e.message : 'invalid config';
-    list.set(e.name, { name: e.name, status: list.get(e.name)?.status ?? 'invalid', error });
+    list.set(e.name, { ...list.get(e.name), name: e.name, status: list.get(e.name)?.status ?? 'invalid', ...(list.has(e.name) ? {} : mark(e.name, undefined)), error });
   }
   list.delete(RESERVED);
   return [...list.values()];
@@ -43,6 +50,15 @@ export function redact(text: string, server?: McpServer): string {
 // One log line for a server that is not connected, or undefined for one that is. Never holds an env or header value.
 export function statusLine(s: McpStatus, server?: McpServer): string | undefined {
   if (s.status === 'connected') return undefined;
+  if (s.claudeAi) {
+    const why =
+      s.status === 'needs-auth'
+        ? 'sign in to it on claude.ai; a hidden run cannot'
+        : s.status === 'pending'
+          ? 'was still starting when the reply began'
+          : 'reconnect it on claude.ai; connectors can fail in hidden runs';
+    return `${s.name} (from claude.ai) ${s.status}: ${why}`;
+  }
   const detail =
     s.status === 'needs-auth'
       ? 'needs an OAuth sign-in, which a hidden run cannot do; use a token in "headers" (with ${VAR}) instead'
@@ -50,6 +66,35 @@ export function statusLine(s: McpStatus, server?: McpServer): string | undefined
         ? 'Claude Code could not start or reach it; check its "command" or "url" in mcp.json'
         : s.error ?? '';
   return redact(`${s.name} ${s.status}${detail ? `: ${detail}` : ''}`, server);
+}
+
+// `claude mcp list`: names and statuses only, never the URL or command on the line. Shapes recorded by the 5.1 spike:
+//   claude.ai Gmail: <url> - Connected          (a check mark may come before Connected)
+//   claude.ai Google Drive: <url> - ! Needs authentication
+// plugin:... servers load only without --setting-sources "", which Promptling always passes, so they are left out.
+export function parseMcpList(text: string): McpStatus[] {
+  const out: McpStatus[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    const cut = line.indexOf(': ');
+    const dash = line.lastIndexOf(' - ');
+    if (cut <= 0 || dash < cut) continue;
+    const name = line.slice(0, cut);
+    if (name.startsWith('plugin:') || name === RESERVED) continue;
+    const word = line.slice(dash + 3).replace(/^[^A-Za-z]+/, '').toLowerCase();
+    if (!word) continue;
+    const status = word.startsWith('connected') ? 'connected' : word.startsWith('needs auth') ? 'needs-auth' : 'failed';
+    out.push({ name, status, ...mark(name, name.startsWith(CLAUDE_AI_PREFIX) ? undefined : 'user') });
+  }
+  return out;
+}
+
+// The claude.ai and user entries of a run's list; a run with --strict-mcp-config lists none, so it keeps what was known.
+// A status from an init line always wins over one from `claude mcp list` (the spike saw Google Drive Connected in the
+// list but needs-auth in every init line), so callers pass the list only before any run has an init line.
+export function mergeClaudeAi(known: McpStatus[], list: McpStatus[]): McpStatus[] {
+  const own = list.filter((s) => s.claudeAi || s.user);
+  return own.length ? own : known;
 }
 
 const isStrings = (v: unknown): boolean => Array.isArray(v) && v.every((a) => typeof a === 'string');
