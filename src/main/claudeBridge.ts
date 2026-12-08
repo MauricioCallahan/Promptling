@@ -138,7 +138,7 @@ export interface ClaudeBridgeOptions {
   tools: () => ToolSettings; // read on every send, like model
   rules?: () => Rules; // approval rules, read on every send
   servers?: () => Record<string, McpServer>; // the enabled servers from mcp.json, read on every send
-  claudeAi?: () => ClaudeAiArgs; // the claude.ai connectors that are on and the prefixes to disallow, read on every send (chat mode only)
+  claudeAi?: () => ClaudeAiArgs | Promise<ClaudeAiArgs>; // the claude.ai connectors that are on and the prefixes to disallow, read on every send (chat mode only)
   onMcpStatus?: (list: McpStatus[]) => void; // each reply's init line: how every server started
   approvals?: ApprovalHost; // without it, a tool that would ask is denied
   instructions: () => string | undefined; // the user's own custom instructions file, if any
@@ -276,7 +276,8 @@ export class ClaudeBridge implements Bridge {
     const { on, allowed } = chatTools(tools, rules);
     const servers = mode === 'chat' ? (this.opts.servers?.() ?? {}) : {};
     const names = Object.keys(servers);
-    const claudeAi = mode === 'chat' ? this.opts.claudeAi?.() : undefined;
+    const claudeAi = mode === 'chat' ? await this.opts.claudeAi?.() : undefined; // may wait for the connector list
+    signal.throwIfAborted();
     const connectors = !!claudeAi?.enabled.length;
     // The run config (approval server + mcp.json servers) is used when some tool on can ask (or is denied by a rule, which
     // the server answers) or a server is enabled.

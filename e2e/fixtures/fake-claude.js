@@ -13,6 +13,7 @@ const connectors = names(process.env.FAKE_CLAUDE_AI);
 const needsAuth = names(process.env.FAKE_CLAUDE_AI_NEEDS_AUTH);
 // `claude mcp list` in the shape claude 2.1.335 prints it; answers at once, without reading stdin.
 if (args[0] === 'mcp' && args[1] === 'list') {
+  if (process.env.FAKE_CLAUDE_AI_LIST_FAIL && fs.existsSync(process.env.FAKE_CLAUDE_AI_LIST_FAIL)) process.exit(1); // while that file exists
   console.log('Checking MCP server health...');
   console.log('');
   for (const n of connectors) console.log(`${n}: https://example.invalid/mcp - ✓ Connected`);

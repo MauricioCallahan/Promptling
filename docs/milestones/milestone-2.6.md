@@ -152,6 +152,8 @@ One place to see and switch everything, without editing JSON by hand. Branch: `m
 - **Secrets.** `mcp.json` can hold tokens. It stays in `%APPDATA%\Promptling`, is never logged, never sent to the renderer, and never copied into chats.
 - **Packaged app.** Claude Code starts the approval server as `Promptling.exe dist/approval/server.js` with `ELECTRON_RUN_AS_NODE=1`. Only tested unpackaged; check it still loads from inside an asar archive once there is an installer.
 - **Command line through a shell.** Every new file is passed relative to `cwd`, and only names from fixed lists or checked patterns become arguments.
+- **claude.ai connectors added after startup.** Promptling disallows only the connectors it knows (from `claude mcp list` at startup and each reply's `init` line). One added on claude.ai while Promptling runs reaches one message's context (and its token cost), still behind the approval card, until the next `init` line lists it.
+- **"is off" for an unanswered connector call.** If a claude.ai connector is on but its approval request gets no answer (the approval pipe is down), the denial reads "Gmail (claude.ai) is off. Turn it on in Tools and connectors.", as web tools already do. Bullet 6 can word it better once the menu exists.
 
 ## Order
 

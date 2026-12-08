@@ -106,15 +106,31 @@ export function toolPrefix(name: string): string | undefined {
 
 // Which claude.ai connectors are on (by name) and which tool prefixes to disallow: every other known connector and every
 // leaked user-scope server, so their tools (and token cost) never reach the context. Both empty when nothing is on,
-// because --strict-mcp-config then covers it.
-export function claudeAiArgs(known: McpStatus[], on: string[]): { enabled: string[]; disallowed: string[] } {
+// because --strict-mcp-config then covers it. A prefix that is also one of the user's mcp.json servers (own) is never
+// disallowed: a user-scope server of the same name must not switch off the mcp.json one.
+export function claudeAiArgs(known: McpStatus[], on: string[], own: string[] = []): { enabled: string[]; disallowed: string[] } {
   const enabled = [...new Set(known.filter((s) => s.claudeAi && on.includes(s.name)).map((s) => s.name))];
   if (!enabled.length) return { enabled: [], disallowed: [] };
+  const mine = new Set(own.map(toolPrefix));
   const off = known.filter((s) => (s.claudeAi && !enabled.includes(s.name)) || s.user).map((s) => toolPrefix(s.name));
-  return { enabled, disallowed: [...new Set(off.filter((p): p is string => !!p))] };
+  return { enabled, disallowed: [...new Set(off.filter((p): p is string => !!p && !mine.has(p)))] };
 }
 
-const isStrings =(v: unknown): boolean => Array.isArray(v) && v.every((a) => typeof a === 'string');
+// The bridge.log lines for a new list of statuses: a server that is not connected and whose status changed since
+// before. Only mcp.json servers and claude.ai connectors that are on are logged; an off connector or a leaked user
+// server is never used, so its status is not an error.
+export function mcpLogLines(before: McpStatus[], now: McpStatus[], on: string[], servers: Record<string, McpServer> = {}): string[] {
+  const was = new Map(before.map((s) => [s.name, s]));
+  return now.flatMap((s) => {
+    if (s.user || (s.claudeAi && !on.includes(s.name))) return [];
+    const w = was.get(s.name);
+    if (w?.status === s.status && w.error === s.error) return [];
+    const line = statusLine(s, servers[s.name]);
+    return line ? [line] : [];
+  });
+}
+
+const isStrings = (v: unknown): boolean => Array.isArray(v) && v.every((a) => typeof a === 'string');
 
 function checkEntry(name: string, e: unknown): string | undefined {
   if (!e || typeof e !== 'object' || Array.isArray(e)) return `Server "${name}" must be an object.`;

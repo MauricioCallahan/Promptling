@@ -82,8 +82,8 @@ Corrections to 'Assumed mechanism' for 5.2 to 5.5 (re-check them before 5.2 star
 1. Resolved by the spike: connectors worked on all three days with `MCP_CONNECTION_NONBLOCKING=0`, so the verdict is yes.
 2. Resolved by the spike: B works, so C is not needed.
 3. `claude mcp list` does list the connectors, but its status can disagree with `init` (Google Drive on days 2 and 3). Decision: keep the startup list for names only; once a run has an `init` line, its status wins.
-4. Settings key for a connector. Suggested default: its name as Claude Code lists it (`"claude.ai Gmail"`), the same name `mcpStatus()` and the log show and the bullet 6 menu will write; it can never clash with an `mcp.json` name (those are lowercase, with no dot or space).
-5. User-scope servers still start (as processes) without `--strict-mcp-config`, even when their tools are disallowed. Suggested default: accept it, and note in Risks any that the spike shows to be slow or to have side effects.
+4. Resolved in 5.3: a connector's settings key is its name as Claude Code lists it (`"claude.ai Gmail"`), the same name `mcpStatus()` and the log show and the bullet 6 menu will write; it can never clash with an `mcp.json` name (those are lowercase, with no dot or space).
+5. Resolved in 5.3: user-scope servers still start (as processes) without `--strict-mcp-config`; accepted, with their tools disallowed. The spike account had none, so none was seen to be slow or to have side effects.
 
 <details><summary>Worker manifest</summary>
 
