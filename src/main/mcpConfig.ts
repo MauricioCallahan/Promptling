@@ -104,25 +104,25 @@ export function toolPrefix(name: string): string | undefined {
   return /^mcp__[A-Za-z0-9][\w-]{0,127}$/.test(prefix) ? prefix : undefined;
 }
 
-// Which claude.ai connectors are on (by name) and which tool prefixes to disallow: every other known connector and every
-// leaked user-scope server, so their tools (and token cost) never reach the context. Both empty when nothing is on,
-// because --strict-mcp-config then covers it. A prefix that is also one of the user's mcp.json servers (own) is never
+// Which claude.ai connectors are on (every known one not in off) and which tool prefixes to disallow: the ones turned off
+// and every leaked user-scope server, so their tools (and token cost) never reach the context. Both empty when nothing is
+// on, because --strict-mcp-config then covers it. A prefix that is also one of the user's mcp.json servers (own) is never
 // disallowed: a user-scope server of the same name must not switch off the mcp.json one.
-export function claudeAiArgs(known: McpStatus[], on: string[], own: string[] = []): { enabled: string[]; disallowed: string[] } {
-  const enabled = [...new Set(known.filter((s) => s.claudeAi && on.includes(s.name)).map((s) => s.name))];
+export function claudeAiArgs(known: McpStatus[], off: string[], own: string[] = []): { enabled: string[]; disallowed: string[] } {
+  const enabled = [...new Set(known.filter((s) => s.claudeAi && !off.includes(s.name)).map((s) => s.name))];
   if (!enabled.length) return { enabled: [], disallowed: [] };
   const mine = new Set(own.map(toolPrefix));
-  const off = known.filter((s) => (s.claudeAi && !enabled.includes(s.name)) || s.user).map((s) => toolPrefix(s.name));
-  return { enabled, disallowed: [...new Set(off.filter((p): p is string => !!p && !mine.has(p)))] };
+  const out = known.filter((s) => (s.claudeAi && !enabled.includes(s.name)) || s.user).map((s) => toolPrefix(s.name));
+  return { enabled, disallowed: [...new Set(out.filter((p): p is string => !!p && !mine.has(p)))] };
 }
 
 // The bridge.log lines for a new list of statuses: a server that is not connected and whose status changed since
-// before. Only mcp.json servers and claude.ai connectors that are on are logged; an off connector or a leaked user
-// server is never used, so its status is not an error.
-export function mcpLogLines(before: McpStatus[], now: McpStatus[], on: string[], servers: Record<string, McpServer> = {}): string[] {
+// before. Only mcp.json servers and claude.ai connectors that are on (not in off) are logged; an off connector or a
+// leaked user server is never used, so its status is not an error.
+export function mcpLogLines(before: McpStatus[], now: McpStatus[], off: string[], servers: Record<string, McpServer> = {}): string[] {
   const was = new Map(before.map((s) => [s.name, s]));
   return now.flatMap((s) => {
-    if (s.user || (s.claudeAi && !on.includes(s.name))) return [];
+    if (s.user || (s.claudeAi && off.includes(s.name))) return [];
     const w = was.get(s.name);
     if (w?.status === s.status && w.error === s.error) return [];
     const line = statusLine(s, servers[s.name]);

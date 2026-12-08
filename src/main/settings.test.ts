@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { approvalRules, claudeAiSettings, connectorSettings, DEFAULT_PET_ID, parseSettings, petSettings, toolSettings, uiSettings } from './settings';
+import { approvalRules, connectorSettings, connectorsOff, DEFAULT_PET_ID, parseSettings, petSettings, toolSettings, uiSettings } from './settings';
 
 test('returns a valid settings object', () => {
   assert.deepEqual(parseSettings('{"x":1,"y":2}'), { x: 1, y: 2 });
@@ -73,9 +73,27 @@ test('approval rules drop unsafe names and unknown values, and a bad approval se
   assert.deepEqual(approvalRules({ tools: { approval: bad } }), { WebFetch: 'ask' });
   for (const approval of ['ask', null, ['WebFetch'], 5]) assert.deepEqual(approvalRules({ tools: { approval } }), {});
 });
-test('a claude.ai connector is on only for a real enabled: true', () => {
-  const c = { 'claude.ai Gmail': { enabled: true }, 'claude.ai Notion': { enabled: 'true' }, 'claude.ai Figma': {}, 'claude.ai Drive': null, 'claude.ai Docs': { enabled: false }, echo: { enabled: true } };
-  assert.deepEqual(claudeAiSettings({ connectors: c }), ['claude.ai Gmail', 'echo']); // the caller keeps only the claude.ai names it knows
-  for (const connectors of [undefined, null, 'true', 5, [], {}]) assert.deepEqual(claudeAiSettings({ connectors }), []);
-  assert.deepEqual(connectorSettings({ connectors: c })['echo'], true); // mcp.json servers stay on by default
+test('a connector, claude.ai or mcp.json, is off only for a real enabled: false', () => {
+  const c = { 'claude.ai Gmail': { enabled: true }, 'claude.ai Notion': { enabled: 'false' }, 'claude.ai Figma': {}, 'claude.ai Drive': null, 'claude.ai Docs': { enabled: false }, echo: { enabled: false } };
+  assert.deepEqual(connectorsOff({ connectors: c }), ['claude.ai Docs', 'echo']);
+  for (const connectors of [undefined, null, 'false', 5, [], {}]) assert.deepEqual(connectorsOff({ connectors }), []);
+});
+test('a connector approval of ask, deny or auto becomes a rule for its tool prefix; tools.approval wins', () => {
+  const connectors = {
+    'claude.ai Gmail': { approval: 'auto' },
+    'claude.ai Google Drive': { approval: 'deny' },
+    'claude.ai Notion': { approval: 'ask' },
+    echo: { approval: 'auto' },
+    'claude.ai Figma': { approval: 'allow' }, // not a mode: dropped
+    'claude.ai Docs': { approval: 'constructor' }, // not a mode: dropped
+    ['x'.repeat(200)]: { approval: 'auto' }, // unsafe prefix: dropped
+    bad: null,
+  };
+  assert.deepEqual(approvalRules({ connectors }), {
+    mcp__claude_ai_Gmail: 'allow',
+    mcp__claude_ai_Google_Drive: 'deny',
+    mcp__claude_ai_Notion: 'ask',
+    mcp__echo: 'allow',
+  });
+  assert.equal(approvalRules({ connectors, tools: { approval: { mcp__claude_ai_Gmail: 'ask' } } }).mcp__claude_ai_Gmail, 'ask');
 });

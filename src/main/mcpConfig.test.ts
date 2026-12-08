@@ -150,7 +150,7 @@ test('toolPrefix maps every character outside [A-Za-z0-9_-] to an underscore, an
   for (const bad of ['', '_x', '-x']) assert.equal(toolPrefix(bad), undefined);
   assert.equal(toolPrefix('x'.repeat(200)), undefined);
 });
-test('claudeAiArgs: nothing on gives nothing, one on disallows the other connectors and user servers', () => {
+test('claudeAiArgs: every known connector is on unless off; the off ones and user servers are disallowed', () => {
   const known = [
     { name: 'claude.ai Gmail', status: 'connected', claudeAi: true as const },
     { name: 'claude.ai Notion', status: 'connected', claudeAi: true as const },
@@ -158,11 +158,12 @@ test('claudeAiArgs: nothing on gives nothing, one on disallows the other connect
     { name: 'mine', status: 'connected', user: true as const },
     { name: 'x'.repeat(200), status: 'connected', user: true as const },
   ];
-  assert.deepEqual(claudeAiArgs(known, []), { enabled: [], disallowed: [] });
-  assert.deepEqual(claudeAiArgs([], ['claude.ai Gmail']), { enabled: [], disallowed: [] }); // not known: nothing to turn on
-  assert.deepEqual(claudeAiArgs(known, ['mine', 'echo']), { enabled: [], disallowed: [] }); // only claude.ai names count
-  assert.deepEqual(claudeAiArgs(known, ['claude.ai Gmail', 'claude.ai Gmail']), { enabled: ['claude.ai Gmail'], disallowed: ['mcp__claude_ai_Notion', 'mcp__claude_ai_Google_Drive', 'mcp__mine'] });
-  assert.deepEqual(claudeAiArgs(known.slice(0, 3), ['claude.ai Gmail', 'claude.ai Notion', 'claude.ai Google Drive']).disallowed, []);
+  const all = ['claude.ai Gmail', 'claude.ai Notion', 'claude.ai Google Drive'];
+  assert.deepEqual(claudeAiArgs(known, all), { enabled: [], disallowed: [] }); // all off: strict mode covers it
+  assert.deepEqual(claudeAiArgs([], []), { enabled: [], disallowed: [] }); // none known: nothing to turn on
+  assert.deepEqual(claudeAiArgs(known, ['mine', 'echo']), { enabled: all, disallowed: ['mcp__mine'] }); // a user server is never on; an unsafe name is dropped
+  assert.deepEqual(claudeAiArgs(known, ['claude.ai Notion', 'claude.ai Google Drive', 'claude.ai Notion']), { enabled: ['claude.ai Gmail'], disallowed: ['mcp__claude_ai_Notion', 'mcp__claude_ai_Google_Drive', 'mcp__mine'] });
+  assert.deepEqual(claudeAiArgs(known.slice(0, 3), []).disallowed, []);
 });
 test('claudeAiArgs never disallows a user-scope server that shares its name with an mcp.json server', () => {
   const known = [
@@ -170,7 +171,7 @@ test('claudeAiArgs never disallows a user-scope server that shares its name with
     { name: 'github', status: 'connected', user: true as const },
     { name: 'mine', status: 'connected', user: true as const },
   ];
-  assert.deepEqual(claudeAiArgs(known, ['claude.ai Gmail'], ['github', 'echo']).disallowed, ['mcp__mine']);
+  assert.deepEqual(claudeAiArgs(known, [], ['github', 'echo']).disallowed, ['mcp__mine']);
 });
 test('mcpLogLines: logs mcp.json servers and connectors that are on, once per change; never off connectors or user servers', () => {
   const gmail = { name: 'claude.ai Gmail', status: 'needs-auth', claudeAi: true as const };
@@ -178,10 +179,10 @@ test('mcpLogLines: logs mcp.json servers and connectors that are on, once per ch
   const user = { name: 'mine', status: 'failed', user: true as const };
   const echo = { name: 'echo', status: 'failed' };
   const before = [{ ...gmail, status: 'connected' }, { ...drive, status: 'connected' }];
-  const lines = mcpLogLines(before, [gmail, drive, user, echo], ['claude.ai Gmail']);
+  const lines = mcpLogLines(before, [gmail, drive, user, echo], ['claude.ai Google Drive']);
   assert.equal(lines.length, 2);
   assert.match(lines[0], /^claude\.ai Gmail \(from claude\.ai\) needs-auth/);
   assert.match(lines[1], /^echo failed/);
-  assert.deepEqual(mcpLogLines([gmail, drive, user, echo], [gmail, drive, user, echo], ['claude.ai Gmail']), []); // no change, no line
-  assert.deepEqual(mcpLogLines([], [{ ...gmail, status: 'connected' }], ['claude.ai Gmail']), []); // connected is never logged
+  assert.deepEqual(mcpLogLines([gmail, drive, user, echo], [gmail, drive, user, echo], ['claude.ai Google Drive']), []); // no change, no line
+  assert.deepEqual(mcpLogLines([], [{ ...gmail, status: 'connected' }], []), []); // connected is never logged
 });

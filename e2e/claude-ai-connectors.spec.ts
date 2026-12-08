@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 // claude.ai connectors with the fake claude CLI: it answers `claude mcp list` with FAKE_CLAUDE_AI, and lists them on the
-// init line only without --strict-mcp-config (pending unless MCP_CONNECTION_NONBLOCKING=0), like the real one.
+// init line only without --strict-mcp-config (pending unless MCP_CONNECTION_NONBLOCKING=0), like the real one. They are
+// on by default; settings.json turns one off ("enabled": false) or sets its approval ("ask", "deny" or "auto").
 test.describe.configure({ mode: 'serial' });
 
 const GMAIL = 'claude.ai Gmail';
@@ -61,15 +62,8 @@ test('the connectors from `claude mcp list` show as from claude.ai, connected', 
     ]);
 });
 
-test('off by default: the run keeps --strict-mcp-config and disallows nothing', async () => {
-  const { args, nonblocking } = await started();
-  expect(args).toContain('--strict-mcp-config');
-  expect(args).not.toContain('--disallowedTools');
-  expect(nonblocking).toBeUndefined();
-});
-
-test('turning Gmail on drops --strict-mcp-config, disallows the other connector and still asks through the approval server', async () => {
-  setConnectors({ [GMAIL]: { enabled: true } });
+test('turning Drive off drops --strict-mcp-config, disallows Drive and asks through the approval server', async () => {
+  setConnectors({ [DRIVE]: { enabled: false } });
   const { args, nonblocking } = await started();
   expect(args).not.toContain('--strict-mcp-config');
   expect(flag(args, '--setting-sources')).toBe('');
@@ -81,6 +75,14 @@ test('turning Gmail on drops --strict-mcp-config, disallows the other connector 
   expect(log()).not.toContain(DRIVE);
 });
 
+test('on by default: with no setting every connector is on and nothing is disallowed', async () => {
+  setConnectors({});
+  const { args, nonblocking } = await started();
+  expect(args).not.toContain('--strict-mcp-config');
+  expect(args).not.toContain('--disallowedTools');
+  expect(nonblocking).toBe('0');
+});
+
 test('a connector tool asks first with its account in the title; Allow once runs it', async () => {
   await send('/approve mcp__claude_ai_Gmail__search_threads');
   await expect(page.locator('#approval-title')).toHaveText('Claude wants to use Gmail (claude.ai): search threads');
@@ -90,16 +92,29 @@ test('a connector tool asks first with its account in the title; Allow once runs
 });
 
 test('an allow rule for the connector runs it with no card', async () => {
-  setConnectors({ [GMAIL]: { enabled: true } }, { approval: { mcp__claude_ai_Gmail: 'allow' } });
+  setConnectors({}, { approval: { mcp__claude_ai_Gmail: 'allow' } });
   await send('/approve mcp__claude_ai_Gmail__search_threads');
   await expect(lastReply().locator('.part')).toHaveText('mcp__claude_ai_Gmail__search_threads: ran');
   await expect(page.locator('#approval')).toBeHidden();
   await idle();
 });
 
-test('with it on the init line shows the connector connected; turning it off brings strict mode back', async () => {
+test('a connector set to auto runs with no card; set to deny it is refused with no card', async () => {
+  setConnectors({ [GMAIL]: { approval: 'auto' } });
+  await send('/approve mcp__claude_ai_Gmail__search_threads');
+  await expect(lastReply().locator('.part')).toHaveText('mcp__claude_ai_Gmail__search_threads: ran');
+  await expect(page.locator('#approval')).toBeHidden();
+  await idle();
+  setConnectors({ [GMAIL]: { approval: 'deny' } });
+  await send('/approve mcp__claude_ai_Gmail__search_threads');
+  await expect(lastReply().locator('.part')).toHaveText(/^mcp__claude_ai_Gmail__search_threads: denied \(A rule in Promptling settings denies this tool/);
+  await expect(page.locator('#approval')).toBeHidden();
+  await idle();
+});
+
+test('with it on the init line shows the connector connected; turning every one off brings strict mode back', async () => {
   expect((await status()).find((s) => s.name === GMAIL)).toMatchObject({ status: 'connected', claudeAi: true });
-  setConnectors({});
+  setConnectors({ [GMAIL]: { enabled: false }, [DRIVE]: { enabled: false } });
   const { args, nonblocking } = await started();
   expect(args).toContain('--strict-mcp-config');
   expect(args).not.toContain('--disallowedTools');

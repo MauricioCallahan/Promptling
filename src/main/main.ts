@@ -9,7 +9,7 @@ import { BridgeError, logLine, type ReplyError } from './errors';
 import { anchorOnScreen, compactBounds, fitPosition, type Rect } from './bounds';
 import { isWebUrl } from './links';
 import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, type McpServer, type McpStatus } from './mcpConfig';
-import { approvalRules, claudeAiSettings, connectorSettings, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, toolSettings, uiSettings } from './settings';
+import { approvalRules, connectorSettings, connectorsOff, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, toolSettings, uiSettings } from './settings';
 import { ApprovalPipe, Approvals } from './approvals';
 import { createPet, PET_SIZE, playRow, setPet, setPetEnabled } from './petWindow';
 import { createMood, STATE_ROW } from './petState';
@@ -241,7 +241,7 @@ function onMcpStatus(list: McpStatus[]): void {
   mcpState.clear();
   for (const s of list) if (!isOutside(s)) mcpState.set(s.name, s);
   claudeAiState = mergeClaudeAi(claudeAiState, list);
-  for (const line of mcpLogLines(before, mcpStatus(), claudeAiSettings(loadSettings()), knownServers)) logMcp(line);
+  for (const line of mcpLogLines(before, mcpStatus(), connectorsOff(loadSettings()), knownServers)) logMcp(line);
 }
 
 // Before any run has an init line: the connector names from `claude mcp list` (no usage spent). Names and statuses
@@ -261,9 +261,9 @@ async function loadClaudeAiList(): Promise<boolean> {
   return true;
 }
 
-// The list is read once at startup. A send that has a connector on but knows none waits for that read (so the first
-// message after launch is not strict), and a failed read is tried again on the next such send, so a connector you turn
-// on is never stuck off until restart. Sends share one read in flight.
+// The list is read once at startup. Connectors are on by default, so a send that knows none waits for that read (so the
+// first message after launch is not strict), and a failed read is tried again on the next send, so the connectors are
+// never stuck off until restart. Sends share one read in flight.
 let claudeAiList: Promise<boolean> | undefined;
 const readClaudeAiList = (): Promise<boolean> =>
   (claudeAiList ??= loadClaudeAiList()
@@ -274,13 +274,13 @@ const readClaudeAiList = (): Promise<boolean> =>
     }));
 let listProblem = false; // logged once per run of failures
 async function claudeAiNow(): Promise<ClaudeAiArgs> {
-  const on = claudeAiSettings(loadSettings());
-  if (on.length && !claudeAiState.length) {
+  if (!claudeAiState.length) {
     const ok = await readClaudeAiList();
-    if (!ok && !listProblem) logMcp('could not read your claude.ai connectors (`claude mcp list`); they stay off until it works');
+    // Claude Code not installed is reported by the send itself.
+    if (!ok && !listProblem && claudePath()) logMcp('could not read your claude.ai connectors (`claude mcp list`); they stay off until it works');
     listProblem = !ok;
   }
-  return claudeAiArgs(claudeAiState, on, Object.keys(knownServers));
+  return claudeAiArgs(claudeAiState, connectorsOff(loadSettings()), Object.keys(knownServers));
 }
 
 // PROMPTLING_BRIDGE=fake keeps the echo bridge for e2e tests and UI work without spending usage.

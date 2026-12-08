@@ -76,6 +76,8 @@ Corrections to 'Assumed mechanism' for 5.2 to 5.5 (re-check them before 5.2 star
 4. With `--setting-sources ""` only claude.ai connectors leak in; no user-scope servers exist on this account, so their handling stays untested.
 5. Turned-off connectors must go in `--disallowedTools` as bare `mcp__claude_ai_<Name>`: confirmed to remove both the tools and their tokens.
 
+**Change after the review (2026-12-08, your decision):** claude.ai connectors are on by default, like `mcp.json` servers; `"enabled": false` turns one off. Each connector (and each `mcp.json` server) also takes `"approval": "ask" | "deny" | "auto"`, which becomes an approval rule for its tool prefix (`auto` is `allow`); a `tools.approval` rule for the same prefix wins. Cost: with the spike account's seven connected connectors, every message carries about 244k input tokens until some are turned off. `npm run e2e:real` turns every connector off in its own profile.
+
 **Out of scope:** the Tools and connectors tray submenu, the chat box indicator, "Reload connectors" and the README "Tools and connectors" section (bullet 6); code mode; signing in to a connector from Promptling or storing any connector token; keeping one Claude Code process per conversation; claude.ai connectors in `npm run e2e:real` (needs a claude.ai login with connectors); any change to how `mcp.json` servers are listed, enabled or allowed.
 
 **Open questions:**
