@@ -4,7 +4,7 @@ import { pipeline } from 'node:stream/promises';
 import yauzl from 'yauzl';
 import { checkSheet, loadPet, MAX_SHEET_BYTES, parsePetJson, sheetSize, type PetManifest } from './petFormat';
 
-// Checks a pet zip (Codex's format, see "Pet format" in the README) without unpacking it.
+// Checks a pet zip (Codex's format, see docs/pet-format.md) without unpacking it.
 
 const MiB = 1024 * 1024;
 export const MAX_ZIP_BYTES = 20 * MiB;

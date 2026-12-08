@@ -1,6 +1,6 @@
 # M2.7 plan: stage pill, Finished card, Reply loop and View chat
 
-Covers all five bullets of `docs/milestone-2.7.md`. The tasks and "done when" checks are in that file; this file is the how. Each bullet still gets its own branch from an up-to-date `development` (`m2.7-1-stage-pill` … `m2.7-5-view-chat`), as CLAUDE.md says. Start after Milestone 2.6 is merged, because bullet 2 reuses its `toolLabel` and the tool events.
+Covers all five bullets of `docs/milestones/milestone-2.7.md`. The tasks and "done when" checks are in that file; this file is the how. Each bullet still gets its own branch from an up-to-date `development` (`m2.7-1-stage-pill` … `m2.7-5-view-chat`), as CLAUDE.md says. Start after Milestone 2.6 is merged, because bullet 2 reuses its `toolLabel` and the tool events.
 
 **Goal:** in the compact box (`ui.compact` on), sending a prompt morphs the input into a small stage pill, the pill walks through the working stages, the reply ends on a small Finished card with only that reply, Reply continues the same chat, and the full transcript only shows in View chat. One `#bar` element morphs through every state, as in 2.5, and the pet never shows a bubble.
 

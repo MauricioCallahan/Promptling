@@ -15,7 +15,7 @@ You get one task id. You build that task, prove it works, and commit it. Nothing
 
 ## Input
 
-A task id, e.g. `M3-2.1`. The plan is the bullet's plan file `docs/m<N>/bullet-<b>-*.md` (or `docs/issues/issue-<n>-*.md`) and its **Worker manifest** JSON. Use only your task's object from it.
+A task id, e.g. `M3-2.1`. The plan is the bullet's plan file `docs/milestones/m<N>/bullet-<b>-*.md` (or `docs/issues/issue-<n>-*.md`) and its **Worker manifest** JSON. Use only your task's object from it.
 
 ## 1. Preflight (stop if any check fails)
 

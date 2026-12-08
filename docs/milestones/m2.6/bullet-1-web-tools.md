@@ -1,7 +1,7 @@
 # Plan: Milestone 2.6, bullet 1 (web tools in chat)
 
 ## Context
-Pet chats are tool-free today (`CHAT_ONLY` passes `--tools ""`). This bullet adds the read-only web tools (WebSearch, WebFetch) behind settings that are off by default. Task lists and the "done when" checks are in `docs/milestone-2.6.md`. Bullet 2 is planned in `docs/m2.6/bullet-2-tool-activity.md`.
+Pet chats are tool-free today (`CHAT_ONLY` passes `--tools ""`). This bullet adds the read-only web tools (WebSearch, WebFetch) behind settings that are off by default. Task lists and the "done when" checks are in `docs/milestones/milestone-2.6.md`. Bullet 2 is planned in `docs/milestones/m2.6/bullet-2-tool-activity.md`.
 
 Goal: with `tools.webSearch` on, the pet can search the web. With it off, chats work exactly as before.
 
@@ -42,7 +42,7 @@ Then a manual check with real Claude: ask for today's news in the compact box.
 ---
 
 ## Per task (CLAUDE.md)
-Do only that task, then run `npm test` and check its "done when". Commit once as `M2.6-1.<t>: …` with the Co-Authored-By line, and tick the task in `docs/milestone-2.6.md`. No review per task. Go straight on to bullet 2 after M2.6-1.5.
+Do only that task, then run `npm test` and check its "done when". Commit once as `M2.6-1.<t>: …` with the Co-Authored-By line, and tick the task in `docs/milestones/milestone-2.6.md`. No review per task. Go straight on to bullet 2 after M2.6-1.5.
 
 ## Verification
 - Unit: `npm test` (it builds too) after every task.

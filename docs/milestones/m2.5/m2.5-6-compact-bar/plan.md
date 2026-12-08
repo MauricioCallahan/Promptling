@@ -1,6 +1,6 @@
 # M2.5-6 plan: compact pet bar that grows into the chat
 
-Branch: `m2.5-6-compact-bar` from an up-to-date `development` (pull first: M2.5-5, PR #15, is merged on GitHub). Tasks and "done when" checks are in `docs/milestone-2.5.md` (Bullet 6); this file is the how.
+Branch: `m2.5-6-compact-bar` from an up-to-date `development` (pull first: M2.5-5, PR #15, is merged on GitHub). Tasks and "done when" checks are in `docs/milestones/milestone-2.5.md` (Bullet 6); this file is the how.
 
 **Goal:** with `ui.compact` on (the default), the chat box opens as a small bar under the pet, morphs into a one-line input on New chat (the pill stretches sideways around its center, no jump), and grows upward into the full chat as the conversation gets longer, without the input bar ever moving on screen.
 

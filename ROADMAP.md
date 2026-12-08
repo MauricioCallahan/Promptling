@@ -45,7 +45,7 @@ You ──▶ Pet window (Electron) ──▶ Claude Code (hidden, in the backgr
 - **Compact pet bar (Codex style), last in 2.5 once the pets work:** the box opens small, as the pet on a pill with New chat and View chats buttons. New chat morphs it into a one-line "Start new chat" input, View chats morphs it straight into the last chat, and the window grows into the full chat as you and Claude talk.
 
 ### Milestone 2.6: connectors and tools
-Only connectors and tools, in chat mode (Code mode in v0.3 keeps your own Claude Code setup). Details in `docs/milestone-2.6.md`.
+Only connectors and tools, in chat mode (Code mode in v0.3 keeps your own Claude Code setup). Details in `docs/milestones/milestone-2.6.md`.
 - **Web tools:** turn on web search and web fetch for pet chats in settings. Off by default, so chats stay tool-free until you choose.
 - **Tool activity:** the chat shows a small line while a tool runs ("Searching the web…") that stays as a done line, and the pet switches to a busy row while it works.
 - **Approvals in the chat box:** when Claude wants to use a tool, a card asks **Allow once**, **Allow for this chat** or **Deny**, and the pet waits with you. No answer means deny, so a chat never hangs. Rules in `settings.json` can always allow a tool.
@@ -54,7 +54,7 @@ Only connectors and tools, in chat mode (Code mode in v0.3 keeps your own Claude
 - **Tools and connectors menu:** a tray submenu and a small indicator in the chat box to see and switch everything, plus "Open mcp.json" and "Reload connectors".
 
 ### Milestone 2.7: pet and chat visuals
-Only how the pet and the compact chat look and behave, no new Claude features. Details in `docs/milestone-2.7.md`; animated draft in the Figma palette at https://claude.ai/artifact/GBDnJ9t2yjNfGE1bHuF5HX.
+Only how the pet and the compact chat look and behave, no new Claude features. Details in `docs/milestones/milestone-2.7.md`; animated draft in the Figma palette at https://claude.ai/artifact/GBDnJ9t2yjNfGE1bHuF5HX.
 - **Stage pill:** sending a prompt turns the input into a small pill with Stop. The pet shows the stage only through its sprite rows, with no bubble or text on the pet.
 - **Working stages:** the pill walks through the stages Claude goes through for the prompt (Reading your prompt, Thinking, a 2.6 tool step like "Searching the web", Writing), from the events Claude Code already streams, each shown long enough not to flicker.
 - **Finished card:** when the reply ends, a small card (360 wide, up to about 220 tall, then it scrolls) shows only that reply, marked Finished, Stopped or with the error.
@@ -72,7 +72,7 @@ Only how the pet and the compact chat look and behave, no new Claude features. D
 
 | Version | Theme | Highlights |
 |---|---|---|
-| v0.2 | Comfort | Settings panel (hotkey, pet size, model picker, custom instructions), a reply detail setting (`detail`: concise, normal or detailed; concise by default for the compact box; tasks in `docs/v0.2-reply-detail.md`), a notification when a reply is ready while the pet is hidden, pasting images |
+| v0.2 | Comfort | Settings panel (hotkey, pet size, model picker, custom instructions), a reply detail setting (`detail`: concise, normal or detailed; concise by default for the compact box; tasks in `docs/milestones/v0.2-reply-detail.md`), a notification when a reply is ready while the pet is hidden, pasting images |
 | v0.3 | VS Code | A Chat/Code toggle per chat, as in the Claude app (Code mode: tools on, your Claude Code setup, a project folder the chat keeps, since Claude Code stores sessions per folder). Point Claude Code at your open workspace, use the IDE integration, let the pet see your current file and selection, approve edits from the bubble |
 | v0.4 | Skills | Claude Code skills in pet chats (web tools, MCP servers and connectors moved to Milestone 2.6) |
 | v0.5 | More pets | More ways to add pets on top of the Milestone 2.5 pet icons and zip install: our own `npx` pet installer (a name like `promptling-pets`, working like `npx codex-pets add`; until then the existing `codex-pets` tool works with `CODEX_HOME` set to `%APPDATA%\Promptling`), `Promptling.exe --install-pet <url or file>`, a `promptling://` install link, and an optional voice |

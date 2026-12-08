@@ -3,7 +3,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isPetId } from './settings';
 
-// The pet package format (see "Pet format" in the README), shared by the pets folder, the Codex folder and zip installs.
+// The pet package format (see docs/pet-format.md), shared by the pets folder, the Codex folder and zip installs.
 
 export interface PetManifest {
   id: string;

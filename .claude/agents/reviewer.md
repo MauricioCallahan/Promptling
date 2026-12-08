@@ -22,7 +22,7 @@ A bullet branch, e.g. `m3-2-autostart` (if none is given, use the current branch
 ## Gather
 
 1. `git log --format='%h %s%n%b' development..HEAD` and `git diff development...HEAD --stat`.
-2. Find the plan: the bullet's plan file `docs/m<N>/bullet-<b>-*.md` (or `docs/issues/issue-<n>-*.md`) and its **Worker manifest** JSON. If there is no plan, say so and review against the commit messages and `.claude/CLAUDE.md` only.
+2. Find the plan: the bullet's plan file `docs/milestones/m<N>/bullet-<b>-*.md` (or `docs/issues/issue-<n>-*.md`) and its **Worker manifest** JSON. If there is no plan, say so and review against the commit messages and `.claude/CLAUDE.md` only.
 3. Read `.claude/CLAUDE.md`. Its rules are the standard for this repo.
 4. Read every changed file in full, plus the callers of any exported symbol that changed (`Grep` for it).
 5. For each task, `git show --stat <hash>` to see exactly what that commit touched.

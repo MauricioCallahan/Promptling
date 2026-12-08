@@ -110,4 +110,4 @@ collapsed          new chat (one line)                   conversation
 
 ## Bullet 7: reply detail setting
 
-Moved to v0.2 (Comfort). The planned tasks are kept in `docs/v0.2-reply-detail.md`.
+Moved to v0.2 (Comfort). The planned tasks are kept in `docs/milestones/v0.2-reply-detail.md`.

@@ -10,14 +10,14 @@ At the beginning of each new session, state "beansbeans-27" in your first respon
 - Both branches are protected: changes reach them only through a PR with a green `test` check.
 
 ## Planning
-- Tasks live in `docs/m<N>/milestone-<N>.md`. Break every milestone bullet into 5 tasks, numbered `M<milestone>-<bullet>.<task>` (e.g. M1-3.2). Tick tasks off as they land.
-- Each bullet's full plan and worker manifest go in `docs/m<N>/bullet-<b>-<short-name>.md`.
+- Tasks live in `docs/milestones/milestone-<N>.md`. Break every milestone bullet into 5 tasks, numbered `M<milestone>-<bullet>.<task>` (e.g. M1-3.2). Tick tasks off as they land.
+- Each bullet's full plan and worker manifest go in `docs/milestones/m<N>/bullet-<b>-<short-name>.md`.
 - Plans for GitHub issues go in `docs/issues/issue-<number>-<short-name>.md`.
 
 ## Implementing a bullet (main session runs this)
 1. Create the bullet branch from an up-to-date `development`, using the manifest `branch` name.
 2. Run the **worker** agent once per task, **one task at a time**, wave by wave in manifest order. Workers share one branch and working tree, so never run two at once.
-3. After each worker, read its report. On `done`: tick the task in `docs/m<N>/milestone-<N>.md` and start the next task. On `blocked`: stop and show me the report.
+3. After each worker, read its report. On `done`: tick the task in `docs/milestones/milestone-<N>.md` and start the next task. On `blocked`: stop and show me the report.
 4. When all 5 tasks are committed, run the "After the bullet" step in Verify.
 
 ## Commits and PRs

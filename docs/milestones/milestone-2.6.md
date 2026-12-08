@@ -114,7 +114,7 @@ The connectors you already set up on claude.ai (Gmail, Google Drive, Calendar an
 
 **Done when** the spike's result is written in the plan file, and either it says yes and a connector set up on claude.ai shows in Promptling's server status marked "from claude.ai", stays off until you turn it on in `settings.json`, and once on answers a Gmail (or Drive) question from the pet after the approval card "Claude wants to use Gmail (claude.ai): …"; or it says no and the bullet is moved to v0.4 with 5.2 to 5.5 not built.
 
-Plan: `docs/m2.6/bullet-5-claude-ai-connectors.md` (spike steps and results, assumed mechanism, open questions, worker manifest).
+Plan: `docs/milestones/m2.6/bullet-5-claude-ai-connectors.md` (spike steps and results, assumed mechanism, open questions, worker manifest).
 
 - [ ] **M2.6-5.1 Spike.** On your PC with your Pro login, run Promptling's chat flags with and without `--strict-mcp-config` (and `--setting-sources ""`), on three different days. Write down whether the claude.ai connectors load and their status, the input tokens, whether a connector tool really answers, what else loads, and what `--disallowedTools` removes. Steps in the plan file.
   _Done when:_ the plan file says yes (with flags and token numbers) or no (and the bullet moves to v0.4, with "add Gmail or Drive as your own MCP server in `mcp.json`" as the way to get them meanwhile).

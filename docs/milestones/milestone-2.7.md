@@ -8,7 +8,7 @@ Task IDs follow `M2.7-<bullet>.<task>`. One commit per task. Run the reviewer ag
 
 Look: the animated draft at https://claude.ai/artifact/GBDnJ9t2yjNfGE1bHuF5HX (timings) and the Figma section "M2.7 · Prompt flow (documentation)" in "ClaudePet-ChatBars" (colours, radii, type): https://www.figma.com/design/HTnMMqGS3EOUU6k7f6Qh57/ClaudePet-ChatBars?node-id=48-2.
 
-The how is in `docs/m2.7/plan.md` (modes, morphs, sizes, palette, keys per mode, files per bullet). Read it before each bullet.
+The how is in `docs/milestones/m2.7/plan.md` (modes, morphs, sizes, palette, keys per mode, files per bullet). Read it before each bullet.
 
 **Done when** in the compact box you can type a prompt, see the input turn into a stage pill that says Thinking and then Writing (and "Searching the web" when web search is on), with the pet on its thinking or working row and no speech bubble or text on the pet; see a "Finished" card with only that reply; press Reply, send a follow-up into the same chat and get a new Finished card with only the new reply; and open View chat to see both messages and both replies.
 

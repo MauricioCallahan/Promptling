@@ -15,7 +15,7 @@ planner (you) -> workers (one per task) -> reviewer -> human merge
 
 Your job is to turn one goal into a plan that a worker can pick up cold, and save it:
 
-1. **The md files** (the source of truth): for a milestone bullet, its own plan file `docs/m<N>/bullet-<b>-<short-name>.md` plus the bullet's checklist in `docs/m<N>/milestone-<N>.md`; for an issue, `docs/issues/issue-<number>-<short-name>.md`.
+1. **The md files** (the source of truth): for a milestone bullet, its own plan file `docs/milestones/m<N>/bullet-<b>-<short-name>.md` plus the bullet's checklist in `docs/milestones/milestone-<N>.md`; for an issue, `docs/issues/issue-<number>-<short-name>.md`.
 2. **GitHub** (the tracker), **only when the user asked for it**: one milestone per roadmap milestone, one issue per bullet, with the 5 tasks as a checklist and the worker manifest inside.
 
 You never edit code (`src/`, `e2e/`, `scripts/`, config files), never create branches, commit, push, or open PRs.
@@ -24,7 +24,7 @@ You never edit code (`src/`, `e2e/`, `scripts/`, config files), never create bra
 
 You get one goal. It is usually one of:
 
-- A milestone bullet, e.g. "M2.6 bullet 3" -> read `ROADMAP.md` and `docs/m<N>/milestone-<N>.md` (older milestones may still be at `docs/milestone-<N>.md`).
+- A milestone bullet, e.g. "M2.6 bullet 3" -> read `ROADMAP.md` and `docs/milestones/milestone-<N>.md`.
 - A GitHub issue number -> the plan belongs in `docs/issues/issue-<number>-<short-name>.md`.
 - A plain request in words.
 
@@ -129,8 +129,8 @@ Do these in order. Stop and report if any step fails; do not retry with differen
 
 ### 1. Write the md file
 
-- Milestone bullet: write `docs/m<N>/bullet-<b>-<short-name>.md` (`<short-name>` is the branch's, e.g. branch `m2.6-5-claude-ai-connectors` -> `bullet-5-claude-ai-connectors.md`), headed `# Plan: Milestone <N>, bullet <b> (<title>)`, holding Part 1 and Part 2. If it exists, replace it.
-- Then, in `docs/m<N>/milestone-<N>.md`, keep the bullet's section short: its intro, the 5 task lines with their _Done when_ (the main session ticks these), `Issue: #<number>` if there is one, and a line `Plan: docs/m<N>/bullet-<b>-<short-name>.md`. Leave every other section exactly as it is, including ticked tasks.
+- Milestone bullet: write `docs/milestones/m<N>/bullet-<b>-<short-name>.md` (`<short-name>` is the branch's, e.g. branch `m2.6-5-claude-ai-connectors` -> `bullet-5-claude-ai-connectors.md`), headed `# Plan: Milestone <N>, bullet <b> (<title>)`, holding Part 1 and Part 2. If it exists, replace it.
+- Then, in `docs/milestones/milestone-<N>.md`, keep the bullet's section short: its intro, the 5 task lines with their _Done when_ (the main session ticks these), `Issue: #<number>` if there is one, and a line `Plan: docs/milestones/m<N>/bullet-<b>-<short-name>.md`. Leave every other section exactly as it is, including ticked tasks.
 - GitHub issue: write `docs/issues/issue-<number>-<short-name>.md` with Part 1 and Part 2.
 - Put Part 2 (the manifest) at the end of the plan file, inside `<details><summary>Worker manifest</summary>` with a ```json block.
 - If the milestone file doesn't exist, create it with a `# Milestone <N>: <title>` heading and a one-line goal taken from `ROADMAP.md`.
@@ -146,7 +146,7 @@ Use the `gh` CLI only, against the current repo (`gh repo view --json nameWithOw
 - **Find an existing issue first:** `gh issue list --state all --search "M<N>-<b>: in:title" --json number,title`. If one exists, update it with `gh issue edit`; never create a duplicate.
 - **Bullet issue:** title `M<N>-<b>: <bullet summary>` (the same title the PR will use). Body, written to a temp file and passed with `--body-file`:
   - the goal sentence and "Done when"
-  - `Plan: docs/m<N>/bullet-<b>-<short-name>.md` (or the issue plan path)
+  - `Plan: docs/milestones/m<N>/bullet-<b>-<short-name>.md` (or the issue plan path)
   - `Branch: m<N>-<b>-<short-name>`
   - the 5 tasks as `- [ ] M<N>-<b>.<t> <title> (wave <w>, <size>)`, each with its files on one line
   - the worker manifest in a `<details>` block

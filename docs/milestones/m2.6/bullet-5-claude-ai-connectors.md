@@ -1,6 +1,6 @@
 # Plan: Milestone 2.6, bullet 5 (connectors from your claude.ai account)
 
-Checklist and ticks: `docs/m2.6/milestone-2.6.md`, bullet 5.
+Checklist and ticks: `docs/milestones/milestone-2.6.md`, bullet 5.
 
 The connectors you already set up on claude.ai (Gmail, Google Drive, Calendar and so on) would be the easiest to use, if headless Claude Code with your Pro login exposes them. This bullet starts with a spike, and is dropped (moved to v0.4) if the spike fails. Branch: `m2.6-5-claude-ai-connectors`.
 
@@ -15,7 +15,7 @@ The connectors you already set up on claude.ai (Gmail, Google Drive, Calendar an
 
 ## Assumed mechanism for 5.2 to 5.5
 
-To be confirmed by 5.1; 5.2 to 5.5 all depend on it and are re-planned if the spike finds otherwise. While no claude.ai connector is turned on, chat mode keeps today's flags, so nothing changes by default. When at least one is on, `buildArgs` drops `--strict-mcp-config` but keeps `--setting-sources ""` (so your own hooks, plugins and permission rules stay out of pet chats), and passes `--disallowedTools` with `mcp__<prefix>` for every claude.ai connector that is off and every user-scope server that leaks in, so their tools never reach the context. The list of connectors comes from `claude mcp list` (run once at startup, spends no usage) and from each reply's `init` line. If the spike says no, the 5.1 commit moves this bullet to v0.4: `ROADMAP.md` (the claude.ai connectors line under Milestone 2.6, L53, and the v0.4 row, L77), `docs/m2.6/milestone-2.6.md` (its goal line, bullet 5 intro, Risks ("Usage") and Order); 5.2 to 5.5 are then not built.
+To be confirmed by 5.1; 5.2 to 5.5 all depend on it and are re-planned if the spike finds otherwise. While no claude.ai connector is turned on, chat mode keeps today's flags, so nothing changes by default. When at least one is on, `buildArgs` drops `--strict-mcp-config` but keeps `--setting-sources ""` (so your own hooks, plugins and permission rules stay out of pet chats), and passes `--disallowedTools` with `mcp__<prefix>` for every claude.ai connector that is off and every user-scope server that leaks in, so their tools never reach the context. The list of connectors comes from `claude mcp list` (run once at startup, spends no usage) and from each reply's `init` line. If the spike says no, the 5.1 commit moves this bullet to v0.4: `ROADMAP.md` (the claude.ai connectors line under Milestone 2.6, L53, and the v0.4 row, L77), `docs/milestones/milestone-2.6.md` (its goal line, bullet 5 intro, Risks ("Usage") and Order); 5.2 to 5.5 are then not built.
 
 ## Tasks
 
@@ -69,12 +69,12 @@ _Not run yet._
       "wave": 1,
       "depends_on": [],
       "files": [
-        { "path": "docs/m2.6/bullet-5-claude-ai-connectors.md", "action": "edit", "anchor": "## Spike results", "lines": "", "why": "write the results table and the verdict under 5.1; on yes, confirm or correct 'Assumed mechanism' (marker, name forms, flags)" },
-        { "path": "docs/m2.6/milestone-2.6.md", "action": "edit", "anchor": "## Risks / - **Usage.**", "lines": "L149", "why": "replace 'Keep --strict-mcp-config on unless bullet 5's spike says otherwise' with the measured cost (yes) or drop the claude.ai part (no)" },
-        { "path": "docs/m2.6/milestone-2.6.md", "action": "edit", "anchor": "Goal: (L3), ## Bullet 5 intro, ## Order", "lines": "L3, L113, L158", "why": "only if no: say claude.ai connectors moved to v0.4" },
+        { "path": "docs/milestones/m2.6/bullet-5-claude-ai-connectors.md", "action": "edit", "anchor": "## Spike results", "lines": "", "why": "write the results table and the verdict under 5.1; on yes, confirm or correct 'Assumed mechanism' (marker, name forms, flags)" },
+        { "path": "docs/milestones/milestone-2.6.md", "action": "edit", "anchor": "## Risks / - **Usage.**", "lines": "L149", "why": "replace 'Keep --strict-mcp-config on unless bullet 5's spike says otherwise' with the measured cost (yes) or drop the claude.ai part (no)" },
+        { "path": "docs/milestones/milestone-2.6.md", "action": "edit", "anchor": "Goal: (L3), ## Bullet 5 intro, ## Order", "lines": "L3, L113, L158", "why": "only if no: say claude.ai connectors moved to v0.4" },
         { "path": "ROADMAP.md", "action": "edit", "anchor": "### Milestone 2.6 '**claude.ai connectors:**' line and the v0.4 table row", "lines": "L53, L77", "why": "only if no: move the claude.ai connectors line to the v0.4 row, with 'add Gmail or Drive as your own MCP server in mcp.json' meanwhile" }
       ],
-      "read_first": ["docs/m2.6/bullet-5-claude-ai-connectors.md", "docs/m2.6/milestone-2.6.md", "src/main/claudeBridge.ts"],
+      "read_first": ["docs/milestones/m2.6/bullet-5-claude-ai-connectors.md", "docs/milestones/milestone-2.6.md", "src/main/claudeBridge.ts"],
       "steps": [
         "Check the setup: `claude --version` (expect 2.1.333) and `claude auth status` (expect the claude.ai login). Write down only the version and the login type, never the email or org.",
         "Make an empty folder (e.g. %TEMP%\\promptling-spike) and run everything from it as cwd, like Promptling's %APPDATA%\\Promptling\\workspace (main.ts `workspace`, L181).",
@@ -85,11 +85,11 @@ _Not run yet._
         "On a variant that lists the connectors (B if it does, else C): ask 'Search my Gmail for any message from this week and answer only yes or no.' with `--allowedTools mcp__claude_ai_Gmail` (use the prefix seen in `tools`). Record yes/no, the tool name used and the usage, nothing from the mail.",
         "On the same variant add `--disallowedTools mcp__claude_ai_<Name>` for one connector: record that its tool count is 0 and the input-token drop.",
         "Record the exact name forms: the `mcp_servers` name of a connector (e.g. `claude.ai Gmail`), its `source` value, and its tool prefix (e.g. `mcp__claude_ai_Gmail`); and what else loads without --strict-mcp-config (user-scope servers by count, plugins).",
-        "Repeat on two more days. Write one results table under '## Spike results' in docs/m2.6/bullet-5-claude-ai-connectors.md (date, Claude Code version, variant, connectors listed and status, mcp tools per server, tokens, duration, Gmail yes/no, disallow effect) and the verdict: yes only if B lists them as connected and a Gmail call answers on all three days.",
-        "Yes: update 'Assumed mechanism' with the confirmed marker, name forms and flags (or list what differs, so 5.2 to 5.5 are re-planned before they start) and the Risks 'Usage' line. No: move the bullet to v0.4 in ROADMAP.md L53 and L77, docs/m2.6/milestone-2.6.md's goal line, bullet 5 intro, Risks and Order, and mark 5.2 to 5.5 as moved.",
+        "Repeat on two more days. Write one results table under '## Spike results' in docs/milestones/m2.6/bullet-5-claude-ai-connectors.md (date, Claude Code version, variant, connectors listed and status, mcp tools per server, tokens, duration, Gmail yes/no, disallow effect) and the verdict: yes only if B lists them as connected and a Gmail call answers on all three days.",
+        "Yes: update 'Assumed mechanism' with the confirmed marker, name forms and flags (or list what differs, so 5.2 to 5.5 are re-planned before they start) and the Risks 'Usage' line. No: move the bullet to v0.4 in ROADMAP.md L53 and L77, docs/milestones/milestone-2.6.md's goal line, bullet 5 intro, Risks and Order, and mark 5.2 to 5.5 as moved.",
         "Before committing, search the diff for '@', 'org' and any mail subject or sender: none may be in it."
       ],
-      "done_when": "the plan file says yes (with flags and token numbers from three days) or no (and the bullet is moved to v0.4 in ROADMAP.md and docs/m2.6/milestone-2.6.md), with no email address, org id or mail content anywhere in the diff",
+      "done_when": "the plan file says yes (with flags and token numbers from three days) or no (and the bullet is moved to v0.4 in ROADMAP.md and docs/milestones/milestone-2.6.md), with no email address, org id or mail content anywhere in the diff",
       "verify": ["npm test", "git diff development -- docs ROADMAP.md holds no '@' address, org id or mail content"],
       "commit": "M2.6-5.1: claude.ai connector spike results"
     },
@@ -113,9 +113,9 @@ _Not run yet._
         { "path": "src/main/main.ts", "action": "edit", "anchor": "onMcpStatus()", "lines": "L234-245", "why": "route marked entries through mergeClaudeAi; log status changes with statusLine as today" },
         { "path": "src/main/main.ts", "action": "edit", "anchor": "app.whenReady() / readVersion call", "lines": "L521-527, imports L7 and L11", "why": "with the real bridge only, mkdir workspace and run readMcpList once; fill the claude.ai map; console.log names and statuses only" }
       ],
-      "read_first": ["docs/m2.6/bullet-5-claude-ai-connectors.md", "src/main/mcpConfig.ts", "src/main/mcpConfig.test.ts", "src/main/main.ts"],
+      "read_first": ["docs/milestones/m2.6/bullet-5-claude-ai-connectors.md", "src/main/mcpConfig.ts", "src/main/mcpConfig.test.ts", "src/main/main.ts"],
       "steps": [
-        "Read the 5.1 results in docs/m2.6/bullet-5-claude-ai-connectors.md first; if they differ from the 'Assumed mechanism' (marker, name form, `claude mcp list` support), stop and report blocked.",
+        "Read the 5.1 results in docs/milestones/m2.6/bullet-5-claude-ai-connectors.md first; if they differ from the 'Assumed mechanism' (marker, name form, `claude mcp list` support), stop and report blocked.",
         "mcpConfig.ts: extend McpStatus; in parseMcpStatus set `claudeAi: true` for a claude.ai connector and `user: true` for any other server whose source is not Promptling's own run config, using the recorded values.",
         "mcpConfig.ts: statusLine gives claude.ai entries their own detail text; unchanged for mcp.json entries (existing tests must still pass).",
         "mcpConfig.ts: add parseMcpList(text): McpStatus[] for the recorded `claude mcp list` shape, mapping its status words to connected / failed / needs-auth, marking claudeAi / user, and keeping nothing but name and status. Unknown lines are skipped.",
@@ -151,7 +151,7 @@ _Not run yet._
         { "path": "src/main/main.ts", "action": "edit", "anchor": "new ClaudeBridge({...}), settings import", "lines": "L248-282, L12", "why": "wire `claudeAi: () => claudeAiArgs(<claude.ai state from 5.2>, claudeAiSettings(loadSettings()))`" },
         { "path": "README.md", "action": "edit", "anchor": "## Your MCP servers", "lines": "L102-115", "why": "short paragraph: claude.ai connectors are off; turn one on with \"connectors\": { \"claude.ai Gmail\": { \"enabled\": true } }; each one on adds its tools to every message (usage); its tools ask first; rules use mcp__claude_ai_Gmail" }
       ],
-      "read_first": ["docs/m2.6/bullet-5-claude-ai-connectors.md", "src/main/claudeBridge.ts", "src/main/settings.ts", "src/main/mcpConfig.ts"],
+      "read_first": ["docs/milestones/m2.6/bullet-5-claude-ai-connectors.md", "src/main/claudeBridge.ts", "src/main/settings.ts", "src/main/mcpConfig.ts"],
       "steps": [
         "Read the 5.1 results; if the flags that work differ from 'Assumed mechanism', stop and report blocked.",
         "settings.ts: claudeAiSettings(s) returns the names in `connectors` whose `enabled === true`; a missing key, {}, \"true\", null, a non-object `connectors` all give none. connectorSettings is unchanged (mcp.json servers stay on by default).",
@@ -183,7 +183,7 @@ _Not run yet._
         { "path": "src/main/approvals.test.ts", "action": "edit", "anchor": "test('ruleFor: a rule for a whole MCP server ...'), test('an allow or deny rule answers at once, with no card')", "lines": "L13-20, L108-120", "why": "claude.ai tool with no rule asks and shows a card; mcp__claude_ai_Gmail allow answers with no card; a per-tool ask beats the server allow" },
         { "path": "src/main/approvals.ts", "action": "edit", "anchor": "ruleFor()", "lines": "L12-18", "why": "not expected to change; listed only in case a 5.4 test proves ruleFor wrong for claude.ai names" }
       ],
-      "read_first": ["docs/m2.6/bullet-5-claude-ai-connectors.md", "src/renderer/toolLabel.ts", "src/renderer/toolLabel.test.ts", "src/main/approvals.ts", "src/main/approvals.test.ts"],
+      "read_first": ["docs/milestones/m2.6/bullet-5-claude-ai-connectors.md", "src/renderer/toolLabel.ts", "src/renderer/toolLabel.test.ts", "src/main/approvals.ts", "src/main/approvals.test.ts"],
       "steps": [
         "Read the 5.1 results for the tool prefix form; if it is not mcp__claude_ai_<Name>, stop and report blocked.",
         "toolLabel.ts: add a branch for /^mcp__claude_ai_(.+?)__(.+)$/ before the generic mcp one: server label = Name with '_' as spaces (case kept) + ' (claude.ai)'; the rest as the generic branch (short(), running/done/failed/ask).",
@@ -208,7 +208,7 @@ _Not run yet._
         { "path": "e2e/fixtures/fake-claude.js", "action": "edit", "anchor": "top of file (args) and the init line in the stdin 'end' handler", "lines": "L1-7, L12-17", "why": "`mcp list` args print the FAKE_CLAUDE_AI connectors in the recorded shape and exit before reading stdin; the init line adds them (in the recorded marker/source) only when --strict-mcp-config is absent" },
         { "path": "e2e/claude-ai-connectors.spec.ts", "action": "create", "anchor": "new spec, same setup as e2e/mcp-servers.spec.ts L1-54", "lines": "", "why": "lists as from claude.ai, defaults off, on changes the run flags, card label, allow rule" }
       ],
-      "read_first": ["e2e/mcp-servers.spec.ts", "e2e/approvals.spec.ts", "e2e/fixtures/fake-claude.js", "docs/m2.6/bullet-5-claude-ai-connectors.md"],
+      "read_first": ["e2e/mcp-servers.spec.ts", "e2e/approvals.spec.ts", "e2e/fixtures/fake-claude.js", "docs/milestones/m2.6/bullet-5-claude-ai-connectors.md"],
       "steps": [
         "fake-claude.js: if args start with 'mcp','list', print one line per name in FAKE_CLAUDE_AI (comma-separated, e.g. 'claude.ai Gmail,claude.ai Google Drive') in the shape 5.1 recorded, all connected, and exit 0 without waiting for stdin.",
         "fake-claude.js: on the init line, when FAKE_CLAUDE_AI is set and --strict-mcp-config is not in args, add those connectors to mcp_servers with the recorded source/marker; with --strict-mcp-config, list none (like the real one).",

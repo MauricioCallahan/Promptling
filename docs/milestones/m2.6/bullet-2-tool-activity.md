@@ -1,7 +1,7 @@
 # Plan: Milestone 2.6, bullet 2 (tool activity in the chat and the pet)
 
 ## Context
-After bullet 1 (`docs/m2.6/bullet-1-web-tools.md`), the pet can use web tools, but nothing shows while they run. This bullet shows what Claude is doing: activity lines in the reply and a busy pet. Task lists and the "done when" checks are in `docs/milestone-2.6.md`.
+After bullet 1 (`docs/milestones/m2.6/bullet-1-web-tools.md`), the pet can use web tools, but nothing shows while they run. This bullet shows what Claude is doing: activity lines in the reply and a busy pet. Task lists and the "done when" checks are in `docs/milestones/milestone-2.6.md`.
 
 Goal: while a tool runs, the chat shows "Searching the web…" inline, which later turns into "✓ Searched…", and the pet plays its busy row.
 
@@ -63,7 +63,7 @@ Same branch as bullet 1 (`m2.6-1-2-web-tools`). Work continues straight after M2
 ---
 
 ## Per task (CLAUDE.md)
-Do only that task, then run `npm test` and check its "done when". Commit once as `M2.6-2.<t>: …` with the Co-Authored-By line, and tick the task in `docs/milestone-2.6.md`. No review per task.
+Do only that task, then run `npm test` and check its "done when". Commit once as `M2.6-2.<t>: …` with the Co-Authored-By line, and tick the task in `docs/milestones/milestone-2.6.md`. No review per task.
 
 ## After both bullets
 1. Run `npm test`, `npm run e2e` and `npm run e2e:real`.
