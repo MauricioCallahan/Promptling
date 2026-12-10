@@ -8,7 +8,7 @@ import { ClaudeBridge, findClaude, readMcpList, readVersion, type ClaudeAiArgs }
 import { BridgeError, logLine, type ReplyError } from './errors';
 import { anchorOnScreen, compactBounds, fitPosition, type Rect } from './bounds';
 import { isWebUrl } from './links';
-import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, type McpServer, type McpStatus } from './mcpConfig';
+import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, resolveServers, type McpServer, type McpStatus } from './mcpConfig';
 import { APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
 import { toolsMenu, type ToolsMenuState } from './toolsMenu';
 import { ApprovalPipe, Approvals } from './approvals';
@@ -196,28 +196,26 @@ const approvals = new Approvals(
   },
   { rules: () => approvalRules(loadSettings()) },
 );
-// The servers in mcp.json that are not turned off, read on every send. No file means none; a broken file also means none
-// (the old servers stay out until it is fixed) and says why in bridge.log, without the file's contents.
-let knownServers: Record<string, McpServer> = {}; // everything in mcp.json, for hiding secrets in the log
+// The servers in mcp.json that are not turned off, read on every send. No file means none; a broken file keeps the last
+// good list until it parses again, and says why in bridge.log (once), without the file's contents.
+let knownServers: Record<string, McpServer> = {}; // everything in mcp.json (the last good list), for hiding secrets in the log
 let fileProblem = ''; // the last problem with mcp.json that was logged, so a typo is logged once, not on every message
-function enabledServers(): Record<string, McpServer> {
-  const problem = (p: string): Record<string, McpServer> => {
-    if (p && p !== fileProblem) logMcp(p); // '' means no problem (no file)
-    fileProblem = p;
-    return {};
-  };
-  let text = '';
+function readMcpFile(): { servers: Record<string, McpServer>; problem: string } {
+  let file: string | 'missing' | { readError: string };
   try {
-    text = fs.readFileSync(path.join(app.getPath('userData'), 'mcp.json'), 'utf8');
+    file = fs.readFileSync(path.join(app.getPath('userData'), 'mcp.json'), 'utf8');
   } catch (err) {
-    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? problem('') : problem(`could not read mcp.json: ${(err as Error).message}`);
+    file = (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : { readError: (err as Error).message };
   }
-  const config = parseMcpConfig(text);
-  if ('error' in config) return problem(config.error);
-  fileProblem = '';
-  knownServers = config.servers;
+  return resolveServers(file, knownServers);
+}
+function enabledServers(): Record<string, McpServer> {
+  const { servers, problem } = readMcpFile();
+  if (problem && problem !== fileProblem) logMcp(problem);
+  fileProblem = problem;
+  knownServers = servers;
   const connectors = connectorSettings(loadSettings());
-  return Object.fromEntries(Object.entries(config.servers).filter(([name]) => connectors[name] !== false));
+  return Object.fromEntries(Object.entries(servers).filter(([name]) => connectors[name] !== false));
 }
 
 function logMcp(message: string): void {
@@ -316,7 +314,7 @@ function toolsMenuState(): ToolsMenuState {
   return { tools: toolSettings(s), servers: Object.keys(knownServers), status: mcpStatus(), off: connectorsOff(s), approval: connectorApprovals(s), chat: shownChat };
 }
 
-// 'tool:<key>', 'on:<name>' (toggles), 'approval:<name>:<mode>'; open-mcp and reload come in M2.6-6.2.
+// 'tool:<key>', 'on:<name>' (toggles), 'approval:<name>:<mode>', 'open-mcp', 'reload', 'reset-chat'.
 function onToolsAction(id: string): void {
   const [kind, ...rest] = id.split(':');
   const arg = rest.join(':');
@@ -324,6 +322,36 @@ function onToolsAction(id: string): void {
   else if (kind === 'on') setConnector(arg, !!connectorsOff(loadSettings()).includes(arg));
   else if (kind === 'approval') setConnectorApproval(arg.slice(0, arg.lastIndexOf(':')), arg.slice(arg.lastIndexOf(':') + 1));
   else if (id === 'reset-chat') resetChatApprovals();
+  else if (id === 'open-mcp') void openMcpJson();
+  else if (id === 'reload') reloadConnectors();
+}
+
+// Creates mcp.json with no servers if it is missing (never overwriting one: flag 'wx'), then opens it.
+export async function openMcpJson(): Promise<void> {
+  const file = path.join(app.getPath('userData'), 'mcp.json');
+  try {
+    fs.writeFileSync(file, '{\n  "mcpServers": {}\n}\n', { flag: 'wx' });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') return notify('Could not create mcp.json', (err as Error).message);
+  }
+  const failed = await shell.openPath(file);
+  if (failed) notify('Could not open mcp.json', failed);
+}
+
+// Re-reads mcp.json (a parse error goes to a balloon, the error text only, and the last good servers stay), marks every
+// mcp.json status unknown until the next init line, and reads the claude.ai list again so a new connector is known.
+export function reloadConnectors(): void {
+  const { servers, problem } = readMcpFile();
+  if (problem) notify('mcp.json has a problem', problem);
+  else {
+    knownServers = servers;
+    fileProblem = ''; // a fixed file clears the remembered problem, so a later typo is logged again
+  }
+  mcpState.clear();
+  claudeAiList = undefined;
+  claudeAiState = [];
+  void readClaudeAiList().then(refreshTray);
+  refreshTray();
 }
 
 // PROMPTLING_BRIDGE=fake keeps the echo bridge for e2e tests and UI work without spending usage.

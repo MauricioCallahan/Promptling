@@ -161,3 +161,13 @@ export function parseMcpConfig(text: string): McpConfig {
   }
   return { servers: list as Record<string, McpServer> };
 }
+
+// What the servers are after reading mcp.json, given the last good list (decision: a broken file keeps the old servers).
+// `file` is the text, or 'missing' for no file, or { readError } when it could not be read. A missing file or a parsed one
+// replaces the list; a read or parse problem keeps `lastGood` and says why. `problem` never holds the file's contents.
+export function resolveServers(file: string | 'missing' | { readError: string }, lastGood: Record<string, McpServer>): { servers: Record<string, McpServer>; problem: string } {
+  if (file === 'missing') return { servers: {}, problem: '' };
+  if (typeof file === 'object') return { servers: lastGood, problem: `could not read mcp.json: ${file.readError}` };
+  const config = parseMcpConfig(file);
+  return 'error' in config ? { servers: lastGood, problem: config.error } : { servers: config.servers, problem: '' };
+}

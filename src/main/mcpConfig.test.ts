@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, parseMcpStatus, redact, statusLine, toolPrefix } from './mcpConfig';
+import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, parseMcpStatus, redact, resolveServers, statusLine, toolPrefix } from './mcpConfig';
 
 const stdio = { command: 'npx', args: ['-y', 'some-server'], env: { TOKEN: '${TOKEN}' }, extra: { keep: 1 } };
 const http = { type: 'http', url: 'https://example.com/mcp', headers: { Authorization: 'Bearer ${TOKEN}' } };
@@ -185,4 +185,20 @@ test('mcpLogLines: logs mcp.json servers and connectors that are on, once per ch
   assert.match(lines[1], /^echo failed/);
   assert.deepEqual(mcpLogLines([gmail, drive, user, echo], [gmail, drive, user, echo], ['claude.ai Google Drive']), []); // no change, no line
   assert.deepEqual(mcpLogLines([], [{ ...gmail, status: 'connected' }], []), []); // connected is never logged
+});
+
+test('resolveServers: a good file replaces the list, a missing one empties it', () => {
+  const old = { old: stdio };
+  assert.deepEqual(resolveServers(JSON.stringify({ mcpServers: { files: stdio } }), old), { servers: { files: stdio }, problem: '' });
+  assert.deepEqual(resolveServers('', old), { servers: {}, problem: '' });
+  assert.deepEqual(resolveServers('missing', old), { servers: {}, problem: '' });
+});
+
+test('resolveServers: a typo or a read error keeps the last good servers and says why, without the file text', () => {
+  const old = { old: stdio };
+  const typo = resolveServers('{ "mcpServers": { "secret-token-abc": ', old);
+  assert.equal(typo.servers, old);
+  assert.match(typo.problem, /not valid JSON/);
+  assert.equal(resolveServers(JSON.stringify({ mcpServers: { Bad: stdio } }), old).servers, old);
+  assert.deepEqual(resolveServers({ readError: 'EBUSY' }, old), { servers: old, problem: 'could not read mcp.json: EBUSY' });
 });
