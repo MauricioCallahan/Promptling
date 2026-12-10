@@ -103,6 +103,7 @@ declare const pet: {
   deleteChat(id: string): void;
   onChatDeleted(cb: (id: string) => void): void;
   stopReply(): void;
+  newChat(): void;
   copyText(text: string): void;
   onReplyStart(cb: () => void): void;
   onReplyChunk(cb: (text: string) => void): void;
@@ -324,6 +325,7 @@ const chatsPanel = document.getElementById('chats')!;
 const chatList = document.getElementById('chat-list')!;
 const search = document.getElementById('search') as HTMLInputElement;
 async function showList(open: boolean): Promise<void> {
+  if (open && !toolsPanel.hidden) toolsOpen(false); // one panel at a time
   chatsPanel.hidden = !open;
   messages.hidden = bar.hidden = thinking.hidden = open;
   chatsButton.setAttribute('aria-expanded', String(open));
@@ -591,6 +593,7 @@ function expand(m: 'compose' | 'chat'): void {
 // A new chat ends the running reply (it is saved so far), as the tray's New chat does, so Enter can send.
 function compose(): void {
   if (state === 'thinking') pet.stopReply();
+  pet.newChat();
   expand('compose');
 }
 // From main: a click outside the box (animated, like Esc), or the box was hidden (at once). The chat, its

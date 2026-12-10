@@ -53,3 +53,10 @@ test('once the list works, the next send reads it and turns the connector on', a
   expect(await started()).not.toContain('--strict-mcp-config');
   expect(await status()).toEqual([{ name: GMAIL, status: 'connected', claudeAi: true }]);
 });
+
+test('a Reload whose list read fails keeps the connectors it knew', async () => {
+  fs.writeFileSync(failFile, '');
+  await app.evaluate(({}, f) => process.mainModule!.require(f).reloadConnectors(), path.resolve('dist/main/main.js'));
+  await expect.poll(status, { timeout: 15_000 }).toEqual([{ name: GMAIL, status: 'connected', claudeAi: true }]);
+  fs.rmSync(failFile);
+});

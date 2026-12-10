@@ -10,7 +10,7 @@ import { anchorOnScreen, compactBounds, fitPosition, type Rect } from './bounds'
 import { isWebUrl } from './links';
 import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, resolveServers, type McpServer, type McpStatus } from './mcpConfig';
 import { APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
-import { toolsMenu, toolsState, type ToolsMenuState } from './toolsMenu';
+import { parseToolsAction, toolsMenu, toolsState, type ToolsMenuState } from './toolsMenu';
 import { ApprovalPipe, Approvals } from './approvals';
 import { createPet, PET_SIZE, playRow, setPet, setPetEnabled } from './petWindow';
 import { createMood, STATE_ROW } from './petState';
@@ -287,6 +287,12 @@ async function claudeAiNow(): Promise<ClaudeAiArgs> {
 // The Tools and connectors tray submenu. Each change validates its arguments, saves the whole `tools` or `connectors`
 // object (saveSettings merges shallowly) and redraws the tray; every setting is read again on the next send.
 let shownChat: string | undefined; // the chat the box last sent from or opened, for "Reset approvals for this chat"
+// The tray's Reset item is enabled only with a chat, so it is redrawn whenever that changes.
+function showChat(id: string | undefined): void {
+  if (shownChat === id) return;
+  shownChat = id;
+  refreshTray();
+}
 const isConnector = (name: unknown): name is string =>
   typeof name === 'string' && (Object.hasOwn(knownServers, name) || claudeAiState.some((s) => s.claudeAi && s.name === name));
 
@@ -323,16 +329,15 @@ function pushToolsState(): void {
   win?.webContents.send('tools:state', toolsState(toolsMenuState()));
 }
 
-// 'tool:<key>', 'on:<name>' (toggles), 'approval:<name>:<mode>', 'open-mcp', 'reload', 'reset-chat'.
+// A tray click: 'tool:' and 'on:' toggle from the saved setting, not from the checkbox Electron already flipped.
 function onToolsAction(id: string): void {
-  const [kind, ...rest] = id.split(':');
-  const arg = rest.join(':');
-  if (kind === 'tool') setTool(arg, !toolSettings(loadSettings())[arg as ToolKey]);
-  else if (kind === 'on') setConnector(arg, !!connectorsOff(loadSettings()).includes(arg));
-  else if (kind === 'approval') setConnectorApproval(arg.slice(0, arg.lastIndexOf(':')), arg.slice(arg.lastIndexOf(':') + 1));
-  else if (id === 'reset-chat') resetChatApprovals();
-  else if (id === 'open-mcp') void openMcpJson();
-  else if (id === 'reload') reloadConnectors();
+  const a = parseToolsAction(id);
+  if (a?.kind === 'tool') setTool(a.key, !toolSettings(loadSettings())[a.key as ToolKey]);
+  else if (a?.kind === 'on') setConnector(a.name, connectorsOff(loadSettings()).includes(a.name));
+  else if (a?.kind === 'approval') setConnectorApproval(a.name, a.mode);
+  else if (a?.kind === 'reset-chat') resetChatApprovals();
+  else if (a?.kind === 'open-mcp') void openMcpJson();
+  else if (a?.kind === 'reload') reloadConnectors();
 }
 
 // Creates mcp.json with no servers if it is missing (never overwriting one: flag 'wx'), then opens it.
@@ -357,9 +362,15 @@ export function reloadConnectors(): void {
     fileProblem = ''; // a fixed file clears the remembered problem, so a later typo is logged again
   }
   mcpState.clear();
+  // The new list replaces the old one; if it can't be read (offline), the old one comes back unless a reply filled it.
+  const old = claudeAiState;
   claudeAiList = undefined;
   claudeAiState = [];
-  void readClaudeAiList().then(() => (refreshTray(), pushToolsState()));
+  void readClaudeAiList().then((ok) => {
+    if (!ok && !claudeAiState.length) claudeAiState = old;
+    refreshTray();
+    pushToolsState();
+  });
   refreshTray();
   pushToolsState();
 }
@@ -482,7 +493,7 @@ async function openChat(id: string): Promise<void> {
   inflight?.abort();
   await running;
   mood.event('stop');
-  shownChat = id;
+  showChat(id);
   showAndSend('chat:open', id);
 }
 
@@ -589,7 +600,7 @@ async function deleteChat(id: string): Promise<void> {
     }
   };
   approvals.forget(id);
-  if (shownChat === id) shownChat = undefined;
+  if (shownChat === id) showChat(undefined);
   remove('messages', () => deleteMessages(id));
   const transcript = chat.sessionId && transcriptOf(chat.sessionId);
   if (transcript) {
@@ -646,15 +657,15 @@ if (!app.requestSingleInstanceLock()) {
     if (!claude) console.log('Claude Code: not installed');
     else {
       void readVersion(claude).then((v) => console.log(`Claude Code: ${claude} (${v ?? 'unknown version'})`));
-      void readClaudeAiList();
     }
     chats = loadChats();
+    enabledServers(); // so the tray and the indicator list the mcp.json servers before the first message
     // Without the pipe every approval request is denied (the server cannot reach main), so nothing hangs.
     approvalPipe.listen().catch((err) => console.error('Could not open the approval pipe:', err));
     // The renderer is untrusted input: check types and cap sizes before storing.
     ipcMain.on('chat:message', (_e, id: unknown, text: unknown, retry: unknown) => {
       if (!isChatId(id) || typeof text !== 'string') return;
-      shownChat = id;
+      showChat(id);
       if (text.length > MAX_MESSAGE_LENGTH) {
         // The renderer is already waiting on a reply; without this it would stay on Stop forever.
         const error: ReplyError = { case: 'unknown', message: `Message too long (max ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters).` };
@@ -680,6 +691,7 @@ if (!app.requestSingleInstanceLock()) {
       else if (isConnector(key)) setConnector(key, on);
     });
     ipcMain.on('chat:stop', () => inflight?.abort());
+    ipcMain.on('chat:new', () => showChat(undefined)); // the box started a new chat (no message yet)
     // Only the box may answer, and only the card it is showing (checked in Approvals.answer).
     ipcMain.on('approval:answer', (e, card: unknown, answer: unknown) => {
       if (win && e.sender === win.webContents) approvals.answer(card, answer);
@@ -747,7 +759,7 @@ if (!app.requestSingleInstanceLock()) {
         inflight?.abort();
         await running;
         mood.event('stop');
-        shownChat = undefined;
+        showChat(undefined);
         showAndSend('chat:new');
       },
       recent: () => recent(chats),
@@ -759,6 +771,11 @@ if (!app.requestSingleInstanceLock()) {
       togglePetHidden,
       toolsMenu: () => toolsMenu(toolsMenuState()),
       onToolsAction,
+    });
+    // The claude.ai connectors, so they can be turned off before the first message (which would carry their tools).
+    void readClaudeAiList().then(() => {
+      refreshTray();
+      pushToolsState();
     });
     const { hotkey: saved } = loadSettings();
     registerHotkey(typeof saved === 'string' && saved ? saved : DEFAULT_HOTKEY);

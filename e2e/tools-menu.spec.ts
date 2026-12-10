@@ -55,7 +55,9 @@ test.beforeAll(async () => {
   page = await app.firstWindow();
   await expect(lastReply()).toHaveText(/Promptling/);
   await expect.poll(async () => (await status()).map((s) => s.name), { timeout: 30_000 }).toEqual([GMAIL, DRIVE]);
-  await started(); // reads mcp.json, so the echo server is known
+  // Before any message: mcp.json and the claude.ai list are read at launch, so everything can be turned off first.
+  await expect(page.locator('#tools-button')).toHaveText('5', { timeout: 30_000 }); // Web search, Web fetch, echo, Gmail, Drive
+  await started();
 });
 test.afterAll(async () => {
   await app?.close();
@@ -174,6 +176,17 @@ test.describe('chat box indicator', () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('#tools')).toBeHidden();
     await expect(button()).toBeFocused();
+  });
+
+  test('opening Chats closes the tools panel, so the two never overlap', async () => {
+    await button().click();
+    await expect(page.locator('#tools')).toBeVisible();
+    await page.locator('#chats-button').click();
+    await expect(page.locator('#chats')).toBeVisible();
+    await expect(page.locator('#tools')).toBeHidden();
+    await expect(button()).toHaveAttribute('aria-expanded', 'false');
+    await page.locator('#chats-button').click(); // close the list again
+    await expect(page.locator('#chats')).toBeHidden();
   });
 
   test('a panel checkbox changes settings.json and the count', async () => {

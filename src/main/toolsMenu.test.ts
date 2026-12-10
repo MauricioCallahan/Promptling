@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { statusMark, toolsMenu, toolsState, ToolsMenuItem, ToolsMenuState } from './toolsMenu';
+import { parseToolsAction, statusMark, toolsMenu, toolsState, ToolsMenuItem, ToolsMenuState } from './toolsMenu';
 
 const base: ToolsMenuState = { tools: { webSearch: true, webFetch: false }, servers: [], status: [], off: [], approval: {}, chat: undefined };
 const find = (items: ToolsMenuItem[], label: string) => items.find((i) => i.label === label);
@@ -87,4 +87,17 @@ test('toolsState is 0 with everything off, and carries nothing but names and mar
   const st = toolsState({ ...base, tools: { webSearch: false, webFetch: false }, servers: ['a'], off: ['a'] });
   assert.equal(st.count, 0);
   assert.deepEqual(Object.keys(st.items[0]).sort(), ['key', 'label', 'mark', 'on']);
+});
+test('parseToolsAction reads every action id the menu makes, names with spaces and colons included', () => {
+  assert.deepEqual(parseToolsAction('tool:webSearch'), { kind: 'tool', key: 'webSearch' });
+  assert.deepEqual(parseToolsAction('on:claude.ai Gmail'), { kind: 'on', name: 'claude.ai Gmail' });
+  assert.deepEqual(parseToolsAction('approval:claude.ai Gmail:auto'), { kind: 'approval', name: 'claude.ai Gmail', mode: 'auto' });
+  assert.deepEqual(parseToolsAction('approval:a:b:deny'), { kind: 'approval', name: 'a:b', mode: 'deny' });
+  for (const id of ['open-mcp', 'reload', 'reset-chat'] as const) assert.deepEqual(parseToolsAction(id), { kind: id });
+  for (const id of ['', ':', 'tool:', 'on:', 'approval:x', 'approval:x:', 'approval::ask', 'nope:x', 'reloads', ':x'])
+    assert.equal(parseToolsAction(id), undefined, id);
+  // Every action the menu builds parses back.
+  const menu = toolsMenu({ ...base, servers: ['echo'], status: [{ name: 'claude.ai Gmail', status: 'connected', claudeAi: true }], chat: 'c' });
+  const ids = (items: ToolsMenuItem[]): string[] => items.flatMap((i) => [...(i.action ? [i.action] : []), ...ids(i.submenu ?? [])]);
+  for (const id of ids(menu)) assert.ok(parseToolsAction(id), id);
 });

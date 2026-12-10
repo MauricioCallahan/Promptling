@@ -149,7 +149,10 @@ export function parseMcpConfig(text: string): McpConfig {
   try {
     v = JSON.parse(text);
   } catch (err) {
-    return { error: `mcp.json is not valid JSON: ${(err as Error).message}` };
+    // V8's message can quote part of the file (a token pasted without quotes), so only the position is kept.
+    const msg = (err as Error).message;
+    const at = /line \d+ column \d+/.exec(msg)?.[0] ?? /position \d+/.exec(msg)?.[0];
+    return { error: `mcp.json is not valid JSON${at ? ` (at ${at})` : ''}.` };
   }
   const list = (v as { mcpServers?: unknown } | null)?.mcpServers;
   if (!list || typeof list !== 'object' || Array.isArray(list)) return { error: 'mcp.json needs an "mcpServers" object.' };

@@ -33,6 +33,10 @@ contextBridge.exposeInMainWorld('pet', {
   stopReply: (): void => {
     ipcRenderer.send('chat:stop');
   },
+  // The box started a new chat that has no message yet, so the tray's "Reset approvals for this chat" has none.
+  newChat: (): void => {
+    ipcRenderer.send('chat:new');
+  },
   copyText: (text: string): void => {
     // Via main: navigator.clipboard needs focus and a secure context, and Electron's sandboxed preload has no clipboard.
     ipcRenderer.send('clipboard:write', text);

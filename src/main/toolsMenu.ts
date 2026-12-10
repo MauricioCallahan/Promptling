@@ -39,6 +39,27 @@ function connectorNames(s: ToolsMenuState): string[] {
   return [...s.servers, ...claudeAi.filter((n) => !s.servers.includes(n))];
 }
 
+export type ToolsAction =
+  | { kind: 'tool'; key: string }
+  | { kind: 'on'; name: string }
+  | { kind: 'approval'; name: string; mode: string }
+  | { kind: 'open-mcp' | 'reload' | 'reset-chat' };
+
+// An action id back into what it asks for. A name can hold ':' and spaces ("claude.ai Gmail"), so an approval's mode is
+// the part after the last ':'. Anything else is undefined; main still checks the key, name and mode before saving.
+export function parseToolsAction(id: string): ToolsAction | undefined {
+  if (id === 'open-mcp' || id === 'reload' || id === 'reset-chat') return { kind: id };
+  const cut = id.indexOf(':');
+  const kind = id.slice(0, cut);
+  const arg = id.slice(cut + 1);
+  if (cut <= 0 || !arg) return undefined;
+  if (kind === 'tool') return { kind, key: arg };
+  if (kind === 'on') return { kind, name: arg };
+  if (kind !== 'approval') return undefined;
+  const last = arg.lastIndexOf(':');
+  return last > 0 && last < arg.length - 1 ? { kind, name: arg.slice(0, last), mode: arg.slice(last + 1) } : undefined;
+}
+
 export function toolsMenu(s: ToolsMenuState): ToolsMenuItem[] {
   const statusOf = (name: string) => s.status.find((x) => x.name === name)?.status;
   const names = connectorNames(s);

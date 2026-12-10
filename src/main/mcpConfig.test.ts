@@ -19,6 +19,12 @@ test('bad JSON gives an error that does not repeat the file', () => {
   const r = parseMcpConfig('{"mcpServers": {"x": {"command": "secret-value"');
   assert.ok('error' in r && /not valid JSON/.test(r.error));
   assert.ok(!('error' in r && r.error.includes('secret-value')));
+  // V8 quotes the text around an unexpected token; a token pasted without quotes must not reach the message.
+  const pasted = parseMcpConfig('{"mcpServers": {"gh": {"headers": {"Authorization": Bearer ghp_REALTOKEN123}}}}');
+  assert.ok('error' in pasted);
+  assert.doesNotMatch(pasted.error, /ghp|Bearer|ization/);
+  const late = parseMcpConfig('{\n  "mcpServers": {\n    "a": { "command": "x" }\n    "b": {}\n  }\n}');
+  assert.ok('error' in late && /^mcp\.json is not valid JSON( \(at (line \d+ column \d+|position \d+)\))?\.$/.test(late.error), 'error' in late ? late.error : '');
 });
 test('a file without an mcpServers object is an error', () => {
   for (const text of ['null', '[]', '5', '{}', '{"mcpServers":[]}', '{"mcpServers":"x"}']) assert.ok('error' in parseMcpConfig(text), text);
