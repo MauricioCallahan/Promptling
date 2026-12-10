@@ -4,12 +4,12 @@ import { deleteMessages, isChatId, loadChats, appendMessage, loadMessages, match
 import fs from 'node:fs';
 import os from 'node:os';
 import { FakeBridge, type Bridge } from './bridge';
-import { ClaudeBridge, findClaude, readVersion } from './claudeBridge';
+import { ClaudeBridge, findClaude, readMcpList, readVersion, type ClaudeAiArgs } from './claudeBridge';
 import { BridgeError, logLine, type ReplyError } from './errors';
 import { anchorOnScreen, compactBounds, fitPosition, type Rect } from './bounds';
 import { isWebUrl } from './links';
-import { parseMcpConfig, statusLine, type McpServer, type McpStatus } from './mcpConfig';
-import { approvalRules, connectorSettings, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, toolSettings, uiSettings } from './settings';
+import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, type McpServer, type McpStatus } from './mcpConfig';
+import { approvalRules, connectorSettings, connectorsOff, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, toolSettings, uiSettings } from './settings';
 import { ApprovalPipe, Approvals } from './approvals';
 import { createPet, PET_SIZE, playRow, setPet, setPetEnabled } from './petWindow';
 import { createMood, STATE_ROW } from './petState';
@@ -228,20 +228,59 @@ function logMcp(message: string): void {
 }
 
 // The latest status of each server, from the last reply's init line. Only names and statuses are kept (and read by e2e).
+// claude.ai connectors and leaked user-scope servers are kept apart: a strict run lists none and must not clear them.
 const mcpState = new Map<string, McpStatus>();
-export const mcpStatus = (): McpStatus[] => [...mcpState.values()];
+let claudeAiState: McpStatus[] = [];
+export const mcpStatus = (): McpStatus[] => [...mcpState.values(), ...claudeAiState];
+
+const isOutside = (s: McpStatus): boolean => !!(s.claudeAi || s.user);
 
 // Each reply's list replaces the last; a server that did not connect is logged once, when its status changes.
 function onMcpStatus(list: McpStatus[]): void {
-  const before = new Map(mcpState);
+  const before = mcpStatus();
   mcpState.clear();
-  for (const s of list) {
-    mcpState.set(s.name, s);
-    const was = before.get(s.name);
-    if (was?.status === s.status && was.error === s.error) continue;
-    const line = statusLine(s, knownServers[s.name]);
-    if (line) logMcp(line);
+  for (const s of list) if (!isOutside(s)) mcpState.set(s.name, s);
+  claudeAiState = mergeClaudeAi(claudeAiState, list);
+  for (const line of mcpLogLines(before, mcpStatus(), connectorsOff(loadSettings()), knownServers)) logMcp(line);
+}
+
+// Before any run has an init line: the connector names from `claude mcp list` (no usage spent). Names and statuses
+// only; an init line that arrived first wins. Its statuses never go to bridge.log: they can disagree with init (5.1 spike).
+async function loadClaudeAiList(): Promise<boolean> {
+  const exe = claudePath();
+  if (!exe || process.env.PROMPTLING_BRIDGE === 'fake') return false;
+  fs.mkdirSync(workspace, { recursive: true });
+  const text = await readMcpList(exe, workspace);
+  if (text === undefined) {
+    console.log('Claude.ai connectors: could not read `claude mcp list`');
+    return false;
   }
+  const found = parseMcpList(text).filter(isOutside);
+  if (!claudeAiState.length) claudeAiState = found;
+  console.log(`Claude.ai connectors: ${found.map((s) => `${s.name} (${s.status})`).join(', ') || 'none'}`);
+  return true;
+}
+
+// The list is read once at startup. Connectors are on by default, so a send that knows none waits for that read (so the
+// first message after launch is not strict), and a failed read is tried again on the next send, so the connectors are
+// never stuck off until restart. Sends share one read in flight.
+let claudeAiList: Promise<boolean> | undefined;
+const readClaudeAiList = (): Promise<boolean> =>
+  (claudeAiList ??= loadClaudeAiList()
+    .catch(() => false)
+    .then((ok) => {
+      if (!ok) claudeAiList = undefined;
+      return ok;
+    }));
+let listProblem = false; // logged once per run of failures
+async function claudeAiNow(): Promise<ClaudeAiArgs> {
+  if (!claudeAiState.length) {
+    const ok = await readClaudeAiList();
+    // Claude Code not installed is reported by the send itself.
+    if (!ok && !listProblem && claudePath()) logMcp('could not read your claude.ai connectors (`claude mcp list`); they stay off until it works');
+    listProblem = !ok;
+  }
+  return claudeAiArgs(claudeAiState, connectorsOff(loadSettings()), Object.keys(knownServers));
 }
 
 // PROMPTLING_BRIDGE=fake keeps the echo bridge for e2e tests and UI work without spending usage.
@@ -265,6 +304,7 @@ const bridge: Bridge =
         tools: () => toolSettings(loadSettings()),
         rules: () => approvalRules(loadSettings()),
         servers: enabledServers,
+        claudeAi: claudeAiNow,
         onMcpStatus,
         approvals,
         runConfigFile: path.join(app.getPath('userData'), 'mcp-run.json'),
@@ -521,7 +561,10 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     const claude = claudePath();
     if (!claude) console.log('Claude Code: not installed');
-    else void readVersion(claude).then((v) => console.log(`Claude Code: ${claude} (${v ?? 'unknown version'})`));
+    else {
+      void readVersion(claude).then((v) => console.log(`Claude Code: ${claude} (${v ?? 'unknown version'})`));
+      void readClaudeAiList();
+    }
     chats = loadChats();
     // Without the pipe every approval request is denied (the server cannot reach main), so nothing hangs.
     approvalPipe.listen().catch((err) => console.error('Could not open the approval pipe:', err));

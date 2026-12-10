@@ -45,9 +45,12 @@ export function toolLabel(name: string, input: unknown): ToolLabel {
     return { running: `Reading ${site}…`, done: `Read ${site}`, failed: `Couldn't read ${site}`, ask: `read ${site}` };
   }
   // mcp__<server>__<tool>: the server name ends at the first "__".
+  // A connector from the user's claude.ai account (mcp__claude_ai_<Name>__<tool>) says so: "Gmail (claude.ai)".
   const mcp = /^mcp__(.+?)__(.+)$/.exec(name);
   if (mcp) {
-    const label = short(`${words(mcp[1])}: ${mcp[2].replace(/_/g, ' ').trim()}`);
+    const ai = /^claude_ai_(.+)$/.exec(mcp[1]);
+    const server = ai ? `${ai[1].replace(/_/g, ' ').trim()} (claude.ai)` : words(mcp[1]);
+    const label = short(`${server}: ${mcp[2].replace(/_/g, ' ').trim()}`);
     return { running: `${label}…`, done: label, failed: `${label} failed`, ask: `use ${label}` };
   }
   const tool = short(name);
