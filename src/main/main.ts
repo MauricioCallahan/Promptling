@@ -10,7 +10,7 @@ import { anchorOnScreen, compactBounds, fitPosition, type Rect } from './bounds'
 import { isWebUrl } from './links';
 import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, resolveServers, type McpServer, type McpStatus } from './mcpConfig';
 import { APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
-import { toolsMenu, type ToolsMenuState } from './toolsMenu';
+import { toolsMenu, toolsState, type ToolsMenuState } from './toolsMenu';
 import { ApprovalPipe, Approvals } from './approvals';
 import { createPet, PET_SIZE, playRow, setPet, setPetEnabled } from './petWindow';
 import { createMood, STATE_ROW } from './petState';
@@ -242,6 +242,7 @@ function onMcpStatus(list: McpStatus[]): void {
   claudeAiState = mergeClaudeAi(claudeAiState, list);
   for (const line of mcpLogLines(before, mcpStatus(), connectorsOff(loadSettings()), knownServers)) logMcp(line);
   refreshTray(); // the menu's marks follow the latest init line
+  pushToolsState();
 }
 
 // Before any run has an init line: the connector names from `claude mcp list` (no usage spent). Names and statuses
@@ -293,16 +294,19 @@ export function setTool(key: unknown, on: unknown): void {
   if (!TOOL_KEYS.includes(key as ToolKey) || typeof on !== 'boolean') return;
   saveSettings({ tools: withTool(loadSettings(), key as ToolKey, on) });
   refreshTray();
+  pushToolsState();
 }
 export function setConnector(name: unknown, on: unknown): void {
   if (!isConnector(name) || typeof on !== 'boolean') return;
   saveSettings({ connectors: withConnector(loadSettings(), name, { enabled: on }) });
   refreshTray();
+  pushToolsState();
 }
 export function setConnectorApproval(name: unknown, mode: unknown): void {
   if (!isConnector(name) || !APPROVAL_MODES.includes(mode as ApprovalMode)) return;
   saveSettings({ connectors: withConnector(loadSettings(), name, { approval: mode as ApprovalMode }) });
   refreshTray();
+  pushToolsState();
 }
 export function resetChatApprovals(): void {
   if (shownChat) approvals.forget(shownChat);
@@ -312,6 +316,11 @@ export function resetChatApprovals(): void {
 function toolsMenuState(): ToolsMenuState {
   const s = loadSettings();
   return { tools: toolSettings(s), servers: Object.keys(knownServers), status: mcpStatus(), off: connectorsOff(s), approval: connectorApprovals(s), chat: shownChat };
+}
+
+// The chat box's indicator and panel: names, marks and on/off only. Sent after every change and when the box loads.
+function pushToolsState(): void {
+  win?.webContents.send('tools:state', toolsState(toolsMenuState()));
 }
 
 // 'tool:<key>', 'on:<name>' (toggles), 'approval:<name>:<mode>', 'open-mcp', 'reload', 'reset-chat'.
@@ -350,8 +359,9 @@ export function reloadConnectors(): void {
   mcpState.clear();
   claudeAiList = undefined;
   claudeAiState = [];
-  void readClaudeAiList().then(refreshTray);
+  void readClaudeAiList().then(() => (refreshTray(), pushToolsState()));
   refreshTray();
+  pushToolsState();
 }
 
 // PROMPTLING_BRIDGE=fake keeps the echo bridge for e2e tests and UI work without spending usage.
@@ -663,6 +673,12 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.on('clipboard:write', (_e, text: unknown) => {
       if (typeof text === 'string' && text.length <= 1_000_000) clipboard.writeText(text);
     });
+    // The box may only switch a known tool or connector on or off (never an approval mode); anything else is ignored.
+    ipcMain.on('tools:set', (e, key: unknown, on: unknown) => {
+      if (!win || e.sender !== win.webContents || typeof on !== 'boolean') return;
+      if (TOOL_KEYS.includes(key as ToolKey)) setTool(key, on);
+      else if (isConnector(key)) setConnector(key, on);
+    });
     ipcMain.on('chat:stop', () => inflight?.abort());
     // Only the box may answer, and only the card it is showing (checked in Approvals.answer).
     ipcMain.on('approval:answer', (e, card: unknown, answer: unknown) => {
@@ -718,6 +734,7 @@ if (!app.requestSingleInstanceLock()) {
     petScan = scanPets();
     petSetting = petSettings(loadSettings());
     showChosenPet();
+    win?.webContents.on('did-finish-load', pushToolsState);
     win?.webContents.once('did-finish-load', () => win && createPet(win, shownPet, petSetting.enabled, (p) => void installPetFromZip(p), (phase) => compact && dragBox(phase)));
     initPicker({ list: pickerItems, choose: choosePetById, install: () => void installPetDialog(), drop: (p) => void installPetFromZip(p) });
     createTray({

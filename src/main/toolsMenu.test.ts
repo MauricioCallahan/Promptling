@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { statusMark, toolsMenu, ToolsMenuItem, ToolsMenuState } from './toolsMenu';
+import { statusMark, toolsMenu, toolsState, ToolsMenuItem, ToolsMenuState } from './toolsMenu';
 
 const base: ToolsMenuState = { tools: { webSearch: true, webFetch: false }, servers: [], status: [], off: [], approval: {}, chat: undefined };
 const find = (items: ToolsMenuItem[], label: string) => items.find((i) => i.label === label);
@@ -61,4 +61,30 @@ test('Reset approvals is disabled without a chat; Open and Reload are always the
   const tail = (chat?: string) => toolsMenu({ ...base, chat }).slice(-3);
   assert.deepEqual(tail().map((i) => [i.action, i.enabled ?? true]), [['open-mcp', true], ['reload', true], ['reset-chat', false]]);
   assert.equal(tail('abc')[2].enabled, true);
+});
+
+test('toolsState counts web tools on plus connectors not off, whatever their status', () => {
+  const st = toolsState({
+    ...base,
+    servers: ['echo'],
+    off: ['claude.ai Notion'],
+    status: [
+      { name: 'claude.ai Gmail', status: 'failed', claudeAi: true },
+      { name: 'claude.ai Notion', status: 'connected', claudeAi: true },
+      { name: 'leaky', status: 'connected', user: true },
+    ],
+  });
+  assert.equal(st.count, 3); // web search, echo, Gmail
+  assert.deepEqual(st.items.map((i) => [i.key, i.label, i.on, i.mark]), [
+    ['webSearch', 'Web search', true, ''],
+    ['webFetch', 'Web fetch', false, ''],
+    ['echo', 'echo', true, '–'],
+    ['claude.ai Gmail', 'Gmail (claude.ai)', true, '✕'],
+    ['claude.ai Notion', 'Notion (claude.ai)', false, '✓'],
+  ]);
+});
+test('toolsState is 0 with everything off, and carries nothing but names and marks', () => {
+  const st = toolsState({ ...base, tools: { webSearch: false, webFetch: false }, servers: ['a'], off: ['a'] });
+  assert.equal(st.count, 0);
+  assert.deepEqual(Object.keys(st.items[0]).sort(), ['key', 'label', 'mark', 'on']);
 });

@@ -7,6 +7,13 @@ button, textarea { -webkit-app-region: no-drag; }
 header button { border: 0; background: none; font: inherit; cursor: pointer; }
 header button:hover, header button[aria-expanded="true"] { background: #ddd; }
 #close { font-size: 18px; }
+.tools-button { font-size: 12px; }
+.tools-button::before { content: 'F50C'; margin-right: 3px; } /* the plug */
+#box { position: relative; }
+#tools { position: absolute; top: 34px; right: 8px; z-index: 5; min-width: 180px; max-height: 60%; overflow-y: auto; padding: 6px 8px; background: #fff; border-radius: 8px; box-shadow: 0 2px 10px rgb(0 0 0 / 18%), 0 0 0 1px rgb(0 0 0 / 10%); }
+#tools-list { list-style: none; margin: 0; padding: 0; }
+#tools-list label { display: flex; align-items: center; gap: 6px; padding: 4px 2px; cursor: pointer; }
+#tools-list input:focus-visible, .tools-button:focus-visible { outline: 2px solid #3a7bd5; }
 #close:hover { background: #e04040; color: #fff; }
 main { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .msg { position: relative; max-width: 85%; padding: 6px 10px; border-radius: 10px; overflow-wrap: anywhere; }
@@ -117,3 +124,7 @@ body[data-mode="chat"] #box { transition: background-color 150ms, box-shadow 150
 body[data-mode="chat"] :is(#messages, #thinking) { transition: opacity 150ms; }
 body.leaving #box { background: transparent; box-shadow: none; }
 body.leaving :is(#messages, #thinking) { opacity: 0; }
+
+/* Compact: the count sits in the pill's top right corner; the panel opens in the grown box. */
+body[data-mode] #tools { top: 8px; }
+#pill-tools { position: absolute; display: flex; align-items: center; top: 2px; right: 6px; width: auto; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; }

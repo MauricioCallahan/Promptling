@@ -117,7 +117,10 @@ declare const pet: {
   dragBox(phase: 'start' | 'move' | 'end'): void;
   onCompose(cb: () => void): void;
   onCollapse(cb: (instant: boolean) => void): void;
+  onToolsState(cb: (state: ToolsState) => void): void;
+  setToolOn(key: string, on: boolean): void;
 };
+type ToolsState = { count: number; items: { key: string; label: string; on: boolean; mark: string }[] };
 
 // One listener for every Copy button, including ones created by later renders.
 messages.addEventListener('click', (e) => {
@@ -412,6 +415,71 @@ chatsPanel.addEventListener('keydown', (e) => {
   if (compact) setMode(listFrom);
 });
 
+// The tools indicator: the count of tools and connectors that are on, and a panel listing them with an On checkbox each.
+// Main sends the state and checks every change; the box can only switch a listed item on or off. Text only, no HTML.
+const toolsButtons = [document.getElementById('tools-button')!, document.getElementById('pill-tools')!];
+const toolsPanel = document.getElementById('tools')!;
+const toolsList = document.getElementById('tools-list')!;
+let toolsFrom: Mode = 'collapsed';
+let toolsOpener: HTMLElement = toolsButtons[0];
+function toolsOpen(open: boolean): void {
+  toolsPanel.hidden = !open;
+  for (const b of toolsButtons) b.setAttribute('aria-expanded', String(open));
+  refit();
+}
+function renderTools(state: ToolsState): void {
+  const label = `${state.count} tools and connectors on`;
+  for (const b of toolsButtons) {
+    b.textContent = String(state.count);
+    b.setAttribute('aria-label', label);
+    b.hidden = state.count === 0;
+  }
+  if (state.count === 0 && !toolsPanel.hidden) closeTools(); // nothing left to show
+  const focused = (document.activeElement as HTMLInputElement | null)?.dataset?.key;
+  toolsList.replaceChildren(
+    ...state.items.map((item) => {
+      const li = document.createElement('li');
+      const row = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = item.on;
+      box.dataset.key = item.key;
+      const text = document.createElement('span');
+      text.textContent = item.mark ? `${item.mark} ${item.label}` : item.label;
+      row.append(box, text);
+      li.append(row);
+      if (item.key === focused) queueMicrotask(() => box.focus());
+      return li;
+    }),
+  );
+}
+function closeTools(): void {
+  toolsOpen(false);
+  if (compact && mode !== 'collapsed') setMode(toolsFrom);
+  const back = toolsOpener.hidden || toolsOpener.offsetParent === null ? input : toolsOpener;
+  back.focus();
+}
+function toggleTools(opener: HTMLElement): void {
+  if (!toolsPanel.hidden) return closeTools();
+  toolsOpener = opener;
+  if (!chatsPanel.hidden) void showList(false);
+  toolsFrom = mode;
+  toolsOpen(true);
+  if (compact) setMode('chat'); // the box grows to hold the panel
+  toolsList.querySelector<HTMLInputElement>('input')?.focus();
+}
+toolsButtons.forEach((b) => b.addEventListener('click', () => toggleTools(b)));
+toolsList.addEventListener('change', (e) => {
+  const box = e.target as HTMLInputElement;
+  if (box.dataset.key) pet.setToolOn(box.dataset.key, box.checked); // main answers with the new state
+});
+toolsPanel.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  e.stopPropagation(); // Esc closes the panel only, it does not also collapse the compact box
+  closeTools();
+});
+pet.onToolsState(renderTools);
+
 // A saved reply: its text cut at each tool's offset, so the lines come back where they ran.
 function showReply(m: Message): void {
   const el = addReply(m.at);
@@ -491,7 +559,7 @@ function chatHeight(): number {
 let fitted = ''; // the last size sent, so a streamed reply resizes the window only when its height changes
 function fit(): void {
   if (!compact) return;
-  const height = mode !== 'chat' ? 0 : chatsPanel.hidden ? chatHeight() : MAX_BOX;
+  const height = mode !== 'chat' ? 0 : chatsPanel.hidden && toolsPanel.hidden ? chatHeight() : MAX_BOX;
   if (`${mode} ${height}` === fitted) return;
   fitted = `${mode} ${height}`;
   pet.fitBox(mode, height);
@@ -504,6 +572,7 @@ new MutationObserver(refit).observe(thinking, watch);
 // Back to the pill. From chat the messages fade out first, then the window shrinks and the bar morphs back.
 function collapse(): void {
   if (!chatsPanel.hidden) void showList(false);
+  if (!toolsPanel.hidden) toolsOpen(false);
   if (mode !== 'chat' || reducedMotion()) return setMode('collapsed');
   document.body.classList.add('leaving');
   const ask = ++leaving;
@@ -531,6 +600,7 @@ pet.onCollapse((instant) => {
   if (!instant) return collapse();
   document.body.classList.add('instant');
   if (!chatsPanel.hidden) void showList(false);
+  if (!toolsPanel.hidden) toolsOpen(false);
   setMode('collapsed');
   void bar.offsetWidth; // apply the collapsed size before transitions come back
   document.body.classList.remove('instant');

@@ -137,7 +137,7 @@ Plan: `docs/milestones/m2.6/bullet-6-tools-menu.md` (what exists after bullet 5,
   _Done when:_ ticking Web search in the tray makes the next message use it, and the tick survives a restart.
 - [x] **M2.6-6.2 Open and reload mcp.json.** "Open mcp.json" creates the file with an empty `mcpServers` and a comment-free example in the README if missing, then opens it with `shell.openPath`. "Reload connectors" re-reads it, shows a tray balloon with any parse error, and marks connector status as unknown until the next message's `init` line updates it (that line already lists every server with its status, so no separate check is needed).
   _Done when:_ a typo in `mcp.json` shows the parse error in a balloon and the old servers stay in use.
-- [ ] **M2.6-6.3 Indicator in the chat box.** A small plug icon in the chat header (and the compact pill's corner) shows how many tools and connectors are on; clicking it opens the same list as a popover. Hidden when nothing is on.
+- [x] **M2.6-6.3 Indicator in the chat box.** A small plug icon in the chat header (and the compact pill's corner) shows how many tools and connectors are on; clicking it opens the same list as a popover. Hidden when nothing is on.
   _Done when:_ the count matches the tray, and turning everything off hides the icon.
 - [ ] **M2.6-6.4 README section.** "Tools and connectors": what each setting does, `mcp.json` examples, approvals (Allow once, for this chat, rules in `settings.json`), what runs on your PC versus through claude.ai, and that tool results from the web or your mail can contain instructions, which is why approvals default to ask.
   _Done when:_ someone can add a GitHub MCP server and approve its first tool from the README alone.

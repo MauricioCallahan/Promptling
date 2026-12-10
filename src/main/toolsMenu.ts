@@ -33,11 +33,15 @@ const display = (name: string) => (name.startsWith(CLAUDE_AI) ? `${name.slice(CL
 
 const MODES: [ApprovalMode, string][] = [['ask', 'Ask first'], ['auto', 'Run without asking'], ['deny', 'Deny']];
 
+// mcp.json servers first, then the claude.ai connectors; leaked user-scope servers are never listed.
+function connectorNames(s: ToolsMenuState): string[] {
+  const claudeAi = [...new Set(s.status.filter((x) => x.claudeAi).map((x) => x.name))];
+  return [...s.servers, ...claudeAi.filter((n) => !s.servers.includes(n))];
+}
+
 export function toolsMenu(s: ToolsMenuState): ToolsMenuItem[] {
   const statusOf = (name: string) => s.status.find((x) => x.name === name)?.status;
-  // mcp.json servers first, then the claude.ai connectors; leaked user-scope servers are never listed.
-  const claudeAi = [...new Set(s.status.filter((x) => x.claudeAi).map((x) => x.name))];
-  const names = [...s.servers, ...claudeAi.filter((n) => !s.servers.includes(n))];
+  const names = connectorNames(s);
   const connectors: ToolsMenuItem[] = names.map((name) => ({
     label: esc(`${statusMark(statusOf(name))} ${display(name)}`),
     submenu: [
@@ -55,4 +59,23 @@ export function toolsMenu(s: ToolsMenuState): ToolsMenuItem[] {
     { label: 'Reload connectors', action: 'reload' },
     { label: 'Reset approvals for this chat', action: 'reset-chat', enabled: !!s.chat },
   ];
+}
+
+export interface ToolsStateItem {
+  key: string; // 'webSearch', 'webFetch' or a connector name: the only thing the box may send back
+  label: string;
+  on: boolean;
+  mark: string; // '' for the web tools
+}
+
+// What the chat box shows: names, marks and on/off only (no URLs, commands or env). The count is the web tools that are
+// on plus the connectors that are not off, whatever their status; leaked user-scope servers never count.
+export function toolsState(s: ToolsMenuState): { count: number; items: ToolsStateItem[] } {
+  const statusOf = (name: string) => s.status.find((x) => x.name === name)?.status;
+  const items: ToolsStateItem[] = [
+    { key: 'webSearch', label: 'Web search', on: s.tools.webSearch, mark: '' },
+    { key: 'webFetch', label: 'Web fetch', on: s.tools.webFetch, mark: '' },
+    ...connectorNames(s).map((name) => ({ key: name, label: display(name), on: !s.off.includes(name), mark: statusMark(statusOf(name)) })),
+  ];
+  return { count: items.filter((i) => i.on).length, items };
 }
