@@ -139,7 +139,7 @@ Plan: `docs/milestones/m2.6/bullet-6-tools-menu.md` (what exists after bullet 5,
   _Done when:_ a typo in `mcp.json` shows the parse error in a balloon and the old servers stay in use.
 - [x] **M2.6-6.3 Indicator in the chat box.** A small plug icon in the chat header (and the compact pill's corner) shows how many tools and connectors are on; clicking it opens the same list as a popover. Hidden when nothing is on.
   _Done when:_ the count matches the tray, and turning everything off hides the icon.
-- [ ] **M2.6-6.4 README section.** "Tools and connectors": what each setting does, `mcp.json` examples, approvals (Allow once, for this chat, rules in `settings.json`), what runs on your PC versus through claude.ai, and that tool results from the web or your mail can contain instructions, which is why approvals default to ask.
+- [x] **M2.6-6.4 README section.** "Tools and connectors": what each setting does, `mcp.json` examples, approvals (Allow once, for this chat, rules in `settings.json`), what runs on your PC versus through claude.ai, and that tool results from the web or your mail can contain instructions, which is why approvals default to ask.
   _Done when:_ someone can add a GitHub MCP server and approve its first tool from the README alone.
 - [ ] **M2.6-6.5 Smoke test.** `e2e/tools-menu.spec.ts` drives the menu through the app's test hooks: toggle Web search, toggle a connector, reload with a broken `mcp.json`, and check `settings.json` and the run flags each time.
   _Done when:_ the spec passes.
