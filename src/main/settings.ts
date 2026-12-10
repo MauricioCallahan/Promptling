@@ -58,6 +58,35 @@ export function connectorsOff(s: Settings): string[] {
     .map(([name]) => name);
 }
 
+export type ApprovalMode = 'ask' | 'deny' | 'auto';
+export const APPROVAL_MODES: readonly ApprovalMode[] = ['ask', 'auto', 'deny'];
+export const TOOL_KEYS = ['webSearch', 'webFetch'] as const;
+export type ToolKey = (typeof TOOL_KEYS)[number];
+const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+// The whole `tools` object to save with one web tool switched: every other key (tools.approval included) is kept.
+// A current value that is not an object counts as {}; a key outside the fixed list changes nothing.
+export function withTool(s: Settings, key: ToolKey, on: boolean): Record<string, unknown> {
+  const cur = isPlain(s.tools) ? s.tools : {};
+  return TOOL_KEYS.includes(key) && typeof on === 'boolean' ? { ...cur, [key]: on } : { ...cur };
+}
+
+// The whole `connectors` object to save with one entry changed: the other connectors and the entry's other field are kept.
+// Only "enabled" (a boolean) and "approval" (ask / auto / deny) are taken from the patch.
+export function withConnector(s: Settings, name: string, patch: { enabled?: boolean; approval?: ApprovalMode }): Record<string, unknown> {
+  const cur = isPlain(s.connectors) ? s.connectors : {};
+  const entry = isPlain(cur[name]) ? { ...(cur[name] as Record<string, unknown>) } : {};
+  if (typeof patch.enabled === 'boolean') entry.enabled = patch.enabled;
+  if (patch.approval && APPROVAL_MODES.includes(patch.approval)) entry.approval = patch.approval;
+  return { ...cur, [name]: entry };
+}
+
+// Each connector's approval choice for the menu; a missing or unknown value counts as "ask" (the card).
+export function connectorApprovals(s: Settings): Record<string, ApprovalMode> {
+  const c = isPlain(s.connectors) ? Object.entries(s.connectors) : [];
+  return Object.fromEntries(c.map(([name, v]) => [name, APPROVAL_MODES.find((m) => m === (v as { approval?: unknown } | null)?.approval) ?? 'ask']));
+}
+
 export type Rule = 'allow' | 'ask' | 'deny';
 export type Rules = Record<string, Rule>;
 const RULES: readonly unknown[] = ['allow', 'ask', 'deny'];

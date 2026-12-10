@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { approvalRules, connectorSettings, connectorsOff, DEFAULT_PET_ID, parseSettings, petSettings, toolSettings, uiSettings } from './settings';
+import { approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, parseSettings, petSettings, toolSettings, uiSettings, withConnector, withTool } from './settings';
 
 test('returns a valid settings object', () => {
   assert.deepEqual(parseSettings('{"x":1,"y":2}'), { x: 1, y: 2 });
@@ -96,4 +96,26 @@ test('a connector approval of ask, deny or auto becomes a rule for its tool pref
     mcp__echo: 'allow',
   });
   assert.equal(approvalRules({ connectors, tools: { approval: { mcp__claude_ai_Gmail: 'ask' } } }).mcp__claude_ai_Gmail, 'ask');
+});
+test('withTool changes one web tool and keeps tools.approval and the other keys', () => {
+  const s = { tools: { webSearch: true, approval: { Bash: 'ask' }, other: 1 } };
+  assert.deepEqual(withTool(s, 'webSearch', false), { webSearch: false, approval: { Bash: 'ask' }, other: 1 });
+  assert.deepEqual(withTool(s, 'webFetch', true), { webSearch: true, webFetch: true, approval: { Bash: 'ask' }, other: 1 });
+  assert.deepEqual(s.tools.webSearch, true); // the input is not changed
+  for (const tools of [undefined, null, 'x', 5, []]) assert.deepEqual(withTool({ tools }, 'webFetch', false), { webFetch: false });
+  assert.deepEqual(withTool({}, 'approval' as never, true), {}); // not in the fixed list
+});
+test('withConnector changes one entry and keeps the other connectors and the entry\'s other field', () => {
+  const s = { connectors: { echo: { enabled: false, approval: 'deny' }, 'claude.ai Gmail': { approval: 'ask' } } };
+  assert.deepEqual(withConnector(s, 'echo', { enabled: true }), { echo: { enabled: true, approval: 'deny' }, 'claude.ai Gmail': { approval: 'ask' } });
+  assert.deepEqual(withConnector(s, 'claude.ai Gmail', { approval: 'auto' }), { echo: { enabled: false, approval: 'deny' }, 'claude.ai Gmail': { approval: 'auto' } });
+  assert.deepEqual(withConnector(s, 'new', { enabled: false }).new, { enabled: false });
+  assert.deepEqual(withConnector(s, 'echo', { approval: 'allow' as never }).echo, { enabled: false, approval: 'deny' }); // not a mode
+  for (const connectors of [undefined, null, 'x', 5, []]) assert.deepEqual(withConnector({ connectors }, 'echo', { enabled: false }), { echo: { enabled: false } });
+  assert.deepEqual(withConnector({ connectors: { echo: null } }, 'echo', { approval: 'auto' }), { echo: { approval: 'auto' } });
+});
+test('connectorApprovals gives ask when none or an unknown value is set', () => {
+  const connectors = { a: { approval: 'auto' }, b: { approval: 'deny' }, c: {}, d: null, e: { approval: 'allow' } };
+  assert.deepEqual(connectorApprovals({ connectors }), { a: 'auto', b: 'deny', c: 'ask', d: 'ask', e: 'ask' });
+  assert.deepEqual(connectorApprovals({}), {});
 });

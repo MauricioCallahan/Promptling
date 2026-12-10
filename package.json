@@ -7,7 +7,7 @@
   "scripts": {
     "build": "node scripts/vendor.js && tsc && tsc -p tsconfig.renderer.json && node scripts/copy-assets.js",
     "dev": "npm run build && electron .",
-    "test": "npm run build && node --test dist/main/bounds.test.js dist/main/settings.test.js dist/main/chats.test.js dist/main/migrate.test.js dist/main/bridge.test.js dist/main/claudeBridge.test.js dist/main/links.test.js dist/main/errors.test.js dist/main/petFormat.test.js dist/main/pets.test.js dist/main/petState.test.js dist/main/petZip.test.js dist/approval/server.test.js dist/main/approvals.test.js dist/main/mcpConfig.test.js dist/renderer/scroll.test.js dist/renderer/markdown.test.js dist/renderer/codeBlocks.test.js dist/renderer/sprite.test.js dist/renderer/toolLabel.test.js",
+    "test": "npm run build && node --test dist/main/bounds.test.js dist/main/settings.test.js dist/main/chats.test.js dist/main/migrate.test.js dist/main/bridge.test.js dist/main/claudeBridge.test.js dist/main/links.test.js dist/main/errors.test.js dist/main/petFormat.test.js dist/main/pets.test.js dist/main/petState.test.js dist/main/petZip.test.js dist/approval/server.test.js dist/main/approvals.test.js dist/main/mcpConfig.test.js dist/main/toolsMenu.test.js dist/renderer/scroll.test.js dist/renderer/markdown.test.js dist/renderer/codeBlocks.test.js dist/renderer/sprite.test.js dist/renderer/toolLabel.test.js",
     "e2e": "npm run build && playwright test --project=fake",
     "test:real": "npm run build && node --test dist/main/claudeBridge.real.test.js",
     "e2e:real": "npm run build && playwright test --project=real-*"

@@ -1,0 +1,58 @@
+// The "Tools and connectors" tray submenu as plain data, so node --test can check it without Electron.
+// tray.ts turns it into a real menu and maps each action id to main.
+import type { McpStatus } from './mcpConfig';
+import type { ApprovalMode, ToolSettings } from './settings';
+
+export interface ToolsMenuItem {
+  label?: string;
+  type?: 'checkbox' | 'radio' | 'separator';
+  checked?: boolean;
+  enabled?: boolean;
+  action?: string; // 'tool:<key>', 'on:<name>', 'approval:<name>:<mode>', 'open-mcp', 'reload', 'reset-chat'
+  submenu?: ToolsMenuItem[];
+}
+
+export interface ToolsMenuState {
+  tools: ToolSettings;
+  servers: string[]; // every mcp.json server
+  status: McpStatus[]; // mcpStatus(): the latest status of mcp.json servers, claude.ai connectors and leaked user servers
+  off: string[]; // connectors turned off
+  approval: Record<string, ApprovalMode>; // from the settings; a missing one counts as ask
+  chat: string | undefined; // the chat "Reset approvals" would reset
+}
+
+// connected, failed, needs sign-in, or unknown or pending
+export function statusMark(status: string | undefined): string {
+  return status === 'connected' ? '✓' : status === 'failed' ? '✕' : status === 'needs-auth' ? '!' : '–';
+}
+
+// '&' marks an accelerator in Windows menus; double it to show a literal one.
+const esc = (t: string) => t.replace(/&/g, '&&');
+const CLAUDE_AI = 'claude.ai ';
+const display = (name: string) => (name.startsWith(CLAUDE_AI) ? `${name.slice(CLAUDE_AI.length)} (claude.ai)` : name);
+
+const MODES: [ApprovalMode, string][] = [['ask', 'Ask first'], ['auto', 'Run without asking'], ['deny', 'Deny']];
+
+export function toolsMenu(s: ToolsMenuState): ToolsMenuItem[] {
+  const statusOf = (name: string) => s.status.find((x) => x.name === name)?.status;
+  // mcp.json servers first, then the claude.ai connectors; leaked user-scope servers are never listed.
+  const claudeAi = [...new Set(s.status.filter((x) => x.claudeAi).map((x) => x.name))];
+  const names = [...s.servers, ...claudeAi.filter((n) => !s.servers.includes(n))];
+  const connectors: ToolsMenuItem[] = names.map((name) => ({
+    label: esc(`${statusMark(statusOf(name))} ${display(name)}`),
+    submenu: [
+      { label: 'On', type: 'checkbox', checked: !s.off.includes(name), action: `on:${name}` },
+      { type: 'separator' },
+      ...MODES.map(([mode, label]): ToolsMenuItem => ({ label, type: 'radio', checked: (s.approval[name] ?? 'ask') === mode, action: `approval:${name}:${mode}` })),
+    ],
+  }));
+  return [
+    { label: 'Web search', type: 'checkbox', checked: s.tools.webSearch, action: 'tool:webSearch' },
+    { label: 'Web fetch', type: 'checkbox', checked: s.tools.webFetch, action: 'tool:webFetch' },
+    ...(connectors.length ? [{ type: 'separator' } as ToolsMenuItem, ...connectors] : []),
+    { type: 'separator' },
+    { label: 'Open mcp.json', action: 'open-mcp' },
+    { label: 'Reload connectors', action: 'reload' },
+    { label: 'Reset approvals for this chat', action: 'reset-chat', enabled: !!s.chat },
+  ];
+}

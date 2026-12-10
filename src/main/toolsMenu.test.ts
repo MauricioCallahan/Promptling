@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { statusMark, toolsMenu, ToolsMenuItem, ToolsMenuState } from './toolsMenu';
+
+const base: ToolsMenuState = { tools: { webSearch: true, webFetch: false }, servers: [], status: [], off: [], approval: {}, chat: undefined };
+const find = (items: ToolsMenuItem[], label: string) => items.find((i) => i.label === label);
+
+test('marks: connected, failed, needs sign-in, anything else unknown', () => {
+  assert.deepEqual(['connected', 'failed', 'needs-auth', 'pending', 'invalid', undefined].map(statusMark), ['✓', '✕', '!', '–', '–', '–']);
+});
+test('web tools are checkboxes that follow the settings', () => {
+  const m = toolsMenu(base);
+  assert.deepEqual([m[0], m[1]], [
+    { label: 'Web search', type: 'checkbox', checked: true, action: 'tool:webSearch' },
+    { label: 'Web fetch', type: 'checkbox', checked: false, action: 'tool:webFetch' },
+  ]);
+  assert.equal(m.some((i) => i.submenu), false); // no connectors, no connector rows
+});
+test('each connector is a submenu with a mark, an On checkbox and approval radios; none set is Ask first', () => {
+  const m = toolsMenu({
+    ...base,
+    servers: ['files', 'broken'],
+    status: [
+      { name: 'files', status: 'connected' },
+      { name: 'broken', status: 'failed' },
+      { name: 'claude.ai Gmail', status: 'needs-auth', claudeAi: true },
+      { name: 'claude.ai Notion', status: 'connected', claudeAi: true },
+    ],
+    off: ['claude.ai Notion'],
+    approval: { 'claude.ai Gmail': 'auto', files: 'deny' },
+  });
+  const files = find(m, '✓ files')!;
+  assert.deepEqual(files.submenu!.map((i) => [i.label, i.checked, i.action]), [
+    ['On', true, 'on:files'],
+    [undefined, undefined, undefined],
+    ['Ask first', false, 'approval:files:ask'],
+    ['Run without asking', false, 'approval:files:auto'],
+    ['Deny', true, 'approval:files:deny'],
+  ]);
+  assert.ok(find(m, '✕ broken'));
+  const gmail = find(m, '! Gmail (claude.ai)')!;
+  assert.equal(gmail.submenu![0].checked, true);
+  assert.equal(gmail.submenu!.find((i) => i.checked && i.type === 'radio')!.action, 'approval:claude.ai Gmail:auto');
+  const notion = find(m, '✓ Notion (claude.ai)')!;
+  assert.equal(notion.submenu![0].checked, false);
+  assert.equal(notion.submenu!.find((i) => i.checked && i.type === 'radio')!.label, 'Ask first');
+});
+test('a server in mcp.json with no status yet is unknown; a connector is listed once', () => {
+  const m = toolsMenu({ ...base, servers: ['echo'], status: [{ name: 'claude.ai Gmail', status: 'connected', claudeAi: true }, { name: 'claude.ai Gmail', status: 'connected', claudeAi: true }] });
+  assert.ok(find(m, '– echo'));
+  assert.equal(m.filter((i) => i.label === '✓ Gmail (claude.ai)').length, 1);
+});
+test('leaked user-scope servers are not listed', () => {
+  const m = toolsMenu({ ...base, status: [{ name: 'leaky', status: 'connected', user: true }] });
+  assert.equal(JSON.stringify(m).includes('leaky'), false);
+});
+test('an ampersand in a name is doubled', () => {
+  assert.ok(find(toolsMenu({ ...base, servers: ['a&b'] }), '– a&&b'));
+});
+test('Reset approvals is disabled without a chat; Open and Reload are always there', () => {
+  const tail = (chat?: string) => toolsMenu({ ...base, chat }).slice(-3);
+  assert.deepEqual(tail().map((i) => [i.action, i.enabled ?? true]), [['open-mcp', true], ['reload', true], ['reset-chat', false]]);
+  assert.equal(tail('abc')[2].enabled, true);
+});

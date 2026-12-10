@@ -9,7 +9,8 @@ import { BridgeError, logLine, type ReplyError } from './errors';
 import { anchorOnScreen, compactBounds, fitPosition, type Rect } from './bounds';
 import { isWebUrl } from './links';
 import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, type McpServer, type McpStatus } from './mcpConfig';
-import { approvalRules, connectorSettings, connectorsOff, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, toolSettings, uiSettings } from './settings';
+import { APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
+import { toolsMenu, type ToolsMenuState } from './toolsMenu';
 import { ApprovalPipe, Approvals } from './approvals';
 import { createPet, PET_SIZE, playRow, setPet, setPetEnabled } from './petWindow';
 import { createMood, STATE_ROW } from './petState';
@@ -242,6 +243,7 @@ function onMcpStatus(list: McpStatus[]): void {
   for (const s of list) if (!isOutside(s)) mcpState.set(s.name, s);
   claudeAiState = mergeClaudeAi(claudeAiState, list);
   for (const line of mcpLogLines(before, mcpStatus(), connectorsOff(loadSettings()), knownServers)) logMcp(line);
+  refreshTray(); // the menu's marks follow the latest init line
 }
 
 // Before any run has an init line: the connector names from `claude mcp list` (no usage spent). Names and statuses
@@ -281,6 +283,47 @@ async function claudeAiNow(): Promise<ClaudeAiArgs> {
     listProblem = !ok;
   }
   return claudeAiArgs(claudeAiState, connectorsOff(loadSettings()), Object.keys(knownServers));
+}
+
+// The Tools and connectors tray submenu. Each change validates its arguments, saves the whole `tools` or `connectors`
+// object (saveSettings merges shallowly) and redraws the tray; every setting is read again on the next send.
+let shownChat: string | undefined; // the chat the box last sent from or opened, for "Reset approvals for this chat"
+const isConnector = (name: unknown): name is string =>
+  typeof name === 'string' && (Object.hasOwn(knownServers, name) || claudeAiState.some((s) => s.claudeAi && s.name === name));
+
+export function setTool(key: unknown, on: unknown): void {
+  if (!TOOL_KEYS.includes(key as ToolKey) || typeof on !== 'boolean') return;
+  saveSettings({ tools: withTool(loadSettings(), key as ToolKey, on) });
+  refreshTray();
+}
+export function setConnector(name: unknown, on: unknown): void {
+  if (!isConnector(name) || typeof on !== 'boolean') return;
+  saveSettings({ connectors: withConnector(loadSettings(), name, { enabled: on }) });
+  refreshTray();
+}
+export function setConnectorApproval(name: unknown, mode: unknown): void {
+  if (!isConnector(name) || !APPROVAL_MODES.includes(mode as ApprovalMode)) return;
+  saveSettings({ connectors: withConnector(loadSettings(), name, { approval: mode as ApprovalMode }) });
+  refreshTray();
+}
+export function resetChatApprovals(): void {
+  if (shownChat) approvals.forget(shownChat);
+  refreshTray();
+}
+
+function toolsMenuState(): ToolsMenuState {
+  const s = loadSettings();
+  return { tools: toolSettings(s), servers: Object.keys(knownServers), status: mcpStatus(), off: connectorsOff(s), approval: connectorApprovals(s), chat: shownChat };
+}
+
+// 'tool:<key>', 'on:<name>' (toggles), 'approval:<name>:<mode>'; open-mcp and reload come in M2.6-6.2.
+function onToolsAction(id: string): void {
+  const [kind, ...rest] = id.split(':');
+  const arg = rest.join(':');
+  if (kind === 'tool') setTool(arg, !toolSettings(loadSettings())[arg as ToolKey]);
+  else if (kind === 'on') setConnector(arg, !!connectorsOff(loadSettings()).includes(arg));
+  else if (kind === 'approval') setConnectorApproval(arg.slice(0, arg.lastIndexOf(':')), arg.slice(arg.lastIndexOf(':') + 1));
+  else if (id === 'reset-chat') resetChatApprovals();
 }
 
 // PROMPTLING_BRIDGE=fake keeps the echo bridge for e2e tests and UI work without spending usage.
@@ -401,6 +444,7 @@ async function openChat(id: string): Promise<void> {
   inflight?.abort();
   await running;
   mood.event('stop');
+  shownChat = id;
   showAndSend('chat:open', id);
 }
 
@@ -507,6 +551,7 @@ async function deleteChat(id: string): Promise<void> {
     }
   };
   approvals.forget(id);
+  if (shownChat === id) shownChat = undefined;
   remove('messages', () => deleteMessages(id));
   const transcript = chat.sessionId && transcriptOf(chat.sessionId);
   if (transcript) {
@@ -571,6 +616,7 @@ if (!app.requestSingleInstanceLock()) {
     // The renderer is untrusted input: check types and cap sizes before storing.
     ipcMain.on('chat:message', (_e, id: unknown, text: unknown, retry: unknown) => {
       if (!isChatId(id) || typeof text !== 'string') return;
+      shownChat = id;
       if (text.length > MAX_MESSAGE_LENGTH) {
         // The renderer is already waiting on a reply; without this it would stay on Stop forever.
         const error: ReplyError = { case: 'unknown', message: `Message too long (max ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters).` };
@@ -656,6 +702,7 @@ if (!app.requestSingleInstanceLock()) {
         inflight?.abort();
         await running;
         mood.event('stop');
+        shownChat = undefined;
         showAndSend('chat:new');
       },
       recent: () => recent(chats),
@@ -665,6 +712,8 @@ if (!app.requestSingleInstanceLock()) {
       refreshPets,
       isPetHidden: () => !petSetting.enabled,
       togglePetHidden,
+      toolsMenu: () => toolsMenu(toolsMenuState()),
+      onToolsAction,
     });
     const { hotkey: saved } = loadSettings();
     registerHotkey(typeof saved === 'string' && saved ? saved : DEFAULT_HOTKEY);
