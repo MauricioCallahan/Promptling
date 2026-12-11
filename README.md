@@ -46,7 +46,7 @@ The pet package format (`pet.json` and the sprite sheet layout) is described in 
 
 ## Tools
 
-Claude can search and read the web on its own. Before it uses any other tool, a card appears above the chat input: **Allow once**, **Allow for this chat** or **Deny**. A card nobody answers is denied after 5 minutes, so a chat never hangs. You can also add your own [MCP](https://modelcontextprotocol.io) servers in `%APPDATA%\Promptling\mcp.json`.
+Claude can search and read the web on its own. Before it uses any other tool, a card appears above the chat input: **Allow once**, **Allow for this chat** or **Deny**. A card nobody answers is denied after 5 minutes, so a chat never hangs. You can also add your own [MCP](https://modelcontextprotocol.io) servers in `%APPDATA%\Promptling\mcp.json`. The **Tools and connectors** tray menu turns tools and connectors on or off and sets how each asks; see [docs/tools.md](docs/tools.md#tools-and-connectors-menu).
 
 Connectors you set up on claude.ai (Gmail, Google Drive and so on) are on by default. Each one on adds its tools to every message, which costs usage: about 4k input tokens per message with none, about 39k with only Gmail, about 244k with seven. Turn one off in `settings.json` with `"connectors": { "claude.ai Notion": { "enabled": false } }`. A connector's `"approval"` decides what its tools do: `"ask"` (the default: the card, with Allow once), `"deny"`, or `"auto"` (they run with no card), for example `{ "claude.ai Gmail": { "approval": "auto" } }`. The same works for `mcp.json` servers. A `tools.approval` rule for the same tool prefix (for example `mcp__claude_ai_Gmail`) wins.
 
@@ -62,9 +62,9 @@ Settings live in `%APPDATA%\Promptling\settings.json`, which you can edit by han
 | `ui.compact` | `true` | The chat box opens as a small bar under the pet and grows into the chat as you talk. Set `"ui": { "compact": false }` for the full-size box. |
 | `model` | `"sonnet"` | The Claude Code model alias or full model id. |
 | `pet.enabled` / `pet.id` | `true` / `"pip"` | Show the pet, and which one. Usually set from **Pet → Choose pet…**. |
-| `tools.webSearch` / `tools.webFetch` | `true` | Let Claude search and read the web. |
+| `tools.webSearch` / `tools.webFetch` | `true` | Let Claude search and read the web. The **Tools and connectors** tray menu writes these. |
 | `tools.approval` | none | Rules that allow, ask or deny a tool. See [docs/tools.md](docs/tools.md). |
-| `connectors` | all on, tools ask | Turn an `mcp.json` server or a claude.ai connector off with `{ "<name>": { "enabled": false } }` (claude.ai ones are named `"claude.ai <Name>"`); set what its tools do with `"approval": "ask"`, `"deny"` or `"auto"`. |
+| `connectors` | all on, tools ask | Turn an `mcp.json` server or a claude.ai connector off with `{ "<name>": { "enabled": false } }` (claude.ai ones are named `"claude.ai <Name>"`); set what its tools do with `"approval": "ask"`, `"deny"` or `"auto"`. The **Tools and connectors** tray menu writes this too. |
 
 ## Roadmap
 

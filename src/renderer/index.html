@@ -11,6 +11,7 @@
       <header>
         <span>Promptling</span>
         <span>
+          <button id="tools-button" class="tools-button" aria-expanded="false" aria-controls="tools" hidden></button>
           <button id="chats-button" aria-expanded="false" aria-controls="chats">Chats</button>
           <button id="close" aria-label="Close">×</button>
         </span>
@@ -19,6 +20,9 @@
       <section id="chats" aria-label="Chats" hidden>
         <input id="search" type="search" placeholder="Search chats…" aria-label="Search chats" />
         <ul id="chat-list"></ul>
+      </section>
+      <section id="tools" aria-label="Tools and connectors" hidden>
+        <ul id="tools-list"></ul>
       </section>
       <section id="approval" role="alertdialog" aria-labelledby="approval-title" aria-describedby="approval-count" hidden>
         <p id="approval-title"></p>
@@ -34,6 +38,7 @@
       <div id="thinking" role="status" aria-live="polite"></div>
       <div id="bar">
         <div class="pill compact-only">
+          <button type="button" id="pill-tools" class="tools-button" aria-expanded="false" aria-controls="tools" hidden></button>
           <button type="button" id="new-chat" aria-label="New chat">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" /></svg>
           </button>

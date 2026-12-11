@@ -93,10 +93,18 @@ test('with every server off, nothing that could ask is left, so no run config is
   expect(runServers()).toEqual(['echo', 'broken', 'promptling']);
 });
 
-test('a mcp.json that does not parse gives no servers for now, and the reason is logged once, not on every message', async () => {
+test('a mcp.json that does not parse keeps the last good servers, and the reason is logged once, not on every message', async () => {
   fs.writeFileSync(file('mcp.json'), '{oops');
   const args = await started();
-  expect(args).not.toContain('--mcp-config');
+  expect(args).toContain('--mcp-config');
+  expect(runServers()).toEqual(['echo', 'broken', 'promptling']);
   await send('hello');
   expect(log().match(/ mcp mcp\.json is not valid JSON/g)).toHaveLength(1);
+});
+
+test('with no good list to keep (no file, then a typo), a broken mcp.json gives no servers', async () => {
+  fs.rmSync(file('mcp.json'));
+  expect(await started()).not.toContain('--mcp-config'); // no file means none, and forgets the old list
+  fs.writeFileSync(file('mcp.json'), '{oops');
+  expect(await started()).not.toContain('--mcp-config');
 });

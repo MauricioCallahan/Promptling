@@ -8,8 +8,9 @@ import { ClaudeBridge, findClaude, readMcpList, readVersion, type ClaudeAiArgs }
 import { BridgeError, logLine, type ReplyError } from './errors';
 import { anchorOnScreen, compactBounds, fitPosition, type Rect } from './bounds';
 import { isWebUrl } from './links';
-import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, type McpServer, type McpStatus } from './mcpConfig';
-import { approvalRules, connectorSettings, connectorsOff, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, toolSettings, uiSettings } from './settings';
+import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, resolveServers, type McpServer, type McpStatus } from './mcpConfig';
+import { APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
+import { parseToolsAction, toolsMenu, toolsState, type ToolsMenuState } from './toolsMenu';
 import { ApprovalPipe, Approvals } from './approvals';
 import { createPet, PET_SIZE, playRow, setPet, setPetEnabled } from './petWindow';
 import { createMood, STATE_ROW } from './petState';
@@ -195,28 +196,26 @@ const approvals = new Approvals(
   },
   { rules: () => approvalRules(loadSettings()) },
 );
-// The servers in mcp.json that are not turned off, read on every send. No file means none; a broken file also means none
-// (the old servers stay out until it is fixed) and says why in bridge.log, without the file's contents.
-let knownServers: Record<string, McpServer> = {}; // everything in mcp.json, for hiding secrets in the log
+// The servers in mcp.json that are not turned off, read on every send. No file means none; a broken file keeps the last
+// good list until it parses again, and says why in bridge.log (once), without the file's contents.
+let knownServers: Record<string, McpServer> = {}; // everything in mcp.json (the last good list), for hiding secrets in the log
 let fileProblem = ''; // the last problem with mcp.json that was logged, so a typo is logged once, not on every message
-function enabledServers(): Record<string, McpServer> {
-  const problem = (p: string): Record<string, McpServer> => {
-    if (p && p !== fileProblem) logMcp(p); // '' means no problem (no file)
-    fileProblem = p;
-    return {};
-  };
-  let text = '';
+function readMcpFile(): { servers: Record<string, McpServer>; problem: string } {
+  let file: string | 'missing' | { readError: string };
   try {
-    text = fs.readFileSync(path.join(app.getPath('userData'), 'mcp.json'), 'utf8');
+    file = fs.readFileSync(path.join(app.getPath('userData'), 'mcp.json'), 'utf8');
   } catch (err) {
-    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? problem('') : problem(`could not read mcp.json: ${(err as Error).message}`);
+    file = (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : { readError: (err as Error).message };
   }
-  const config = parseMcpConfig(text);
-  if ('error' in config) return problem(config.error);
-  fileProblem = '';
-  knownServers = config.servers;
+  return resolveServers(file, knownServers);
+}
+function enabledServers(): Record<string, McpServer> {
+  const { servers, problem } = readMcpFile();
+  if (problem && problem !== fileProblem) logMcp(problem);
+  fileProblem = problem;
+  knownServers = servers;
   const connectors = connectorSettings(loadSettings());
-  return Object.fromEntries(Object.entries(config.servers).filter(([name]) => connectors[name] !== false));
+  return Object.fromEntries(Object.entries(servers).filter(([name]) => connectors[name] !== false));
 }
 
 function logMcp(message: string): void {
@@ -242,6 +241,8 @@ function onMcpStatus(list: McpStatus[]): void {
   for (const s of list) if (!isOutside(s)) mcpState.set(s.name, s);
   claudeAiState = mergeClaudeAi(claudeAiState, list);
   for (const line of mcpLogLines(before, mcpStatus(), connectorsOff(loadSettings()), knownServers)) logMcp(line);
+  refreshTray(); // the menu's marks follow the latest init line
+  pushToolsState();
 }
 
 // Before any run has an init line: the connector names from `claude mcp list` (no usage spent). Names and statuses
@@ -281,6 +282,97 @@ async function claudeAiNow(): Promise<ClaudeAiArgs> {
     listProblem = !ok;
   }
   return claudeAiArgs(claudeAiState, connectorsOff(loadSettings()), Object.keys(knownServers));
+}
+
+// The Tools and connectors tray submenu. Each change validates its arguments, saves the whole `tools` or `connectors`
+// object (saveSettings merges shallowly) and redraws the tray; every setting is read again on the next send.
+let shownChat: string | undefined; // the chat the box last sent from or opened, for "Reset approvals for this chat"
+// The tray's Reset item is enabled only with a chat, so it is redrawn whenever that changes.
+function showChat(id: string | undefined): void {
+  if (shownChat === id) return;
+  shownChat = id;
+  refreshTray();
+}
+const isConnector = (name: unknown): name is string =>
+  typeof name === 'string' && (Object.hasOwn(knownServers, name) || claudeAiState.some((s) => s.claudeAi && s.name === name));
+
+export function setTool(key: unknown, on: unknown): void {
+  if (!TOOL_KEYS.includes(key as ToolKey) || typeof on !== 'boolean') return;
+  saveSettings({ tools: withTool(loadSettings(), key as ToolKey, on) });
+  refreshTray();
+  pushToolsState();
+}
+export function setConnector(name: unknown, on: unknown): void {
+  if (!isConnector(name) || typeof on !== 'boolean') return;
+  saveSettings({ connectors: withConnector(loadSettings(), name, { enabled: on }) });
+  refreshTray();
+  pushToolsState();
+}
+export function setConnectorApproval(name: unknown, mode: unknown): void {
+  if (!isConnector(name) || !APPROVAL_MODES.includes(mode as ApprovalMode)) return;
+  saveSettings({ connectors: withConnector(loadSettings(), name, { approval: mode as ApprovalMode }) });
+  refreshTray();
+  pushToolsState();
+}
+export function resetChatApprovals(): void {
+  if (shownChat) approvals.forget(shownChat);
+  refreshTray();
+}
+
+function toolsMenuState(): ToolsMenuState {
+  const s = loadSettings();
+  return { tools: toolSettings(s), servers: Object.keys(knownServers), status: mcpStatus(), off: connectorsOff(s), approval: connectorApprovals(s), chat: shownChat };
+}
+
+// The chat box's indicator and panel: names, marks and on/off only. Sent after every change and when the box loads.
+function pushToolsState(): void {
+  win?.webContents.send('tools:state', toolsState(toolsMenuState()));
+}
+
+// A tray click: 'tool:' and 'on:' toggle from the saved setting, not from the checkbox Electron already flipped.
+function onToolsAction(id: string): void {
+  const a = parseToolsAction(id);
+  if (a?.kind === 'tool') setTool(a.key, !toolSettings(loadSettings())[a.key as ToolKey]);
+  else if (a?.kind === 'on') setConnector(a.name, connectorsOff(loadSettings()).includes(a.name));
+  else if (a?.kind === 'approval') setConnectorApproval(a.name, a.mode);
+  else if (a?.kind === 'reset-chat') resetChatApprovals();
+  else if (a?.kind === 'open-mcp') void openMcpJson();
+  else if (a?.kind === 'reload') reloadConnectors();
+}
+
+// Creates mcp.json with no servers if it is missing (never overwriting one: flag 'wx'), then opens it.
+export async function openMcpJson(): Promise<void> {
+  const file = path.join(app.getPath('userData'), 'mcp.json');
+  try {
+    fs.writeFileSync(file, '{\n  "mcpServers": {}\n}\n', { flag: 'wx' });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') return notify('Could not create mcp.json', (err as Error).message);
+  }
+  const failed = await shell.openPath(file);
+  if (failed) notify('Could not open mcp.json', failed);
+}
+
+// Re-reads mcp.json (a parse error goes to a balloon, the error text only, and the last good servers stay), marks every
+// mcp.json status unknown until the next init line, and reads the claude.ai list again so a new connector is known.
+export function reloadConnectors(): void {
+  const { servers, problem } = readMcpFile();
+  if (problem) notify('mcp.json has a problem', problem);
+  else {
+    knownServers = servers;
+    fileProblem = ''; // a fixed file clears the remembered problem, so a later typo is logged again
+  }
+  mcpState.clear();
+  // The new list replaces the old one; if it can't be read (offline), the old one comes back unless a reply filled it.
+  const old = claudeAiState;
+  claudeAiList = undefined;
+  claudeAiState = [];
+  void readClaudeAiList().then((ok) => {
+    if (!ok && !claudeAiState.length) claudeAiState = old;
+    refreshTray();
+    pushToolsState();
+  });
+  refreshTray();
+  pushToolsState();
 }
 
 // PROMPTLING_BRIDGE=fake keeps the echo bridge for e2e tests and UI work without spending usage.
@@ -401,6 +493,7 @@ async function openChat(id: string): Promise<void> {
   inflight?.abort();
   await running;
   mood.event('stop');
+  showChat(id);
   showAndSend('chat:open', id);
 }
 
@@ -507,6 +600,7 @@ async function deleteChat(id: string): Promise<void> {
     }
   };
   approvals.forget(id);
+  if (shownChat === id) showChat(undefined);
   remove('messages', () => deleteMessages(id));
   const transcript = chat.sessionId && transcriptOf(chat.sessionId);
   if (transcript) {
@@ -563,14 +657,15 @@ if (!app.requestSingleInstanceLock()) {
     if (!claude) console.log('Claude Code: not installed');
     else {
       void readVersion(claude).then((v) => console.log(`Claude Code: ${claude} (${v ?? 'unknown version'})`));
-      void readClaudeAiList();
     }
     chats = loadChats();
+    enabledServers(); // so the tray and the indicator list the mcp.json servers before the first message
     // Without the pipe every approval request is denied (the server cannot reach main), so nothing hangs.
     approvalPipe.listen().catch((err) => console.error('Could not open the approval pipe:', err));
     // The renderer is untrusted input: check types and cap sizes before storing.
     ipcMain.on('chat:message', (_e, id: unknown, text: unknown, retry: unknown) => {
       if (!isChatId(id) || typeof text !== 'string') return;
+      showChat(id);
       if (text.length > MAX_MESSAGE_LENGTH) {
         // The renderer is already waiting on a reply; without this it would stay on Stop forever.
         const error: ReplyError = { case: 'unknown', message: `Message too long (max ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters).` };
@@ -589,7 +684,14 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.on('clipboard:write', (_e, text: unknown) => {
       if (typeof text === 'string' && text.length <= 1_000_000) clipboard.writeText(text);
     });
+    // The box may only switch a known tool or connector on or off (never an approval mode); anything else is ignored.
+    ipcMain.on('tools:set', (e, key: unknown, on: unknown) => {
+      if (!win || e.sender !== win.webContents || typeof on !== 'boolean') return;
+      if (TOOL_KEYS.includes(key as ToolKey)) setTool(key, on);
+      else if (isConnector(key)) setConnector(key, on);
+    });
     ipcMain.on('chat:stop', () => inflight?.abort());
+    ipcMain.on('chat:new', () => showChat(undefined)); // the box started a new chat (no message yet)
     // Only the box may answer, and only the card it is showing (checked in Approvals.answer).
     ipcMain.on('approval:answer', (e, card: unknown, answer: unknown) => {
       if (win && e.sender === win.webContents) approvals.answer(card, answer);
@@ -644,6 +746,7 @@ if (!app.requestSingleInstanceLock()) {
     petScan = scanPets();
     petSetting = petSettings(loadSettings());
     showChosenPet();
+    win?.webContents.on('did-finish-load', pushToolsState);
     win?.webContents.once('did-finish-load', () => win && createPet(win, shownPet, petSetting.enabled, (p) => void installPetFromZip(p), (phase) => compact && dragBox(phase)));
     initPicker({ list: pickerItems, choose: choosePetById, install: () => void installPetDialog(), drop: (p) => void installPetFromZip(p) });
     createTray({
@@ -656,6 +759,7 @@ if (!app.requestSingleInstanceLock()) {
         inflight?.abort();
         await running;
         mood.event('stop');
+        showChat(undefined);
         showAndSend('chat:new');
       },
       recent: () => recent(chats),
@@ -665,6 +769,13 @@ if (!app.requestSingleInstanceLock()) {
       refreshPets,
       isPetHidden: () => !petSetting.enabled,
       togglePetHidden,
+      toolsMenu: () => toolsMenu(toolsMenuState()),
+      onToolsAction,
+    });
+    // The claude.ai connectors, so they can be turned off before the first message (which would carry their tools).
+    void readClaudeAiList().then(() => {
+      refreshTray();
+      pushToolsState();
     });
     const { hotkey: saved } = loadSettings();
     registerHotkey(typeof saved === 'string' && saved ? saved : DEFAULT_HOTKEY);

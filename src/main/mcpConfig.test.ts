@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, parseMcpStatus, redact, statusLine, toolPrefix } from './mcpConfig';
+import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, parseMcpStatus, redact, resolveServers, statusLine, toolPrefix } from './mcpConfig';
 
 const stdio = { command: 'npx', args: ['-y', 'some-server'], env: { TOKEN: '${TOKEN}' }, extra: { keep: 1 } };
 const http = { type: 'http', url: 'https://example.com/mcp', headers: { Authorization: 'Bearer ${TOKEN}' } };
@@ -19,6 +19,12 @@ test('bad JSON gives an error that does not repeat the file', () => {
   const r = parseMcpConfig('{"mcpServers": {"x": {"command": "secret-value"');
   assert.ok('error' in r && /not valid JSON/.test(r.error));
   assert.ok(!('error' in r && r.error.includes('secret-value')));
+  // V8 quotes the text around an unexpected token; a token pasted without quotes must not reach the message.
+  const pasted = parseMcpConfig('{"mcpServers": {"gh": {"headers": {"Authorization": Bearer ghp_REALTOKEN123}}}}');
+  assert.ok('error' in pasted);
+  assert.doesNotMatch(pasted.error, /ghp|Bearer|ization/);
+  const late = parseMcpConfig('{\n  "mcpServers": {\n    "a": { "command": "x" }\n    "b": {}\n  }\n}');
+  assert.ok('error' in late && /^mcp\.json is not valid JSON( \(at (line \d+ column \d+|position \d+)\))?\.$/.test(late.error), 'error' in late ? late.error : '');
 });
 test('a file without an mcpServers object is an error', () => {
   for (const text of ['null', '[]', '5', '{}', '{"mcpServers":[]}', '{"mcpServers":"x"}']) assert.ok('error' in parseMcpConfig(text), text);
@@ -185,4 +191,20 @@ test('mcpLogLines: logs mcp.json servers and connectors that are on, once per ch
   assert.match(lines[1], /^echo failed/);
   assert.deepEqual(mcpLogLines([gmail, drive, user, echo], [gmail, drive, user, echo], ['claude.ai Google Drive']), []); // no change, no line
   assert.deepEqual(mcpLogLines([], [{ ...gmail, status: 'connected' }], []), []); // connected is never logged
+});
+
+test('resolveServers: a good file replaces the list, a missing one empties it', () => {
+  const old = { old: stdio };
+  assert.deepEqual(resolveServers(JSON.stringify({ mcpServers: { files: stdio } }), old), { servers: { files: stdio }, problem: '' });
+  assert.deepEqual(resolveServers('', old), { servers: {}, problem: '' });
+  assert.deepEqual(resolveServers('missing', old), { servers: {}, problem: '' });
+});
+
+test('resolveServers: a typo or a read error keeps the last good servers and says why, without the file text', () => {
+  const old = { old: stdio };
+  const typo = resolveServers('{ "mcpServers": { "secret-token-abc": ', old);
+  assert.equal(typo.servers, old);
+  assert.match(typo.problem, /not valid JSON/);
+  assert.equal(resolveServers(JSON.stringify({ mcpServers: { Bad: stdio } }), old).servers, old);
+  assert.deepEqual(resolveServers({ readError: 'EBUSY' }, old), { servers: old, problem: 'could not read mcp.json: EBUSY' });
 });

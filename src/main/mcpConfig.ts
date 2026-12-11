@@ -149,7 +149,10 @@ export function parseMcpConfig(text: string): McpConfig {
   try {
     v = JSON.parse(text);
   } catch (err) {
-    return { error: `mcp.json is not valid JSON: ${(err as Error).message}` };
+    // V8's message can quote part of the file (a token pasted without quotes), so only the position is kept.
+    const msg = (err as Error).message;
+    const at = /line \d+ column \d+/.exec(msg)?.[0] ?? /position \d+/.exec(msg)?.[0];
+    return { error: `mcp.json is not valid JSON${at ? ` (at ${at})` : ''}.` };
   }
   const list = (v as { mcpServers?: unknown } | null)?.mcpServers;
   if (!list || typeof list !== 'object' || Array.isArray(list)) return { error: 'mcp.json needs an "mcpServers" object.' };
@@ -160,4 +163,14 @@ export function parseMcpConfig(text: string): McpConfig {
     if (bad) return { error: bad };
   }
   return { servers: list as Record<string, McpServer> };
+}
+
+// What the servers are after reading mcp.json, given the last good list (decision: a broken file keeps the old servers).
+// `file` is the text, or 'missing' for no file, or { readError } when it could not be read. A missing file or a parsed one
+// replaces the list; a read or parse problem keeps `lastGood` and says why. `problem` never holds the file's contents.
+export function resolveServers(file: string | 'missing' | { readError: string }, lastGood: Record<string, McpServer>): { servers: Record<string, McpServer>; problem: string } {
+  if (file === 'missing') return { servers: {}, problem: '' };
+  if (typeof file === 'object') return { servers: lastGood, problem: `could not read mcp.json: ${file.readError}` };
+  const config = parseMcpConfig(file);
+  return 'error' in config ? { servers: lastGood, problem: config.error } : { servers: config.servers, problem: '' };
 }
