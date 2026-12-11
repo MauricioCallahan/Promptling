@@ -1,0 +1,43 @@
+# CI: GitHub runs this on every push and PR. Its pass/fail is the "CI green?" check.
+name: CI
+
+on:
+  push:
+  pull_request:
+    branches: [development, production]
+
+jobs:
+  test:
+    runs-on: windows-latest   # Promptling is a Windows app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22   # electron 45 needs Node 22.12+
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps
+      - run: npm test
+      - run: npm run e2e
+# Claude testing that uses real Claude.
+  e2e-real:
+    if: github.event_name == 'pull_request' && github.base_ref == 'development' && github.event.pull_request.head.repo.full_name == github.repository
+    # Automatically skips real test if the fake bridge fails. If one of the tests fail, real won't run. Remove this if you want to run both tests.
+    needs: test
+    runs-on: windows-latest
+    concurrency:
+      group: e2e-real-${{ github.event.pull_request.number }}
+      cancel-in-progress: true # New push cancels old run.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22   # Claude Code 2.1.198+ needs Node 22; on Node 20 npm quietly installs 2.1.197
+          cache: npm
+      - run: npm ci
+      # Pinned so CI runs a known CLI; bump on purpose. --engine-strict fails here on a Node mismatch, not later in the tests.
+      - run: npm install -g --engine-strict @anthropic-ai/claude-code@2.1.333
+      - run: claude --version
+      - run: npm run e2e:real
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

@@ -1,46 +1,115 @@
-import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, screen, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, screen, shell } from 'electron';
 import path from 'node:path';
-import { deleteMessages, isChatId, loadChats, loadMessages, matches, readMessages, recent, rename, saveChats, saveMessages, setSession, transcriptPath, upsert, type Chat } from './chats';
+import { deleteMessages, isChatId, loadChats, appendMessage, loadMessages, matches, readMessages, recent, rename, saveChats, setSession, transcriptPath, upsert, type Chat, type SavedTool } from './chats';
 import fs from 'node:fs';
 import os from 'node:os';
 import { FakeBridge, type Bridge } from './bridge';
-import { ClaudeBridge, findClaude, readVersion } from './claudeBridge';
+import { ClaudeBridge, findClaude, readMcpList, readVersion, type ClaudeAiArgs } from './claudeBridge';
 import { BridgeError, logLine, type ReplyError } from './errors';
-import { fitPosition } from './bounds';
+import { anchorOnScreen, compactBounds, fitPosition, type Rect } from './bounds';
 import { isWebUrl } from './links';
-import { loadSettings, saveSettings } from './settings';
+import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, resolveServers, type McpServer, type McpStatus } from './mcpConfig';
+import { APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
+import { parseToolsAction, toolsMenu, toolsState, type ToolsMenuState } from './toolsMenu';
+import { ApprovalPipe, Approvals } from './approvals';
+import { createPet, PET_SIZE, playRow, setPet, setPetEnabled } from './petWindow';
+import { createMood, STATE_ROW } from './petState';
+import { COLUMNS, sheetUrl, type Pet } from './petFormat';
+import { initPicker, openPicker, pickerChanged, pickerWindow, type PickerItem } from './pickerWindow';
+import { builtInPetsDir, ensurePetsDir, logPets, petsTmpDir, pickPet, scanPets, userPetsDir, type PetScan } from './pets';
+import { installPet, readPetZip } from './petZip';
 import { createTray, destroyTray, notify, refreshTray } from './tray';
+import { migrateFromClaudePet } from './migrate';
+
+// Before anything reads userData: carry the old ClaudePet folder (chats, settings, pets) and its transcripts over.
+const migration = migrateFromClaudePet(
+  app.getPath('appData'),
+  app.getPath('userData'),
+  path.join(app.getPath('appData'), app.getName()),
+  process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'),
+);
+if (migration.userData !== app.getPath('userData')) app.setPath('userData', migration.userData);
+if (migration.moved.length) console.log(`Moved ClaudePet data: ${migration.moved.join(', ')}`);
+if (migration.error) console.error(`ClaudePet data not moved, trying again next launch: ${migration.error}`);
 
 let win: BrowserWindow | null = null;
 let isQuitting = false;
 const MAX_MESSAGE_LENGTH = 10_000;
 
+// Compact mode (ui.compact): one transparent window with the bar drawn in CSS, and MARGIN of transparent room
+// around it for the shadow (the top margin is also the gap under the pet). The renderer owns the mode, main the bounds.
+const FULL = { width: 360, height: 480 }; // the full box; settings.x/y is its top-left in both modes
+const MARGIN = 12;
+const BAR_HEIGHT = 52; // the compose bar; the collapsed pill sits at the bottom of the same window
+const COMPACT_WIDTH = FULL.width + 2 * MARGIN;
+const MODES = ['collapsed', 'compose', 'chat'] as const;
+type Mode = (typeof MODES)[number];
+let compact = false; // read once at startup, like the hotkey
+let mode: Mode = 'collapsed'; // from the renderer's last box:fit
+let drawnHeight = BAR_HEIGHT; // chat mode: the box height the renderer asked for
+let anchor = { cx: 0, bottom: 0 }; // the window's bottom-center; only a drag moves it, never a clamp
+let boxRect: Rect | undefined; // the bounds last set, so a drag never reads back a drifted size
+let firstFit = true; // the compact box shows once the renderer has drawn its first mode
+
+// Sizes the compact window for the mode from the anchor. Always setBounds with the size:
+// setPosition and the constructor let a transparent, non-resizable window drift a few pixels larger.
+function fitBox(): void {
+  if (!win) return;
+  const height = (mode === 'chat' ? drawnHeight : BAR_HEIGHT) + 2 * MARGIN;
+  const display = screen.getDisplayNearestPoint({ x: Math.round(anchor.cx), y: Math.round(anchor.bottom) });
+  anchor = anchorOnScreen(anchor, COMPACT_WIDTH, display); // a monitor unplugged since the last drag
+  boxRect = compactBounds(anchor, { width: COMPACT_WIDTH, height }, PET_SIZE.height, display.workArea);
+  win.setBounds(boxRect);
+}
+
+// The box follows the cursor while the bar, the chat box or the pet is held; the renderers only say start/move/end.
+let grab: { dx: number; dy: number } | null = null; // where on the window the pointer took hold
+function dragBox(phase: unknown): void {
+  if (!win || !boxRect) return;
+  const c = screen.getCursorScreenPoint();
+  if (phase === 'start') grab = { dx: c.x - boxRect.x, dy: c.y - boxRect.y };
+  if (!grab || (phase !== 'move' && phase !== 'end')) return;
+  boxRect = { ...boxRect, x: c.x - grab.dx, y: c.y - grab.dy };
+  win.setBounds(boxRect);
+  if (phase === 'end') {
+    grab = null;
+    anchor = { cx: boxRect.x + boxRect.width / 2, bottom: boxRect.y + boxRect.height };
+    fitBox(); // dropped too high: moves down so the pet fits
+    saveAnchor();
+  }
+}
+
+// Stored as the full box's top-left, so turning compact mode off or on keeps the bar in the same place.
+const saveAnchor = () => saveSettings({ x: Math.round(anchor.cx - FULL.width / 2), y: Math.round(anchor.bottom - MARGIN - FULL.height) });
+
 function createWindow(): void {
-  const size = { width: 360, height: 480 };
-  const { x, y } = loadSettings();
-  const pos =
-    typeof x === 'number' && typeof y === 'number'
-      ? fitPosition(
-          { x, y },
-          size,
-          screen.getAllDisplays().map((d) => d.workArea),
-          screen.getPrimaryDisplay().workArea,
-        )
-      : {};
+  const settings = loadSettings();
+  compact = uiSettings(settings).compact;
+  const { x, y } = settings;
+  const saved = typeof x === 'number' && typeof y === 'number' ? { x, y } : undefined;
+  const pos = saved && fitPosition(saved, FULL, screen.getAllDisplays().map((d) => d.workArea), screen.getPrimaryDisplay().workArea);
+  const shape = compact
+    ? { width: COMPACT_WIDTH, height: BAR_HEIGHT + 2 * MARGIN, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, show: false }
+    : { ...pos, ...FULL, minWidth: 280, minHeight: 320 };
   win = new BrowserWindow({
-    ...pos,
-    ...size,
+    ...shape,
     frame: false,
     alwaysOnTop: true,
     skipTaskbar: true,
-    minWidth: 280,
-    minHeight: 320,
     webPreferences: {
       preload: path.join(__dirname, '../preload/preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
     },
   });
+  if (compact) {
+    const area = screen.getPrimaryDisplay().workArea;
+    // The saved spot, not pos: a bar near the top puts the full box's header above the screen, and fitBox checks the bar itself.
+    const full = saved ?? { x: area.x + (area.width - FULL.width) / 2, y: area.y + (area.height - FULL.height) / 2 }; // centered, like the full box
+    anchor = { cx: full.x + FULL.width / 2, bottom: full.y + FULL.height + MARGIN };
+    fitBox();
+    win.setIgnoreMouseEvents(true, { forward: true }); // clicks pass through until the renderer reports the mouse over the bar
+  }
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
 
   // Links in replies open in the default browser, never inside the box.
@@ -60,6 +129,7 @@ function createWindow(): void {
   const w = win;
   let timer: NodeJS.Timeout | undefined;
   const save = () => {
+    if (compact) return saveAnchor();
     const [px, py] = w.getPosition();
     saveSettings({ x: px, y: py });
   };
@@ -80,8 +150,18 @@ function createWindow(): void {
     }
   });
   w.on('closed', () => (win = null));
-  w.on('show', refreshTray);
+  w.on('show', () => {
+    refreshTray();
+    mood.shown();
+  });
   w.on('hide', refreshTray);
+  if (!compact) return;
+  // A click anywhere outside the box (it passes through the transparent margin) takes focus away: back to the bar.
+  // The pet window can't take focus, so pressing the pet (to drag) leaves the box as it is.
+  w.on('blur', () => {
+    if (mode !== 'collapsed') w.webContents.send('box:collapse', false);
+  });
+  w.on('hide', () => w.webContents.send('box:collapse', true)); // so it always reopens as the bar, with no morph left to play
 }
 
 // focus() alone does nothing while the window is hidden in the tray, so show first.
@@ -101,9 +181,203 @@ let chats: Chat[] = [];
 
 const workspace = path.join(app.getPath('userData'), 'workspace'); // the cwd of every claude process
 const claudePath = () => findClaude(process.env, fs.existsSync, os.homedir());
-// CLAUDEPET_BRIDGE=fake keeps the echo bridge for e2e tests and UI work without spending usage.
+const transcriptOf = (sessionId: string) => transcriptPath(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), workspace, sessionId);
+// Claude Code starts the approval server as this same executable in Node mode (no separate Node needed).
+const approvalPipe = new ApprovalPipe();
+let shownCard: string | undefined; // the card on screen, so a repeat of it does not balloon again
+const approvals = new Approvals(
+  approvalPipe,
+  { command: process.execPath, args: [path.join(__dirname, '../approval/server.js')] },
+  (card) => {
+    win?.webContents.send('approval:show', card ?? null);
+    if (card && card.id !== shownCard && !win?.isVisible()) notify('Claude is waiting', 'Claude wants to use a tool. Open Promptling to allow or deny it.');
+    mood.event(card ? 'ask' : 'answer');
+    shownCard = card?.id;
+  },
+  { rules: () => approvalRules(loadSettings()) },
+);
+// The servers in mcp.json that are not turned off, read on every send. No file means none; a broken file keeps the last
+// good list until it parses again, and says why in bridge.log (once), without the file's contents.
+let knownServers: Record<string, McpServer> = {}; // everything in mcp.json (the last good list), for hiding secrets in the log
+let fileProblem = ''; // the last problem with mcp.json that was logged, so a typo is logged once, not on every message
+function readMcpFile(): { servers: Record<string, McpServer>; problem: string } {
+  let file: string | 'missing' | { readError: string };
+  try {
+    file = fs.readFileSync(path.join(app.getPath('userData'), 'mcp.json'), 'utf8');
+  } catch (err) {
+    file = (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : { readError: (err as Error).message };
+  }
+  return resolveServers(file, knownServers);
+}
+function enabledServers(): Record<string, McpServer> {
+  const { servers, problem } = readMcpFile();
+  if (problem && problem !== fileProblem) logMcp(problem);
+  fileProblem = problem;
+  knownServers = servers;
+  const connectors = connectorSettings(loadSettings());
+  return Object.fromEntries(Object.entries(servers).filter(([name]) => connectors[name] !== false));
+}
+
+function logMcp(message: string): void {
+  try {
+    fs.appendFileSync(path.join(app.getPath('userData'), 'bridge.log'), `${new Date().toISOString()} mcp ${message.replace(/\s+/g, ' ').trim().slice(0, 300)}\n`);
+  } catch {
+    // a log that cannot be written must never break the reply
+  }
+}
+
+// The latest status of each server, from the last reply's init line. Only names and statuses are kept (and read by e2e).
+// claude.ai connectors and leaked user-scope servers are kept apart: a strict run lists none and must not clear them.
+const mcpState = new Map<string, McpStatus>();
+let claudeAiState: McpStatus[] = [];
+export const mcpStatus = (): McpStatus[] => [...mcpState.values(), ...claudeAiState];
+
+const isOutside = (s: McpStatus): boolean => !!(s.claudeAi || s.user);
+
+// Each reply's list replaces the last; a server that did not connect is logged once, when its status changes.
+function onMcpStatus(list: McpStatus[]): void {
+  const before = mcpStatus();
+  mcpState.clear();
+  for (const s of list) if (!isOutside(s)) mcpState.set(s.name, s);
+  claudeAiState = mergeClaudeAi(claudeAiState, list);
+  for (const line of mcpLogLines(before, mcpStatus(), connectorsOff(loadSettings()), knownServers)) logMcp(line);
+  refreshTray(); // the menu's marks follow the latest init line
+  pushToolsState();
+}
+
+// Before any run has an init line: the connector names from `claude mcp list` (no usage spent). Names and statuses
+// only; an init line that arrived first wins. Its statuses never go to bridge.log: they can disagree with init (5.1 spike).
+async function loadClaudeAiList(): Promise<boolean> {
+  const exe = claudePath();
+  if (!exe || process.env.PROMPTLING_BRIDGE === 'fake') return false;
+  fs.mkdirSync(workspace, { recursive: true });
+  const text = await readMcpList(exe, workspace);
+  if (text === undefined) {
+    console.log('Claude.ai connectors: could not read `claude mcp list`');
+    return false;
+  }
+  const found = parseMcpList(text).filter(isOutside);
+  if (!claudeAiState.length) claudeAiState = found;
+  console.log(`Claude.ai connectors: ${found.map((s) => `${s.name} (${s.status})`).join(', ') || 'none'}`);
+  return true;
+}
+
+// The list is read once at startup. Connectors are on by default, so a send that knows none waits for that read (so the
+// first message after launch is not strict), and a failed read is tried again on the next send, so the connectors are
+// never stuck off until restart. Sends share one read in flight.
+let claudeAiList: Promise<boolean> | undefined;
+const readClaudeAiList = (): Promise<boolean> =>
+  (claudeAiList ??= loadClaudeAiList()
+    .catch(() => false)
+    .then((ok) => {
+      if (!ok) claudeAiList = undefined;
+      return ok;
+    }));
+let listProblem = false; // logged once per run of failures
+async function claudeAiNow(): Promise<ClaudeAiArgs> {
+  if (!claudeAiState.length) {
+    const ok = await readClaudeAiList();
+    // Claude Code not installed is reported by the send itself.
+    if (!ok && !listProblem && claudePath()) logMcp('could not read your claude.ai connectors (`claude mcp list`); they stay off until it works');
+    listProblem = !ok;
+  }
+  return claudeAiArgs(claudeAiState, connectorsOff(loadSettings()), Object.keys(knownServers));
+}
+
+// The Tools and connectors tray submenu. Each change validates its arguments, saves the whole `tools` or `connectors`
+// object (saveSettings merges shallowly) and redraws the tray; every setting is read again on the next send.
+let shownChat: string | undefined; // the chat the box last sent from or opened, for "Reset approvals for this chat"
+// The tray's Reset item is enabled only with a chat, so it is redrawn whenever that changes.
+function showChat(id: string | undefined): void {
+  if (shownChat === id) return;
+  shownChat = id;
+  refreshTray();
+}
+const isConnector = (name: unknown): name is string =>
+  typeof name === 'string' && (Object.hasOwn(knownServers, name) || claudeAiState.some((s) => s.claudeAi && s.name === name));
+
+export function setTool(key: unknown, on: unknown): void {
+  if (!TOOL_KEYS.includes(key as ToolKey) || typeof on !== 'boolean') return;
+  saveSettings({ tools: withTool(loadSettings(), key as ToolKey, on) });
+  refreshTray();
+  pushToolsState();
+}
+export function setConnector(name: unknown, on: unknown): void {
+  if (!isConnector(name) || typeof on !== 'boolean') return;
+  saveSettings({ connectors: withConnector(loadSettings(), name, { enabled: on }) });
+  refreshTray();
+  pushToolsState();
+}
+export function setConnectorApproval(name: unknown, mode: unknown): void {
+  if (!isConnector(name) || !APPROVAL_MODES.includes(mode as ApprovalMode)) return;
+  saveSettings({ connectors: withConnector(loadSettings(), name, { approval: mode as ApprovalMode }) });
+  refreshTray();
+  pushToolsState();
+}
+export function resetChatApprovals(): void {
+  if (shownChat) approvals.forget(shownChat);
+  refreshTray();
+}
+
+function toolsMenuState(): ToolsMenuState {
+  const s = loadSettings();
+  return { tools: toolSettings(s), servers: Object.keys(knownServers), status: mcpStatus(), off: connectorsOff(s), approval: connectorApprovals(s), chat: shownChat };
+}
+
+// The chat box's indicator and panel: names, marks and on/off only. Sent after every change and when the box loads.
+function pushToolsState(): void {
+  win?.webContents.send('tools:state', toolsState(toolsMenuState()));
+}
+
+// A tray click: 'tool:' and 'on:' toggle from the saved setting, not from the checkbox Electron already flipped.
+function onToolsAction(id: string): void {
+  const a = parseToolsAction(id);
+  if (a?.kind === 'tool') setTool(a.key, !toolSettings(loadSettings())[a.key as ToolKey]);
+  else if (a?.kind === 'on') setConnector(a.name, connectorsOff(loadSettings()).includes(a.name));
+  else if (a?.kind === 'approval') setConnectorApproval(a.name, a.mode);
+  else if (a?.kind === 'reset-chat') resetChatApprovals();
+  else if (a?.kind === 'open-mcp') void openMcpJson();
+  else if (a?.kind === 'reload') reloadConnectors();
+}
+
+// Creates mcp.json with no servers if it is missing (never overwriting one: flag 'wx'), then opens it.
+export async function openMcpJson(): Promise<void> {
+  const file = path.join(app.getPath('userData'), 'mcp.json');
+  try {
+    fs.writeFileSync(file, '{\n  "mcpServers": {}\n}\n', { flag: 'wx' });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') return notify('Could not create mcp.json', (err as Error).message);
+  }
+  const failed = await shell.openPath(file);
+  if (failed) notify('Could not open mcp.json', failed);
+}
+
+// Re-reads mcp.json (a parse error goes to a balloon, the error text only, and the last good servers stay), marks every
+// mcp.json status unknown until the next init line, and reads the claude.ai list again so a new connector is known.
+export function reloadConnectors(): void {
+  const { servers, problem } = readMcpFile();
+  if (problem) notify('mcp.json has a problem', problem);
+  else {
+    knownServers = servers;
+    fileProblem = ''; // a fixed file clears the remembered problem, so a later typo is logged again
+  }
+  mcpState.clear();
+  // The new list replaces the old one; if it can't be read (offline), the old one comes back unless a reply filled it.
+  const old = claudeAiState;
+  claudeAiList = undefined;
+  claudeAiState = [];
+  void readClaudeAiList().then((ok) => {
+    if (!ok && !claudeAiState.length) claudeAiState = old;
+    refreshTray();
+    pushToolsState();
+  });
+  refreshTray();
+  pushToolsState();
+}
+
+// PROMPTLING_BRIDGE=fake keeps the echo bridge for e2e tests and UI work without spending usage.
 const bridge: Bridge =
-  process.env.CLAUDEPET_BRIDGE === 'fake'
+  process.env.PROMPTLING_BRIDGE === 'fake'
     ? new FakeBridge()
     : new ClaudeBridge({
         exe: claudePath,
@@ -116,8 +390,16 @@ const bridge: Bridge =
             saveChats(chats);
           },
         },
+        transcript: transcriptOf,
         mode: (id) => chats.find((c) => c.id === id)?.mode ?? 'chat',
         model: () => loadSettings().model,
+        tools: () => toolSettings(loadSettings()),
+        rules: () => approvalRules(loadSettings()),
+        servers: enabledServers,
+        claudeAi: claudeAiNow,
+        onMcpStatus,
+        approvals,
+        runConfigFile: path.join(app.getPath('userData'), 'mcp-run.json'),
         instructions: () => {
           try {
             return fs.readFileSync(path.join(app.getPath('userData'), 'instructions.md'), 'utf8');
@@ -129,11 +411,12 @@ const bridge: Bridge =
         },
         promptFile: path.join(app.getPath('userData'), 'system-prompt.md'),
         // Long, because Code mode (v0.3) runs tools that print nothing for minutes; e2e sets it short.
-        idleMs: Number(process.env.CLAUDEPET_IDLE_MS) || 15 * 60_000,
+        idleMs: Number(process.env.PROMPTLING_IDLE_MS) || 15 * 60_000,
       });
 let inflight: AbortController | null = null;
 let replyChat = ''; // the chat the running reply belongs to
 let running: Promise<void> = Promise.resolve(); // the current runReply, so a reopen can wait for its save
+const mood = createMood({ play: (s) => playRow(STATE_ROW[s]), visible: () => !!win?.isVisible() }); // what the pet shows about the reply
 
 // shortcut: bridge.log grows without limit (errors only, so slowly); rotate it if it ever gets big
 function logError(e: BridgeError): void {
@@ -144,7 +427,9 @@ function logError(e: BridgeError): void {
   }
 }
 
-// Streams one reply to the renderer as reply:start, reply:chunk..., then reply:end or reply:error.
+const MAX_TOOL_INPUT = 2000; // a saved tool keeps its input only up to this much JSON
+
+// Streams one reply to the renderer as reply:start, reply:chunk... and reply:tool..., then reply:end or reply:error.
 async function runReply(id: string, text: string): Promise<void> {
   const ac = new AbortController();
   inflight = ac;
@@ -152,24 +437,51 @@ async function runReply(id: string, text: string): Promise<void> {
   refreshTray();
   const send = (channel: string, ...args: unknown[]) => win?.webContents.send(channel, ...args);
   send('reply:start');
+  mood.event('send');
   let reply = '';
+  const tools = new Map<string, SavedTool>(); // by tool id, in the order they started
+  const busy = new Set<string>(); // ids of the tools running now: the pet works until the last one is done
   try {
-    for await (const chunk of bridge.send(id, text, ac.signal)) {
-      reply += chunk;
-      send('reply:chunk', chunk);
+    for await (const ev of bridge.send(id, text, ac.signal)) {
+      if (typeof ev === 'string') {
+        reply += ev;
+        send('reply:chunk', ev);
+        mood.event('text');
+        continue;
+      }
+      send('reply:tool', ev);
+      if ('tool' in ev) {
+        const { name, input } = ev.tool;
+        const json = JSON.stringify(input) ?? '';
+        // A tool that never finishes (Stop, an error) is saved as failed.
+        const t = tools.get(ev.tool.id) ?? { name, at: reply.length, isError: true };
+        tools.set(ev.tool.id, { ...t, name, input: json.length > MAX_TOOL_INPUT ? undefined : input });
+        busy.add(ev.tool.id);
+        mood.event('tool');
+      } else {
+        const t = tools.get(ev.toolDone.id);
+        if (t) t.isError = ev.toolDone.isError;
+        busy.delete(ev.toolDone.id);
+        if (!busy.size) mood.event('text');
+      }
     }
     send('reply:end');
+    mood.event('end');
   } catch (err) {
     // Stop and New chat abort on purpose: that is an ordinary end, not an error.
-    if (ac.signal.aborted) send('reply:end');
-    else {
+    if (ac.signal.aborted) {
+      send('reply:end');
+      mood.event('stop');
+    } else {
       const e = err instanceof BridgeError ? err : new BridgeError({ case: 'unknown', message: err instanceof Error ? err.message : String(err) });
       send('reply:error', e.info);
+      mood.event('error');
       logError(e);
     }
   } finally {
     // Keep what streamed, even when Stop or an error cut it short; a chat deleted meanwhile stays deleted.
-    if (reply && chats.some((c) => c.id === id)) saveMessages(id, [...loadMessages(id), { role: 'claude', text: reply, at: Date.now() }]);
+    if ((reply || tools.size) && chats.some((c) => c.id === id))
+      appendMessage(id, { role: 'claude', text: reply, at: Date.now(), ...(tools.size ? { tools: [...tools.values()] } : {}) });
     inflight = null;
     refreshTray();
   }
@@ -180,7 +492,90 @@ async function runReply(id: string, text: string): Promise<void> {
 async function openChat(id: string): Promise<void> {
   inflight?.abort();
   await running;
+  mood.event('stop');
+  showChat(id);
   showAndSend('chat:open', id);
+}
+
+let petScan: PetScan = { pets: [], skipped: [] };
+let petSetting = { enabled: true, id: DEFAULT_PET_ID };
+let shownPet: Pet | undefined;
+
+// Shows pet.id, or the built-in pet with the reason in the log. Before the pet window exists this only picks.
+function showChosenPet(): void {
+  const { pet, reason } = pickPet(petScan, petSetting.id);
+  if (reason) logPets(reason);
+  shownPet = pet;
+  setPet(pet);
+}
+
+// Tray → Pet → Refresh pets: picks up pets added or removed since startup.
+export function refreshPets(): void {
+  petScan = scanPets();
+  showChosenPet();
+  pickerChanged();
+}
+
+// saveSettings merges only the top level, so the whole pet object is saved each time.
+function savePetSetting(patch: Partial<typeof petSetting>): void {
+  petSetting = { ...petSetting, ...patch };
+  saveSettings({ pet: petSetting });
+}
+
+// Tray → Pet → Hide pet.
+export function togglePetHidden(): void {
+  savePetSetting({ enabled: !petSetting.enabled });
+  setPetEnabled(petSetting.enabled);
+  refreshTray();
+}
+
+const pickerItems = (): PickerItem[] =>
+  petScan.pets.map((p) => ({ id: p.manifest.id, displayName: p.manifest.displayName, url: sheetUrl(p), columns: COLUMNS, rows: p.rows, chosen: p === shownPet }));
+
+// From the picker: only an id that is in the list (the picker's id is already checked to be a safe name).
+function choosePetById(id: string): void {
+  if (!petScan.pets.some((p) => p.manifest.id === id)) return;
+  savePetSetting({ id });
+  showChosenPet();
+  pickerChanged();
+}
+
+let installing = false;
+
+// Checks a pet zip, asks before replacing an installed pet, installs it, and shows it in the box and the picker.
+// A bad zip changes nothing and is reported in a tray balloon and pets.log.
+async function installPetFromZip(zipPath: string): Promise<void> {
+  if (installing) return notify('Install in progress', 'Wait for the current pet install to finish.'); // one install at a time
+  installing = true;
+  try {
+    const read = await readPetZip(zipPath);
+    const { manifest } = read;
+    const parent = pickerWindow();
+    const replace = fs.existsSync(path.join(userPetsDir(), manifest.id));
+    if (replace) {
+      const ask = { type: 'question' as const, buttons: ['Replace', 'Cancel'], defaultId: 1, cancelId: 1, title: 'Install pet', message: 'Replace the existing pet?', detail: `"${manifest.displayName}" (${manifest.id}) is already installed.` };
+      const { response } = await (parent ? dialog.showMessageBox(parent, ask) : dialog.showMessageBox(ask));
+      if (response !== 0) return;
+    }
+    await installPet(zipPath, { petsDir: userPetsDir(), tmpRoot: petsTmpDir(), builtInDir: builtInPetsDir, replace, read });
+    refreshPets();
+    choosePetById(manifest.id);
+    openPicker();
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    logPets(`Could not install ${zipPath}: ${reason}`);
+    notify('Could not install the pet', reason);
+  } finally {
+    installing = false;
+  }
+}
+
+// Picker button and tray item: choose a zip, then install it.
+async function installPetDialog(): Promise<void> {
+  const parent = pickerWindow();
+  const opts = { title: 'Install pet from zip', properties: ['openFile' as const], filters: [{ name: 'Pet zip', extensions: ['zip', 'promptling'] }] };
+  const { canceled, filePaths } = await (parent ? dialog.showOpenDialog(parent, opts) : dialog.showOpenDialog(opts));
+  if (!canceled && filePaths[0]) await installPetFromZip(filePaths[0]);
 }
 
 // Removes the chat everywhere: the index, its messages, the tray, the box, and Claude Code's own transcript.
@@ -196,15 +591,21 @@ async function deleteChat(id: string): Promise<void> {
   saveChats(chats);
   refreshTray();
   win?.webContents.send('chat:deleted', id);
-  try {
-    deleteMessages(id);
-    const transcript = chat.sessionId && transcriptPath(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), workspace, chat.sessionId);
-    if (transcript) {
-      fs.rmSync(transcript, { force: true });
-      fs.rmSync(transcript.slice(0, -'.jsonl'.length), { recursive: true, force: true }); // the session's side folder, if any
+  // Each file on its own, so one that is locked (antivirus, backup) does not keep the others on disk.
+  const remove = (what: string, rm: () => void) => {
+    try {
+      rm();
+    } catch (err) {
+      console.error(`Could not delete the ${what} of chat ${id}:`, err);
     }
-  } catch (err) {
-    console.error(`Could not delete the files of chat ${id}:`, err);
+  };
+  approvals.forget(id);
+  if (shownChat === id) showChat(undefined);
+  remove('messages', () => deleteMessages(id));
+  const transcript = chat.sessionId && transcriptOf(chat.sessionId);
+  if (transcript) {
+    remove('transcript', () => fs.rmSync(transcript, { force: true }));
+    remove('session folder', () => fs.rmSync(transcript.slice(0, -'.jsonl'.length), { recursive: true, force: true })); // the session's side folder, if any
   }
 }
 
@@ -215,6 +616,14 @@ export function toggleWindow(): void {
   else showWindow();
 }
 
+// The global hotkey. Visible but behind another app: bring it forward instead of hiding it.
+// Pressed again on the focused, collapsed compact bar: open the new chat input.
+export function onHotkey(): void {
+  if (win?.isVisible() && !win.isFocused()) showWindow();
+  else if (compact && win?.isVisible() && mode === 'collapsed') win.webContents.send('chat:compose');
+  else toggleWindow();
+}
+
 const DEFAULT_HOTKEY = 'CommandOrControl+,';
 let hotkey = '';
 
@@ -223,11 +632,7 @@ export function registerHotkey(accel: string): boolean {
   if (accel === hotkey) return true;
   let ok = false;
   try {
-    // Visible but behind another app: bring it forward instead of hiding it.
-    ok = globalShortcut.register(accel, () => {
-      if (win?.isVisible() && !win.isFocused()) showWindow();
-      else toggleWindow();
-    });
+    ok = globalShortcut.register(accel, onHotkey);
   } catch {
     // register() throws on a malformed accelerator in settings.json
   }
@@ -237,7 +642,7 @@ export function registerHotkey(accel: string): boolean {
     hotkey = accel;
   } else {
     console.error(`Could not register ${accel}: invalid or used by another app`);
-    notify('Hotkey unavailable', `${accel} is invalid or used by another app. Use the tray icon to open ClaudePet.`);
+    notify('Hotkey unavailable', `${accel} is invalid or used by another app. Use the tray icon to open Promptling.`);
   }
   return ok;
 }
@@ -250,29 +655,47 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     const claude = claudePath();
     if (!claude) console.log('Claude Code: not installed');
-    else void readVersion(claude).then((v) => console.log(`Claude Code: ${claude} (${v ?? 'unknown version'})`));
+    else {
+      void readVersion(claude).then((v) => console.log(`Claude Code: ${claude} (${v ?? 'unknown version'})`));
+    }
     chats = loadChats();
+    enabledServers(); // so the tray and the indicator list the mcp.json servers before the first message
+    // Without the pipe every approval request is denied (the server cannot reach main), so nothing hangs.
+    approvalPipe.listen().catch((err) => console.error('Could not open the approval pipe:', err));
     // The renderer is untrusted input: check types and cap sizes before storing.
     ipcMain.on('chat:message', (_e, id: unknown, text: unknown, retry: unknown) => {
       if (!isChatId(id) || typeof text !== 'string') return;
+      showChat(id);
       if (text.length > MAX_MESSAGE_LENGTH) {
         // The renderer is already waiting on a reply; without this it would stay on Stop forever.
         const error: ReplyError = { case: 'unknown', message: `Message too long (max ${MAX_MESSAGE_LENGTH.toLocaleString('en-US')} characters).` };
         win?.webContents.send('reply:error', error);
+        mood.event('error');
         return;
       }
       if (inflight) return; // one reply at a time; the renderer swaps Send for Stop
       const now = Date.now();
       chats = upsert(chats, id, text, now);
       saveChats(chats);
-      if (retry !== true) saveMessages(id, [...loadMessages(id), { role: 'user', text, at: now }]); // a Retry's message is already stored
+      if (retry !== true) appendMessage(id, { role: 'user', text, at: now }); // a Retry's message is already stored
       refreshTray();
       running = runReply(id, text);
     });
     ipcMain.on('clipboard:write', (_e, text: unknown) => {
       if (typeof text === 'string' && text.length <= 1_000_000) clipboard.writeText(text);
     });
+    // The box may only switch a known tool or connector on or off (never an approval mode); anything else is ignored.
+    ipcMain.on('tools:set', (e, key: unknown, on: unknown) => {
+      if (!win || e.sender !== win.webContents || typeof on !== 'boolean') return;
+      if (TOOL_KEYS.includes(key as ToolKey)) setTool(key, on);
+      else if (isConnector(key)) setConnector(key, on);
+    });
     ipcMain.on('chat:stop', () => inflight?.abort());
+    ipcMain.on('chat:new', () => showChat(undefined)); // the box started a new chat (no message yet)
+    // Only the box may answer, and only the card it is showing (checked in Approvals.answer).
+    ipcMain.on('approval:answer', (e, card: unknown, answer: unknown) => {
+      if (win && e.sender === win.webContents) approvals.answer(card, answer);
+    });
     ipcMain.on('chat:open', (_e, id: unknown) => {
       if (isChatId(id)) void openChat(id);
     });
@@ -285,6 +708,30 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.on('chat:delete', (_e, id: unknown) => {
       if (isChatId(id)) void deleteChat(id);
     });
+    // Compact box: the renderer reports its mode and wanted height, and where the mouse is; main sizes and moves the window.
+    ipcMain.handle('ui:compact', () => compact);
+    const fromBox = (e: Electron.IpcMainEvent) => compact && !!win && e.sender === win.webContents;
+    ipcMain.on('box:fit', (e, m: unknown, height: unknown) => {
+      if (!fromBox(e) || !MODES.includes(m as Mode) || typeof height !== 'number' || !Number.isFinite(height)) return;
+      mode = m as Mode;
+      drawnHeight = Math.min(Math.max(Math.round(height), BAR_HEIGHT), FULL.height);
+      fitBox();
+      if (firstFit) {
+        firstFit = false;
+        win!.show();
+      }
+    });
+    ipcMain.on('box:mouse', (e, inside: unknown) => {
+      if (fromBox(e) && typeof inside === 'boolean') win!.setIgnoreMouseEvents(!inside, { forward: true });
+    });
+    // Dragged in JS, not with -webkit-app-region: Windows sends no mouse events over a drag region,
+    // so the renderer could never tell main to stop ignoring clicks there.
+    ipcMain.on('box:drag', (e, phase: unknown) => {
+      if (fromBox(e)) dragBox(phase);
+    });
+    // Windows moves the box off a removed monitor by itself; refit at once so the anchor and boxRect follow,
+    // or the next resize or drag would put it back where no screen is.
+    screen.on('display-removed', () => compact && fitBox());
     ipcMain.handle('chat:load', (_e, id: unknown) => (isChatId(id) ? loadMessages(id) : []));
     ipcMain.handle('chats:list', async (_e, query: unknown) => {
       const q = typeof query === 'string' ? query.slice(0, 200) : '';
@@ -294,17 +741,41 @@ if (!app.requestSingleInstanceLock()) {
       return hits.map(({ id, title, updatedAt }) => ({ id, title, updatedAt }));
     });
     createWindow();
+    // After the box has loaded, so it is always the first window (e2e's firstWindow relies on it).
+    ensurePetsDir();
+    petScan = scanPets();
+    petSetting = petSettings(loadSettings());
+    showChosenPet();
+    win?.webContents.on('did-finish-load', pushToolsState);
+    win?.webContents.once('did-finish-load', () => win && createPet(win, shownPet, petSetting.enabled, (p) => void installPetFromZip(p), (phase) => compact && dragBox(phase)));
+    initPicker({ list: pickerItems, choose: choosePetById, install: () => void installPetDialog(), drop: (p) => void installPetFromZip(p) });
     createTray({
       toggle: toggleWindow,
       isVisible: () => !!win?.isVisible(),
       isThinking: () => !!inflight,
       // Switching chats ends the running reply so it cannot stream into the wrong chat.
-      newChat: () => {
+      // Waits for the reply to end, as openChat does: until then main would drop a message sent from the new chat.
+      newChat: async () => {
         inflight?.abort();
+        await running;
+        mood.event('stop');
+        showChat(undefined);
         showAndSend('chat:new');
       },
       recent: () => recent(chats),
       openChat: (id) => void openChat(id),
+      choosePet: openPicker,
+      installPet: () => void installPetDialog(),
+      refreshPets,
+      isPetHidden: () => !petSetting.enabled,
+      togglePetHidden,
+      toolsMenu: () => toolsMenu(toolsMenuState()),
+      onToolsAction,
+    });
+    // The claude.ai connectors, so they can be turned off before the first message (which would carry their tools).
+    void readClaudeAiList().then(() => {
+      refreshTray();
+      pushToolsState();
     });
     const { hotkey: saved } = loadSettings();
     registerHotkey(typeof saved === 'string' && saved ? saved : DEFAULT_HOTKEY);
@@ -313,6 +784,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', () => {
     isQuitting = true;
     inflight?.abort(); // kills a running claude process so none outlives the app
+    approvalPipe.dispose();
     destroyTray();
   });
   app.on('will-quit', () => globalShortcut.unregisterAll());

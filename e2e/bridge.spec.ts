@@ -37,12 +37,13 @@ async function hang(): Promise<number> {
 }
 
 test.beforeAll(async () => {
-  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'claudepet-e2e-'));
-  const env = { ...process.env, CLAUDEPET_CLAUDE: path.join(__dirname, 'fixtures', 'fake-claude.cmd') };
-  delete (env as NodeJS.ProcessEnv).CLAUDEPET_BRIDGE;
+  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-e2e-'));
+  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { compact: false } })); // these specs test the full box
+  const env = { ...process.env, PROMPTLING_CLAUDE: path.join(__dirname, 'fixtures', 'fake-claude.cmd') };
+  delete (env as NodeJS.ProcessEnv).PROMPTLING_BRIDGE;
   app = await _electron.launch({ args: ['.', `--user-data-dir=${profile}`], env });
   page = await app.firstWindow();
-  await expect(lastReply()).toHaveText(/ClaudePet/);
+  await expect(lastReply()).toHaveText(/Promptling/);
 });
 test.afterAll(async () => {
   await app?.close().catch(() => {}); // the last test already quit the app

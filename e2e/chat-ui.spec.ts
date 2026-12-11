@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 // Launches the real app (FakeBridge, no Claude) with a throwaway profile so it never touches your chats
-// or collides with a running ClaudePet. The tests share one app and run in order.
+// or collides with a running Promptling. The tests share one app and run in order.
 test.describe.configure({ mode: 'serial' });
 
 let app: ElectronApplication;
@@ -20,10 +20,11 @@ const idle = () => expect(page.locator('#send')).toHaveText('Send', { timeout: 3
 const scrollState = () => page.locator('#messages').evaluate((m) => ({ overflow: m.scrollHeight > m.clientHeight, top: m.scrollTop, gap: m.scrollHeight - m.scrollTop - m.clientHeight }));
 
 test.beforeAll(async () => {
-  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'claudepet-e2e-'));
-  app = await _electron.launch({ args: ['.', `--user-data-dir=${profile}`], env: { ...process.env, CLAUDEPET_BRIDGE: 'fake' } });
+  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-e2e-'));
+  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { compact: false } })); // these specs test the full box
+  app = await _electron.launch({ args: ['.', `--user-data-dir=${profile}`], env: { ...process.env, PROMPTLING_BRIDGE: 'fake' } });
   page = await app.firstWindow();
-  await expect(lastReply()).toHaveText(/ClaudePet/); // the module script has run and its handlers are attached
+  await expect(lastReply()).toHaveText(/Promptling/); // the module script has run and its handlers are attached
 });
 test.afterAll(async () => {
   await app.close();
@@ -49,17 +50,17 @@ test('Markdown renders and a script in the reply does not run', async () => {
   await expect(lastReply().locator('li')).toHaveCount(2);
   await expect(lastReply().locator('pre code')).toContainText('const a = 1 < 2;');
   await expect(lastReply().locator('script')).toHaveCount(0);
-  expect(await page.title()).toBe('ClaudePet');
+  expect(await page.title()).toBe('Promptling');
 });
 
 test('Copy puts the exact code, and Copy reply the whole Markdown, on the clipboard', async () => {
   const clipboard = () => app.evaluate(({ clipboard }) => clipboard.readText());
+  // Polled: the copy goes renderer → main → system clipboard, which can land a moment after the click returns.
   await lastReply().locator('button.copy').click();
-  expect(await clipboard()).toBe('const a = 1 < 2;\n');
+  await expect.poll(clipboard).toBe('const a = 1 < 2;\n');
   await lastReply().locator('button.copy-reply').click();
-  const whole = await clipboard();
-  expect(whole.startsWith('# Heading\n')).toBe(true);
-  expect(whole).toContain('```js');
+  await expect.poll(clipboard).toMatch(/^# Heading\n/);
+  expect(await clipboard()).toContain('```js');
 });
 
 test('messages show a time on hover', async () => {

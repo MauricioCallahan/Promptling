@@ -3,27 +3,57 @@
   <head>
     <meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'" />
-    <title>ClaudePet</title>
+    <title>Promptling</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <header>
-      <span>ClaudePet</span>
-      <span>
-        <button id="chats-button" aria-expanded="false" aria-controls="chats">Chats</button>
-        <button id="close" aria-label="Close">×</button>
-      </span>
-    </header>
-    <main id="messages"></main>
-    <section id="chats" aria-label="Chats" hidden>
-      <input id="search" type="search" placeholder="Search chats…" aria-label="Search chats" />
-      <ul id="chat-list"></ul>
-    </section>
-    <div id="thinking" role="status" aria-live="polite"></div>
-    <form id="form">
-      <textarea id="input" rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
-      <button type="submit" id="send">Send</button>
-    </form>
+    <div id="box">
+      <header>
+        <span>Promptling</span>
+        <span>
+          <button id="tools-button" class="tools-button" aria-expanded="false" aria-controls="tools" hidden></button>
+          <button id="chats-button" aria-expanded="false" aria-controls="chats">Chats</button>
+          <button id="close" aria-label="Close">×</button>
+        </span>
+      </header>
+      <main id="messages"></main>
+      <section id="chats" aria-label="Chats" hidden>
+        <input id="search" type="search" placeholder="Search chats…" aria-label="Search chats" />
+        <ul id="chat-list"></ul>
+      </section>
+      <section id="tools" aria-label="Tools and connectors" hidden>
+        <ul id="tools-list"></ul>
+      </section>
+      <section id="approval" role="alertdialog" aria-labelledby="approval-title" aria-describedby="approval-count" hidden>
+        <p id="approval-title"></p>
+        <span id="approval-count"></span>
+        <button type="button" id="approval-details" aria-expanded="false" aria-controls="approval-input">Details</button>
+        <pre id="approval-input" hidden></pre>
+        <div class="actions">
+          <button type="button" data-answer="once">Allow once</button>
+          <button type="button" data-answer="chat">Allow for this chat</button>
+          <button type="button" data-answer="deny">Deny</button>
+        </div>
+      </section>
+      <div id="thinking" role="status" aria-live="polite"></div>
+      <div id="bar">
+        <div class="pill compact-only">
+          <button type="button" id="pill-tools" class="tools-button" aria-expanded="false" aria-controls="tools" hidden></button>
+          <button type="button" id="new-chat" aria-label="New chat">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" /></svg>
+          </button>
+          <span class="divider"></span>
+          <button type="button" id="view-chats" aria-label="View chats">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5z" /></svg>
+          </button>
+        </div>
+        <form id="form">
+          <button type="button" id="plus" class="compact-only" aria-label="Chats">+</button>
+          <textarea id="input" rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
+          <button type="submit" id="send">Send</button>
+        </form>
+      </div>
+    </div>
     <script type="module" src="renderer.js"></script>
   </body>
 </html>

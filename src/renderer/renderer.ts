@@ -2,6 +2,7 @@ import DOMPurify from './vendor/purify.es.mjs';
 import { addCopyButtons, codeToCopy } from './codeBlocks.js';
 import { renderMarkdown } from './markdown.js';
 import { shouldStick } from './scroll.js';
+import { toolLabel } from './toolLabel.js';
 
 const purify = DOMPurify(window);
 
@@ -10,6 +11,7 @@ const form = document.getElementById('form') as HTMLFormElement;
 const input = document.getElementById('input') as HTMLTextAreaElement;
 const thinking = document.getElementById('thinking')!;
 const sendButton = document.getElementById('send')!;
+const bar = document.getElementById('bar')!; // holds the form; in compact mode also the pill, and it morphs
 let chatId: string = crypto.randomUUID();
 let lastText = ''; // what Retry sends again
 
@@ -32,6 +34,7 @@ function setState(s: State): void {
   if (s === 'thinking') armSlow();
   else thinking.textContent = '';
   sendButton.textContent = s === 'thinking' ? 'Stop' : 'Send';
+  sendButton.classList.toggle('stop', s === 'thinking'); // compact mode draws the button as an icon
 }
 
 // User and error text goes in with textContent; Claude's replies are untrusted Markdown, rendered only through renderMarkdown (sanitized).
@@ -53,9 +56,11 @@ form.addEventListener('submit', (e) => {
   }
   const text = input.value.trim();
   if (!text) return;
+  if (compact && mode === 'compose') resetChat(crypto.randomUUID()); // the new chat starts with its first message
   addMessage(text, 'user');
   send(text);
   input.value = '';
+  if (compact) setMode('chat');
 });
 
 function send(text: string, retry = false): void {
@@ -80,7 +85,10 @@ document.getElementById('close')!.addEventListener('click', () => window.close()
 type ReplyError = { message: string; link?: string; retry?: boolean };
 
 type ChatSummary = { id: string; title: string; updatedAt: number };
-type Message = { role: 'user' | 'claude'; text: string; at: number };
+type SavedTool = { name: string; input?: unknown; at: number; isError: boolean };
+type Message = { role: 'user' | 'claude'; text: string; at: number; tools?: SavedTool[] };
+type ToolEvent = { tool: { id: string; name: string; input: unknown } } | { toolDone: { id: string; isError: boolean } };
+type Card = { id: string; toolName: string; input: unknown; index: number; total: number };
 
 // Provided by the preload script.
 declare const pet: {
@@ -95,12 +103,25 @@ declare const pet: {
   deleteChat(id: string): void;
   onChatDeleted(cb: (id: string) => void): void;
   stopReply(): void;
+  newChat(): void;
   copyText(text: string): void;
   onReplyStart(cb: () => void): void;
   onReplyChunk(cb: (text: string) => void): void;
+  onReplyTool(cb: (event: ToolEvent) => void): void;
   onReplyEnd(cb: () => void): void;
+  onApproval(cb: (card: Card | null) => void): void;
+  answerApproval(id: string, answer: 'once' | 'chat' | 'deny'): void;
   onReplyError(cb: (error: ReplyError) => void): void;
+  isCompact(): Promise<boolean>;
+  fitBox(mode: Mode, height: number): void;
+  setMouseInside(inside: boolean): void;
+  dragBox(phase: 'start' | 'move' | 'end'): void;
+  onCompose(cb: () => void): void;
+  onCollapse(cb: (instant: boolean) => void): void;
+  onToolsState(cb: (state: ToolsState) => void): void;
+  setToolOn(key: string, on: boolean): void;
 };
+type ToolsState = { count: number; items: { key: string; label: string; on: boolean; mark: string }[] };
 
 // One listener for every Copy button, including ones created by later renders.
 messages.addEventListener('click', (e) => {
@@ -121,42 +142,78 @@ messages.addEventListener('click', (e) => {
 
 // The reply bubble grows as chunks arrive.
 let reply: HTMLElement | null = null;
-const rawText = new WeakMap<HTMLElement, string>(); // the Markdown source of each reply bubble
+const rawText = new WeakMap<HTMLElement, string>(); // the Markdown source of each reply bubble, for Copy reply
+const partText = new WeakMap<HTMLElement, string>(); // the Markdown source of each text part
+const toolOf = new WeakMap<HTMLElement, { name: string; input?: unknown }>(); // what each tool line shows
+const toolLines = new Map<string, HTMLElement>(); // the running reply's tool lines, by tool id
 let pending = ''; // chunks wait here so the DOM is written once per frame
 let frame = 0;
+// Decide before growing: follow the reply only if the reader is at the bottom.
+function growing(change: () => void): void {
+  const stick = shouldStick(messages.scrollTop, messages.clientHeight, messages.scrollHeight);
+  change();
+  if (stick) messages.scrollTop = messages.scrollHeight;
+}
 function flush(): void {
   cancelAnimationFrame(frame);
   frame = 0;
   if (!pending) return;
-  // Decide before growing: follow the reply only if the reader is at the bottom.
-  const stick = shouldStick(messages.scrollTop, messages.clientHeight, messages.scrollHeight);
-  reply ||= addReply(); // created on the first word, so no empty bubble while waiting
-  // shortcut: re-parses the whole reply each frame, quadratic for very long replies; stream-parse if that shows up
-  renderReply(reply, (rawText.get(reply) ?? '') + pending);
+  growing(() => {
+    reply ||= addReply(); // created on the first word or tool, so no empty bubble while waiting
+    appendText(reply, pending);
+  });
   pending = '';
-  if (stick) messages.scrollTop = messages.scrollHeight;
 }
-// A reply bubble: the body is re-rendered as text streams in; the Copy reply button stays.
+// A reply bubble: text parts and tool lines in the order they came, then the Copy reply button.
 function addReply(at?: number): HTMLElement {
   const el = addMessage('', 'claude', false, at);
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'copy-reply';
   button.textContent = 'Copy reply';
-  el.append(document.createElement('div'), button);
+  el.append(button);
+  rawText.set(el, '');
   return el;
 }
-function renderReply(el: HTMLElement, raw: string): void {
-  rawText.set(el, raw);
-  const body = el.firstElementChild as HTMLElement;
-  body.innerHTML = renderMarkdown(raw, purify);
-  addCopyButtons(body);
+// Text after a tool line starts a new part, so the line stays where the tool ran.
+function appendText(el: HTMLElement, text: string): void {
+  rawText.set(el, (rawText.get(el) ?? '') + text);
+  const button = el.lastElementChild!;
+  let part = button.previousElementSibling as HTMLElement | null;
+  if (!part?.classList.contains('part')) {
+    part = document.createElement('div');
+    part.className = 'part';
+    el.insertBefore(part, button);
+  }
+  const raw = (partText.get(part) ?? '') + text;
+  partText.set(part, raw);
+  // shortcut: re-parses the whole part each frame, quadratic for very long replies; stream-parse if that shows up
+  part.innerHTML = renderMarkdown(raw, purify);
+  addCopyButtons(part);
+}
+function addToolLine(el: HTMLElement): HTMLElement {
+  const line = document.createElement('div');
+  el.insertBefore(line, el.lastElementChild);
+  return line;
+}
+// The label holds Claude's tool input: textContent only, never HTML.
+function showTool(line: HTMLElement, status: 'running' | 'done' | 'failed', tool: { name: string; input?: unknown } = toolOf.get(line)!): void {
+  const label = toolLabel(tool.name, tool.input);
+  toolOf.set(line, tool);
+  line.className = `tool ${status}`;
+  line.textContent = status === 'running' ? label.running : status === 'done' ? `✓ ${label.done}` : `✕ ${label.failed}`;
+}
+// Tools still running when the reply ends were cut off (Stop, an error).
+function endTools(): void {
+  for (const line of toolLines.values()) if (line.classList.contains('running')) showTool(line, 'failed');
+  toolLines.clear();
 }
 function dropReply(): void {
   cancelAnimationFrame(frame);
   frame = 0;
   pending = '';
   reply = null;
+  toolLines.clear();
 }
 pet.onReplyStart(() => setState('thinking'));
 pet.onReplyChunk((text) => {
@@ -164,13 +221,32 @@ pet.onReplyChunk((text) => {
   if (state === 'thinking') armSlow();
   frame ||= requestAnimationFrame(flush);
 });
+// A start shows the line at once; the same id again fills in its label, and a done event finishes it.
+pet.onReplyTool((ev) => {
+  flush(); // the text so far goes above the line
+  if (state === 'thinking') armSlow();
+  growing(() => {
+    if ('tool' in ev) {
+      const { id, name, input } = ev.tool;
+      reply ||= addReply();
+      const line = toolLines.get(id) ?? addToolLine(reply);
+      toolLines.set(id, line);
+      if (!line.className || line.classList.contains('running')) showTool(line, 'running', { name, input });
+    } else {
+      const line = toolLines.get(ev.toolDone.id);
+      if (line) showTool(line, ev.toolDone.isError ? 'failed' : 'done');
+    }
+  });
+});
 pet.onReplyEnd(() => {
   flush();
+  endTools();
   reply = null;
   setState('idle');
 });
 pet.onReplyError((error) => {
   flush();
+  endTools();
   reply = null;
   const el = addMessage(error.message, 'claude');
   if (error.link) {
@@ -189,14 +265,69 @@ pet.onReplyError((error) => {
   setState('error');
 });
 
+// The approval card: a tool call waiting for an answer. Main sends the card to show (null for none) and checks every answer.
+// The tool name and input come from Claude: textContent only, never HTML.
+const approval = document.getElementById('approval')!;
+const approvalTitle = document.getElementById('approval-title')!;
+const approvalCount = document.getElementById('approval-count')!;
+const approvalDetails = document.getElementById('approval-details')!;
+const approvalInput = document.getElementById('approval-input')!;
+const allowOnce = approval.querySelector<HTMLButtonElement>('[data-answer="once"]')!;
+let card: Card | null = null;
+const MAX_DETAILS = 4000;
+function inputText(input: unknown): string {
+  const text = JSON.stringify(input, null, 2) ?? String(input);
+  return text.length > MAX_DETAILS ? `${text.slice(0, MAX_DETAILS)}…` : text;
+}
+function showDetails(open: boolean): void {
+  approvalInput.hidden = !open;
+  approvalDetails.setAttribute('aria-expanded', String(open));
+}
+pet.onApproval((c) => {
+  const fresh = c?.id !== card?.id;
+  card = c;
+  approval.hidden = !c;
+  if (c) {
+    approvalTitle.textContent = `Claude wants to ${toolLabel(c.toolName, c.input).ask}`;
+    approvalCount.textContent = c.total > 1 ? `${c.index} of ${c.total}` : '';
+    if (fresh) {
+      approvalInput.textContent = inputText(c.input);
+      showDetails(false);
+    }
+    if (compact && mode !== 'chat') setMode('chat'); // the compact box grows to hold the card
+    if (fresh) allowOnce.focus();
+  } else if (approval.contains(document.activeElement)) input.focus();
+  refit();
+});
+function answer(a: 'once' | 'chat' | 'deny'): void {
+  if (card) pet.answerApproval(card.id, a); // main answers with the next card, or null
+}
+approval.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  if (t === approvalDetails) return showDetails(approvalDetails.getAttribute('aria-expanded') !== 'true');
+  const a = t.closest<HTMLElement>('[data-answer]')?.dataset.answer;
+  if (a === 'once' || a === 'chat' || a === 'deny') answer(a);
+});
+// Enter = Allow once (a focused button keeps its own Enter), Esc = Deny and does not also collapse the box.
+approval.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    e.stopPropagation();
+    answer('deny');
+  } else if (e.key === 'Enter' && !(e.target as HTMLElement).closest('button')) {
+    e.preventDefault();
+    answer('once');
+  }
+});
+
 // The chat list takes the place of the conversation while it is open.
 const chatsButton = document.getElementById('chats-button')!;
 const chatsPanel = document.getElementById('chats')!;
 const chatList = document.getElementById('chat-list')!;
 const search = document.getElementById('search') as HTMLInputElement;
 async function showList(open: boolean): Promise<void> {
+  if (open && !toolsPanel.hidden) toolsOpen(false); // one panel at a time
   chatsPanel.hidden = !open;
-  messages.hidden = form.hidden = thinking.hidden = open;
+  messages.hidden = bar.hidden = thinking.hidden = open;
   chatsButton.setAttribute('aria-expanded', String(open));
   if (!open) return input.focus();
   search.value = '';
@@ -280,9 +411,89 @@ chatList.addEventListener('keydown', (e) => {
 });
 chatsButton.addEventListener('click', () => void showList(chatsButton.getAttribute('aria-expanded') !== 'true'));
 chatsPanel.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') void showList(false);
+  if (e.key !== 'Escape') return;
+  e.stopPropagation(); // Esc closes the list only, it does not also collapse the compact box
+  void showList(false);
+  if (compact) setMode(listFrom);
 });
 
+// The tools indicator: the count of tools and connectors that are on, and a panel listing them with an On checkbox each.
+// Main sends the state and checks every change; the box can only switch a listed item on or off. Text only, no HTML.
+const toolsButtons = [document.getElementById('tools-button')!, document.getElementById('pill-tools')!];
+const toolsPanel = document.getElementById('tools')!;
+const toolsList = document.getElementById('tools-list')!;
+let toolsFrom: Mode = 'collapsed';
+let toolsOpener: HTMLElement = toolsButtons[0];
+function toolsOpen(open: boolean): void {
+  toolsPanel.hidden = !open;
+  for (const b of toolsButtons) b.setAttribute('aria-expanded', String(open));
+  refit();
+}
+function renderTools(state: ToolsState): void {
+  const label = `${state.count} tools and connectors on`;
+  for (const b of toolsButtons) {
+    b.textContent = String(state.count);
+    b.setAttribute('aria-label', label);
+    b.hidden = state.count === 0;
+  }
+  if (state.count === 0 && !toolsPanel.hidden) closeTools(); // nothing left to show
+  const focused = (document.activeElement as HTMLInputElement | null)?.dataset?.key;
+  toolsList.replaceChildren(
+    ...state.items.map((item) => {
+      const li = document.createElement('li');
+      const row = document.createElement('label');
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = item.on;
+      box.dataset.key = item.key;
+      const text = document.createElement('span');
+      text.textContent = item.mark ? `${item.mark} ${item.label}` : item.label;
+      row.append(box, text);
+      li.append(row);
+      if (item.key === focused) queueMicrotask(() => box.focus());
+      return li;
+    }),
+  );
+}
+function closeTools(): void {
+  toolsOpen(false);
+  if (compact && mode !== 'collapsed') setMode(toolsFrom);
+  const back = toolsOpener.hidden || toolsOpener.offsetParent === null ? input : toolsOpener;
+  back.focus();
+}
+function toggleTools(opener: HTMLElement): void {
+  if (!toolsPanel.hidden) return closeTools();
+  toolsOpener = opener;
+  if (!chatsPanel.hidden) void showList(false);
+  toolsFrom = mode;
+  toolsOpen(true);
+  if (compact) setMode('chat'); // the box grows to hold the panel
+  toolsList.querySelector<HTMLInputElement>('input')?.focus();
+}
+toolsButtons.forEach((b) => b.addEventListener('click', () => toggleTools(b)));
+toolsList.addEventListener('change', (e) => {
+  const box = e.target as HTMLInputElement;
+  if (box.dataset.key) pet.setToolOn(box.dataset.key, box.checked); // main answers with the new state
+});
+toolsPanel.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  e.stopPropagation(); // Esc closes the panel only, it does not also collapse the compact box
+  closeTools();
+});
+pet.onToolsState(renderTools);
+
+// A saved reply: its text cut at each tool's offset, so the lines come back where they ran.
+function showReply(m: Message): void {
+  const el = addReply(m.at);
+  let pos = 0;
+  for (const t of m.tools ?? []) {
+    const at = Math.max(pos, Math.min(t.at, m.text.length));
+    if (at > pos) appendText(el, m.text.slice(pos, at));
+    pos = at;
+    showTool(addToolLine(el), t.isError ? 'failed' : 'done', t);
+  }
+  if (pos < m.text.length) appendText(el, m.text.slice(pos));
+}
 function resetChat(id: string, history: Message[] = []): void {
   chatId = id;
   dropReply(); // a reply cut off by New chat must not write into the new chat
@@ -291,18 +502,174 @@ function resetChat(id: string, history: Message[] = []): void {
   messages.replaceChildren();
   for (const m of history) {
     if (m.role === 'user') addMessage(m.text, 'user', false, m.at);
-    else renderReply(addReply(m.at), m.text);
+    else showReply(m);
   }
-  if (!history.length) addMessage("Hi, I'm ClaudePet.", 'claude');
+  if (!history.length && !compact) addMessage("Hi, I'm Promptling.", 'claude'); // the compact box would only grow for it
   messages.scrollTop = messages.scrollHeight;
   input.value = '';
   input.focus();
 }
-pet.onNewChat(() => resetChat(crypto.randomUUID()));
-pet.onOpenChat(async (id) => resetChat(id, await pet.loadChat(id)));
-pet.onFocusInput(() => input.focus());
-pet.onChatDeleted((id) => {
-  if (id === chatId) resetChat(crypto.randomUUID());
-  else if (!chatsPanel.hidden) void renderList();
+pet.onNewChat(() => {
+  resetChat(crypto.randomUUID());
+  if (compact) compose(); // the tray's New chat
 });
+pet.onOpenChat(async (id) => {
+  resetChat(id, await pet.loadChat(id));
+  if (compact) expand('chat'); // after the history is drawn, so the box fits it at once
+});
+// The hotkey or tray opened the box: straight to a waiting card, else the input.
+pet.onFocusInput(() => {
+  if (!card) return input.focus();
+  if (compact && mode !== 'chat') setMode('chat');
+  allowOnce.focus();
+});
+pet.onChatDeleted((id) => {
+  if (id === chatId) {
+    resetChat(crypto.randomUUID());
+    if (compact) compose(); // not an empty chat box
+  } else if (!chatsPanel.hidden) void renderList();
+});
+
+// Compact mode (ui.compact): the box is a bar in a transparent window that main sizes for the mode.
+// The window lets clicks through, except while the mouse is over the drawn part.
+type Mode = 'collapsed' | 'compose' | 'chat';
+let compact = false;
+let mode: Mode = 'collapsed';
+const PLACEHOLDER: Record<Mode, string> = { collapsed: '', compose: 'Start new chat', chat: 'Reply…' };
+const MAX_BOX = 480; // main caps the box at the full box's height
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+let leaving = 0; // a pending chat → collapsed fade-out; any mode change cancels it
+function setMode(m: Mode): void {
+  leaving++;
+  document.body.classList.remove('leaving');
+  // The pill's View chats opens the chat in 225ms (the Figma prototype); every other morph takes 250ms.
+  document.body.style.setProperty('--morph', mode === 'collapsed' && m === 'chat' ? '225ms' : '250ms');
+  mode = m;
+  document.body.dataset.mode = m;
+  input.placeholder = PLACEHOLDER[m];
+  if (m === 'collapsed') input.blur(); // keys must not type into the hidden input
+  fit();
+  checkInside();
+}
+// Chat mode: the box is as tall as its messages, up to MAX_BOX (then #messages scrolls). Measured from the
+// bottom of the last message, not scrollHeight, which never drops below the box's current height.
+function chatHeight(): number {
+  const last = messages.lastElementChild as HTMLElement | null; // offsetTop counts from #messages (position: relative)
+  const content = last ? last.offsetTop + last.offsetHeight + parseFloat(getComputedStyle(messages).paddingBottom) : 0;
+  return content + approval.offsetHeight + thinking.offsetHeight + form.offsetHeight; // the form, not the bar: the bar may still be morphing
+}
+let fitted = ''; // the last size sent, so a streamed reply resizes the window only when its height changes
+function fit(): void {
+  if (!compact) return;
+  const height = mode !== 'chat' ? 0 : chatsPanel.hidden && toolsPanel.hidden ? chatHeight() : MAX_BOX;
+  if (`${mode} ${height}` === fitted) return;
+  fitted = `${mode} ${height}`;
+  pet.fitBox(mode, height);
+}
+let fitFrame = 0;
+const refit = () => (fitFrame ||= requestAnimationFrame(() => ((fitFrame = 0), fit())));
+const watch = { childList: true, subtree: true, characterData: true };
+new MutationObserver(refit).observe(messages, watch); // messages, streamed text, Retry and copy buttons
+new MutationObserver(refit).observe(thinking, watch);
+// Back to the pill. From chat the messages fade out first, then the window shrinks and the bar morphs back.
+function collapse(): void {
+  if (!chatsPanel.hidden) void showList(false);
+  if (!toolsPanel.hidden) toolsOpen(false);
+  if (mode !== 'chat' || reducedMotion()) return setMode('collapsed');
+  document.body.classList.add('leaving');
+  const ask = ++leaving;
+  setTimeout(() => ask === leaving && setMode('collapsed'), 150);
+}
+// The pill stretches into the input bar; focus moves in once it has (at once if it already has, or with reduced motion).
+function expand(m: 'compose' | 'chat'): void {
+  setMode(m);
+  if (bar.offsetWidth === form.offsetWidth || reducedMotion()) return input.focus();
+  bar.addEventListener('transitionend', function done(e) {
+    if (e.propertyName !== 'width') return;
+    bar.removeEventListener('transitionend', done);
+    if (mode !== 'collapsed') input.focus();
+  });
+}
+// A new chat ends the running reply (it is saved so far), as the tray's New chat does, so Enter can send.
+function compose(): void {
+  if (state === 'thinking') pet.stopReply();
+  pet.newChat();
+  expand('compose');
+}
+// From main: a click outside the box (animated, like Esc), or the box was hidden (at once). The chat, its
+// messages and any unsent text stay.
+pet.onCollapse((instant) => {
+  if (!instant && card) return; // a click elsewhere must not hide a card Claude is waiting on; Esc denies it
+  if (!instant) return collapse();
+  document.body.classList.add('instant');
+  if (!chatsPanel.hidden) void showList(false);
+  if (!toolsPanel.hidden) toolsOpen(false);
+  setMode('collapsed');
+  void bar.offsetWidth; // apply the collapsed size before transitions come back
+  document.body.classList.remove('instant');
+});
+document.getElementById('new-chat')!.addEventListener('click', compose);
+pet.onCompose(compose); // the hotkey, pressed again on the collapsed bar
+// The chat list in a full-height box; Esc there goes back to where it was opened from.
+let listFrom: Mode = 'compose';
+function openList(): void {
+  listFrom = mode;
+  void showList(true);
+  setMode('chat'); // after the list is unhidden, so the box grows to hold it
+  search.focus(); // again: the list was not displayed yet when showList focused it
+}
+document.getElementById('plus')!.addEventListener('click', openList); // attachments come in v0.2
+// View chats: the chat already loaded, else the most recent one, else the (empty) list.
+document.getElementById('view-chats')!.addEventListener('click', async () => {
+  if (messages.childElementCount) return expand('chat');
+  const [latest] = await pet.listChats();
+  if (latest) pet.openChat(latest.id); // main answers with chat:open, which lands in chat mode
+  else openList();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && compact && mode !== 'collapsed') collapse();
+});
+let inside = false;
+let dragging = false;
+let mouse = { x: -1, y: -1 }; // the last (forwarded) mouse position; off the page once it left the window
+// Re-checked on every move and mode change, so the click-through state can't go stale.
+function checkInside(): void {
+  if (!compact) return;
+  const now = dragging || !!document.elementFromPoint(mouse.x, mouse.y)?.closest(mode === 'chat' ? '#box' : '#bar');
+  if (now !== inside) pet.setMouseInside((inside = now));
+}
+document.addEventListener('mousemove', (e) => {
+  mouse = { x: e.clientX, y: e.clientY };
+  checkInside();
+});
+document.documentElement.addEventListener('mouseleave', () => {
+  mouse = { x: -1, y: -1 };
+  checkInside();
+});
+// The drawn part (the bar, and in chat mode the whole box) drags the window from anywhere but its controls, the
+// message text (kept selectable) and a scrollbar; main moves the window to follow the cursor.
+const boxEl = document.getElementById('box')!;
+boxEl.addEventListener('pointerdown', (e) => {
+  const t = e.target as HTMLElement;
+  if (!compact || e.button !== 0 || !t.closest(mode === 'chat' ? '#box' : '#bar')) return;
+  if (t.closest('button, textarea, input, a, .msg, #chat-list') || (t.scrollHeight > t.clientHeight && e.offsetX > t.clientWidth)) return;
+  boxEl.setPointerCapture(e.pointerId);
+  dragging = true;
+  pet.dragBox('start');
+});
+document.addEventListener('selectstart', (e) => dragging && e.preventDefault()); // a drag across the messages selects nothing
+boxEl.addEventListener('pointermove', () => {
+  if (dragging) pet.dragBox('move');
+});
+function endDrag(): void {
+  if (!dragging) return;
+  dragging = false;
+  pet.dragBox('end');
+  checkInside();
+}
+boxEl.addEventListener('pointerup', endDrag);
+boxEl.addEventListener('lostpointercapture', endDrag);
+
+compact = await pet.isCompact();
+if (compact) setMode('collapsed');
 resetChat(chatId);
