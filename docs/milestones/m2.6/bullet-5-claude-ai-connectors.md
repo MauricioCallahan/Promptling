@@ -38,16 +38,54 @@ To be confirmed by 5.1; 5.2 to 5.5 all depend on it and are re-planned if the sp
 
 ## Spike results
 
-_Not run yet._
+Setup: Claude Code 2.1.335, login type claude.ai (Pro). Run from an empty folder under `%TEMP%`, haiku, Promptling's chat flags (without approvals). Tokens are input / cache creation / cache read. "Connectors" are the `claude.ai ...` servers with `source: "claudeai"`; the account has 9 (7 connected, 2 needs-auth, one of those a custom one; Google Drive is one of the 2).
+
+| Day | Date | Variant | Servers listed in `init` (status) | `mcp__` tools per server | Tokens (in / cache create / cache read) | duration_ms | Gmail call | Disallow effect |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 2026-12-03 | A (today's flags) | none | none (0 tools) | 2 / 3,499 / 649 | 2,383 | n/a | n/a |
+| 1 | 2026-12-03 | B (no `--strict-mcp-config`, `--setting-sources ""`) | 9 connectors, 7 `pending`, 2 `needs-auth`; no errors | none (0 tools; race, tools not ready in turn 1) | 2 / 707 / 3,441 | 1,936 | not run | not run |
+| 1 | 2026-12-03 | B + `MCP_CONNECTION_NONBLOCKING=0` | 9 connectors, 7 `connected`, 2 `needs-auth` (Google Drive and one custom); no errors | Claude_Docs 8, Figma 51, Gmail 31, Google_Calendar 9, Microsoft_365 36, Notion 77, Wispr_Flow 29 (241 tools total) | 2 / 242,464 / 0 | 2,980 | yes, tool `mcp__claude_ai_Gmail__search_threads` (with `--allowedTools mcp__claude_ai_Gmail`; tokens 4 / 4,811 / 480,541, 4,417 ms) | `--disallowedTools mcp__claude_ai_Notion`: Notion 77 -> 0 (241 -> 164 tools), input 242k -> 148k. Disallowing all but Gmail: 31 tools, 2 / 7,000 / 31,575, 1,213 ms |
+| 1 | 2026-12-03 | C (no `--strict-mcp-config`, no `--setting-sources ""`) | the 9 connectors, 7 `connected`, 2 `needs-auth`, plus 10 plugin servers (`source: "plugin"`): 5 `needs-auth`, 5 `failed` | same 241 tools as above (plugin servers add none) | 2 / 245,003 / 0 | 3,535 | not run | not run |
+| 2 | 2026-12-06 | A (today's flags) | none | none (0 tools) | 2 / 3,499 / 649 | 4,201 | n/a | n/a |
+| 2 | 2026-12-06 | B (no `--strict-mcp-config`, `--setting-sources ""`) | 9 connectors, 4 `connected`, 3 `pending`, 2 `needs-auth`; no errors | Claude_Docs 8, Gmail 31, Google_Calendar 9, Notion 77 (125 tools; race, only some ready in turn 1) | 2 / 3,569 / 140,023 | 4,552 | not run | not run |
+| 2 | 2026-12-06 | B + `MCP_CONNECTION_NONBLOCKING=0` | 9 connectors, 7 `connected`, 2 `needs-auth` (Google Drive and one custom); no errors | same 241 tools as day 1 | 2 / 244,186 / 0 | 5,267 | yes, tool `mcp__claude_ai_Gmail__search_threads` (with `--allowedTools mcp__claude_ai_Gmail`; tokens 4 / 5,258 / 483,987, 6,121 ms) | `--disallowedTools mcp__claude_ai_Notion`: Notion 77 -> 0 (241 -> 164 tools), input 244k -> 149k. Disallowing all but Gmail: 31 tools, 2 / 7,000 / 31,575, 3,148 ms |
+| 2 | 2026-12-06 | C (no `--strict-mcp-config`, no `--setting-sources ""`) | the 9 connectors, 7 `connected`, 2 `needs-auth`, plus 11 plugin servers: 6 `needs-auth`, 5 `failed` (with `MCP_CONNECTION_NONBLOCKING=0`: 10, one `failed` one missing) | same 241 tools (plugin servers add none) | 2 / 246,917 / 0 | 5,865 | not run | not run |
+| 3 | 2026-12-07 | A (today's flags) | none | none (0 tools) | 2 / 3,499 / 649 | 4,366 | n/a | n/a |
+| 3 | 2026-12-07 | B (no `--strict-mcp-config`, `--setting-sources ""`) | 9 connectors, 8 `pending`, 1 `needs-auth`; no errors | none (0 tools; race, as on day 1) | 2 / 707 / 3,441 | 2,864 | not run | not run |
+| 3 | 2026-12-07 | B + `MCP_CONNECTION_NONBLOCKING=0` | 9 connectors, 7 `connected`, 2 `needs-auth` (Google Drive and one custom); no errors | same 241 tools as days 1 and 2 | 2 / 244,185 / 0 | 6,658 | yes, tool `mcp__claude_ai_Gmail__search_threads` (with `--allowedTools mcp__claude_ai_Gmail`; tokens 4 / 4,845 / 483,986, 8,543 ms) | `--disallowedTools mcp__claude_ai_Notion`: Notion 77 -> 0 (241 -> 164 tools), input 244k -> 149k. Disallowing all but Gmail: 31 tools, 2 / 6,999 / 31,575, 5,918 ms |
+| 3 | 2026-12-07 | C (no `--strict-mcp-config`, no `--setting-sources ""`) | the 9 connectors, 7 `connected`, 2 `needs-auth`, plus 10 plugin servers: 6 `needs-auth`, 4 `failed` | same 241 tools (plugin servers add none) | 2 / 246,724 / 0 | 8,422 | not run | not run |
+
+Variant D (`claude mcp list`, day 1): about 4.8 s. It lists all 9 claude.ai connectors with a status, then the plugin servers. Line shape (URL removed): `claude.ai Gmail: <url> - Connected`, `claude.ai Google Drive: <url> - ! Needs authentication`, `plugin:productivity:slack: <url> (HTTP) - ! Needs authentication`, `plugin:productivity:gmail:  (HTTP) - - Not configured`; first line is `Checking MCP server health...`. Statuses seen: `Connected`, `! Needs authentication`, `- Not configured`. No user-scope servers (`claude mcp add -s user`) exist on this account, so none were seen.
+
+Name forms (day 1): server name in `mcp_servers` is `claude.ai Gmail` (also `claude.ai Google Drive`, `claude.ai Google Calendar`, `claude.ai Microsoft 365`); marker is `source: "claudeai"` (plugin servers have `source: "plugin"` and a `plugin:<plugin>:<name>` name); tool prefix is `mcp__claude_ai_Gmail` (non-alphanumerics become `_`: `claude.ai Google Drive` -> `mcp__claude_ai_Google_Drive`, `claude.ai Microsoft 365` -> `mcp__claude_ai_Microsoft_365`); tool name seen: `mcp__claude_ai_Gmail__search_threads`.
+
+What else loads without `--strict-mcp-config` (day 1): with `--setting-sources ""` (B) only the claude.ai connectors; without it (C) also 10 plugin servers, none connected so no tools. Not yet seen: user-scope servers.
+
+Day 1 findings against 'Assumed mechanism': B does work with `--setting-sources ""` (the #102804 claim that it leaves them out did not hold), but only with `MCP_CONNECTION_NONBLOCKING=0`: without it the first turn starts with all connectors `pending` and no tools (the race). With it, cost is about 242k input tokens per message for 7 connected connectors, against about 4k for A. `--disallowedTools` with the bare `mcp__claude_ai_<Name>` removes the tools and the tokens as assumed. Promptling would need to set `MCP_CONNECTION_NONBLOCKING=0` in the child environment (not in the assumed mechanism); `claude mcp list` works for the startup list.
+
+Day 2 (2026-12-06, Claude Code 2.1.335, same login, same chat flags): same as day 1 for A, B with `MCP_CONNECTION_NONBLOCKING=0`, the Gmail call and `--disallowedTools`. Differences: B without it got 4 of 7 connectors `connected` in turn 1 (day 1: none), so the race is partial, not all or nothing, and still needs the variable; C without it had all 7 connected. Variant D: about 4.0 s, same line shape (now with a `✔` before `Connected`), but it listed Google Drive as `Connected` while every `init` line the same evening said `needs-auth`, so `claude mcp list` and `init` can disagree on status ([#89604](https://github.com/anthropics/claude-code/issues/89604)); 5.2 should let the `init` status win once a run has one.
+
+Day 3 (2026-12-07, Claude Code 2.1.335, same login, same chat flags): same as days 1 and 2 for A, B with `MCP_CONNECTION_NONBLOCKING=0`, the Gmail call and `--disallowedTools`. B without the variable again started with every connector `pending` and no tools. Variant D: about 7.6 s, same line shape, and again Google Drive `Connected` there but `needs-auth` on every `init` line.
+
+**Verdict: yes.** On all three days B (`--setting-sources ""`, no `--strict-mcp-config`) with `MCP_CONNECTION_NONBLOCKING=0` listed the 7 signed-in connectors as `connected` and a Gmail call answered through `mcp__claude_ai_Gmail__search_threads`. Cost with all 7 on: about 244k input tokens per message (A: about 4k); with only Gmail on (the rest in `--disallowedTools`): about 39k.
+
+Corrections to 'Assumed mechanism' for 5.2 to 5.5 (re-check them before 5.2 starts):
+1. `ClaudeBridge` must set `MCP_CONNECTION_NONBLOCKING=0` in the child's environment whenever a connector is on. Without it the first turn sees none, or only some, of the tools (0 on days 1 and 3, 4 of 7 on day 2).
+2. Marker: `source: "claudeai"` on the `init` line; name `claude.ai <Name>`; tool prefix `mcp__claude_ai_<Name>` with every character outside `[A-Za-z0-9_-]` mapped to `_`. Confirmed on all three days.
+3. `claude mcp list` (4 to 8 s) lists the connectors, but its status can disagree with `init` (Google Drive on days 2 and 3). Use it only for the startup list of names; once a run has an `init` line, its status wins.
+4. With `--setting-sources ""` only claude.ai connectors leak in; no user-scope servers exist on this account, so their handling stays untested.
+5. Turned-off connectors must go in `--disallowedTools` as bare `mcp__claude_ai_<Name>`: confirmed to remove both the tools and their tokens.
+
+**Change after the review (2026-12-08, your decision):** claude.ai connectors are on by default, like `mcp.json` servers; `"enabled": false` turns one off. Each connector (and each `mcp.json` server) also takes `"approval": "ask" | "deny" | "auto"`, which becomes an approval rule for its tool prefix (`auto` is `allow`); a `tools.approval` rule for the same prefix wins. Cost: with the spike account's seven connected connectors, every message carries about 244k input tokens until some are turned off. `npm run e2e:real` turns every connector off in its own profile.
 
 **Out of scope:** the Tools and connectors tray submenu, the chat box indicator, "Reload connectors" and the README "Tools and connectors" section (bullet 6); code mode; signing in to a connector from Promptling or storing any connector token; keeping one Claude Code process per conversation; claude.ai connectors in `npm run e2e:real` (needs a claude.ai login with connectors); any change to how `mcp.json` servers are listed, enabled or allowed.
 
 **Open questions:**
-1. Spike verdict when connectors work on one or two days but not all three. Suggested default: no (move to v0.4), since a chat that silently loses Gmail is worse than an `mcp.json` server that always loads.
-2. Only variant C works. Suggested default: no, for the approval-card reason in 5.1.
-3. `claude mcp list` (variant D) does not list claude.ai connectors. Suggested default: 5.2 drops the startup list and fills it from `init` lines only; the first message after you turn a connector on then carries every connector's tools once (cost from the spike).
-4. Settings key for a connector. Suggested default: its name as Claude Code lists it (`"claude.ai Gmail"`), the same name `mcpStatus()` and the log show and the bullet 6 menu will write; it can never clash with an `mcp.json` name (those are lowercase, with no dot or space).
-5. User-scope servers still start (as processes) without `--strict-mcp-config`, even when their tools are disallowed. Suggested default: accept it, and note in Risks any that the spike shows to be slow or to have side effects.
+1. Resolved by the spike: connectors worked on all three days with `MCP_CONNECTION_NONBLOCKING=0`, so the verdict is yes.
+2. Resolved by the spike: B works, so C is not needed.
+3. `claude mcp list` does list the connectors, but its status can disagree with `init` (Google Drive on days 2 and 3). Decision: keep the startup list for names only; once a run has an `init` line, its status wins.
+4. Resolved in 5.3: a connector's settings key is its name as Claude Code lists it (`"claude.ai Gmail"`), the same name `mcpStatus()` and the log show and the bullet 6 menu will write; it can never clash with an `mcp.json` name (those are lowercase, with no dot or space).
+5. Resolved in 5.3: user-scope servers still start (as processes) without `--strict-mcp-config`; accepted, with their tools disallowed. The spike account had none, so none was seen to be slow or to have side effects.
 
 <details><summary>Worker manifest</summary>
 
@@ -115,11 +153,11 @@ _Not run yet._
       ],
       "read_first": ["docs/milestones/m2.6/bullet-5-claude-ai-connectors.md", "src/main/mcpConfig.ts", "src/main/mcpConfig.test.ts", "src/main/main.ts"],
       "steps": [
-        "Read the 5.1 results in docs/milestones/m2.6/bullet-5-claude-ai-connectors.md first; if they differ from the 'Assumed mechanism' (marker, name form, `claude mcp list` support), stop and report blocked.",
+        "Read the 5.1 results and the five corrections under the verdict in docs/milestones/m2.6/bullet-5-claude-ai-connectors.md first; if the marker (`source: \"claudeai\"`, name `claude.ai <Name>`) or the `claude mcp list` line shape differ from them, stop and report blocked.",
         "mcpConfig.ts: extend McpStatus; in parseMcpStatus set `claudeAi: true` for a claude.ai connector and `user: true` for any other server whose source is not Promptling's own run config, using the recorded values.",
         "mcpConfig.ts: statusLine gives claude.ai entries their own detail text; unchanged for mcp.json entries (existing tests must still pass).",
         "mcpConfig.ts: add parseMcpList(text): McpStatus[] for the recorded `claude mcp list` shape, mapping its status words to connected / failed / needs-auth, marking claudeAi / user, and keeping nothing but name and status. Unknown lines are skipped.",
-        "mcpConfig.ts: add mergeClaudeAi(known, list): the claude.ai and user entries of list if it has any, else known.",
+        "mcpConfig.ts: add mergeClaudeAi(known, list): the claude.ai and user entries of list if it has any, else known. A status from an `init` line always wins over one from `claude mcp list` (the spike saw Google Drive Connected in the list but needs-auth in every init); the list only supplies names and a first status before any run.",
         "claudeBridge.ts: add readMcpList next to readVersion; only fixed arguments, never user text.",
         "main.ts: a claudeAiState map filled by onMcpStatus through mergeClaudeAi and by readMcpList at startup (only when PROMPTLING_BRIDGE is not 'fake' and claude is found); mcpStatus() returns mcp.json entries then claude.ai entries. Never store or log URLs, tokens or env values.",
         "Tests in mcpConfig.test.ts: the recorded init marks the connector and leaves mcp.json entries unmarked; parseMcpList reads the recorded output and holds no URL; mergeClaudeAi keeps the known list on a strict run's list; statusLine for a needs-auth claude.ai connector does not mention mcp.json."
@@ -153,14 +191,15 @@ _Not run yet._
       ],
       "read_first": ["docs/milestones/m2.6/bullet-5-claude-ai-connectors.md", "src/main/claudeBridge.ts", "src/main/settings.ts", "src/main/mcpConfig.ts"],
       "steps": [
-        "Read the 5.1 results; if the flags that work differ from 'Assumed mechanism', stop and report blocked.",
+        "Read the 5.1 results and the five corrections under the verdict; if the flags that work differ from them, stop and report blocked.",
+        "claudeBridge.ts send: when a connector is on (chat mode only), set MCP_CONNECTION_NONBLOCKING=0 in the child's environment, and only then, so the first turn waits for the connectors and sees their tools (the spike saw 0 of 7, 0 of 7 and 4 of 7 tools without it). Test: set when one is on, absent when none is.",
         "settings.ts: claudeAiSettings(s) returns the names in `connectors` whose `enabled === true`; a missing key, {}, \"true\", null, a non-object `connectors` all give none. connectorSettings is unchanged (mcp.json servers stay on by default).",
         "mcpConfig.ts: toolPrefix(name) = 'mcp__' + the name with every character outside [A-Za-z0-9_-] replaced by '_' (the mapping 5.1 confirmed, e.g. 'claude.ai Gmail' -> 'mcp__claude_ai_Gmail'); undefined unless the result matches /^mcp__[A-Za-z0-9][\\w-]{0,127}$/, because it becomes a shell argument.",
         "mcpConfig.ts: claudeAiArgs(known, on) -> { enabled: known claude.ai names in on; disallowed: toolPrefix of known claude.ai names not on, plus of every known user-scope server, unsafe names dropped }; both empty when nothing is on (strict mode covers it).",
         "claudeBridge.ts buildArgs: in chat mode with claudeAi.enabled.length, push CHAT_ONLY without '--strict-mcp-config' and, if disallowed is not empty, '--disallowedTools', disallowed.join(','). With nothing on the args are exactly today's. Code mode ignores it. claude.ai names never go into --allowedTools.",
         "claudeBridge.ts send: read this.opts.claudeAi?.() once (chat mode only); start the approval session when enabled is not empty too, so a connector tool reaches the card and is not denied by --permission-prompts none; pass it to buildArgs.",
         "errors.ts deniedMessage: a tool matching /^mcp__claude_ai_(.+?)__/ says '<Name with _ as spaces> (claude.ai) is off. Turn it on in Tools and connectors.'.",
-        "main.ts: wire the option; README: the paragraph above.",
+        "main.ts: wire the option; README: the paragraph above, with the measured cost (about 39k input tokens per message with only Gmail on, about 244k with all seven, about 4k with none).",
         "Tests: settings (only a real true); toolPrefix (dot and space mapped, an unsafe result is undefined); claudeAiArgs (none on, one on, a user server disallowed); buildArgs (none on equals today's args, one on drops only --strict-mcp-config, keeps --setting-sources \"\", --disallowedTools lists the off ones, nothing claude.ai in --allowedTools even with an allow rule); send with only a connector on writes mcp-run.json and passes --permission-prompt-tool; deniedMessage claude.ai case."
       ],
       "done_when": "turning one on makes its tools usable, and off makes them get the \"turned off\" message: buildArgs with nothing on equals today's args, with Gmail on has no --strict-mcp-config and lists the off connectors in --disallowedTools, and deniedMessage('mcp__claude_ai_Gmail__search_threads') gives 'Gmail (claude.ai) is off. Turn it on in Tools and connectors.'",
@@ -217,7 +256,7 @@ _Not run yet._
         "Test 2 (default off): /args has --strict-mcp-config and no --disallowedTools.",
         "Test 3: write settings.json connectors { 'claude.ai Gmail': { enabled: true } }; /args has no --strict-mcp-config, keeps --setting-sources '', --disallowedTools is 'mcp__claude_ai_Google_Drive', and --permission-prompt-tool is mcp__promptling__approve.",
         "Test 4: '/approve mcp__claude_ai_Gmail__search_threads' shows #approval-title 'Claude wants to use Gmail (claude.ai): search threads'; Allow once gives 'mcp__claude_ai_Gmail__search_threads: ran'. Then with tools.approval { mcp__claude_ai_Gmail: 'allow' } the same command shows no card and runs.",
-        "Test 5: turning it off again brings --strict-mcp-config back.",
+        "Test 5: turning it off again brings --strict-mcp-config back and the child no longer gets MCP_CONNECTION_NONBLOCKING=0. With it on, the init line shows the connector connected (not pending).",
         "By hand (npm run dev, real Claude, your Pro login): turn Gmail on in settings.json, ask the pet about your newest email, Allow once, get an answer."
       ],
       "done_when": "the spec passes and a real Gmail (or Drive) question gets an answer",

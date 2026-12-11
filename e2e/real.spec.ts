@@ -1,4 +1,5 @@
 import { test, expect, _electron, type ElectronApplication, type Page } from '@playwright/test';
+import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -46,7 +47,11 @@ let model: string; // from the Playwright project: one run per model in REAL_MOD
 test.beforeAll(async ({}, info) => {
   model = info.project.metadata.model;
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-real-'));
-  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ model, ui: { compact: false } }));
+  // Your claude.ai connectors are on by default; these tests turn each one off, so a reply costs what a plain one does.
+  const { parseMcpList } = require(path.resolve('dist/main/mcpConfig.js'));
+  const list: { name: string; claudeAi?: true }[] = parseMcpList(execSync('claude mcp list', { cwd: profile, encoding: 'utf8', timeout: 60_000 }));
+  const connectors = Object.fromEntries(list.filter((s) => s.claudeAi).map((s) => [s.name, { enabled: false }]));
+  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ model, ui: { compact: false }, connectors }));
   await launch();
 });
 test.afterAll(async () => {

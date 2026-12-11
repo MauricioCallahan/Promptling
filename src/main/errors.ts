@@ -23,6 +23,8 @@ export function classify(text: string, code?: number | null): ErrorCase {
 export function deniedMessage(tool: string): string {
   if (tool === 'WebSearch') return 'Web search is off. Turn it on in Tools and connectors.';
   if (tool === 'WebFetch') return 'Web fetch is off. Turn it on in Tools and connectors.';
+  const ai = /^mcp__claude_ai_(.+?)__/.exec(tool);
+  if (ai) return `${ai[1].replace(/_/g, ' ')} (claude.ai) is off. Turn it on in Tools and connectors.`;
   return `Claude Code asked to use ${tool}, but tools are off in pet chats.`;
 }
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseMcpConfig, parseMcpStatus, redact, statusLine } from './mcpConfig';
+import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, parseMcpStatus, redact, statusLine, toolPrefix } from './mcpConfig';
 
 const stdio = { command: 'npx', args: ['-y', 'some-server'], env: { TOKEN: '${TOKEN}' }, extra: { keep: 1 } };
 const http = { type: 'http', url: 'https://example.com/mcp', headers: { Authorization: 'Bearer ${TOKEN}' } };
@@ -79,4 +79,110 @@ test('the log holds no env or header value, even when Claude Code repeats one in
   assert.ok(line.includes('***') && line.includes('"1"')); // a 1-character value is not masked (see the shortcut in redact)
   assert.equal(redact('no secrets here', server), 'no secrets here');
   assert.equal(redact('s3cr3t-value', undefined), 's3cr3t-value');
+});
+
+// The mcp parts of an init line without --strict-mcp-config (spike 2026-12-03, names only): connectors carry source "claudeai".
+const CLAUDE_AI_INIT = {
+  type: 'system',
+  subtype: 'init',
+  mcp_servers: [
+    { name: 'echo', status: 'connected', source: 'dynamic' },
+    { name: 'claude.ai Gmail', status: 'connected', source: 'claudeai' },
+    { name: 'claude.ai Google Drive', status: 'needs-auth', source: 'claudeai' },
+    { name: 'plugin:productivity:slack', status: 'needs-auth', source: 'plugin' },
+  ],
+};
+// `claude mcp list` in the shape the spike recorded, with the URLs removed.
+const MCP_LIST = [
+  'Checking MCP server health...',
+  '',
+  'claude.ai Gmail: https://example.invalid/mcp - ✔ Connected',
+  'claude.ai Google Drive: https://example.invalid/mcp - Connected',
+  'claude.ai Notion: https://example.invalid/mcp - ! Needs authentication',
+  'plugin:productivity:slack: https://example.invalid/mcp (HTTP) - ! Needs authentication',
+  'plugin:productivity:gmail:  (HTTP) - - Not configured',
+].join('\r\n');
+
+test('parseMcpStatus marks claude.ai connectors and leaked servers, and leaves mcp.json entries unmarked', () => {
+  assert.deepEqual(parseMcpStatus(CLAUDE_AI_INIT), [
+    { name: 'echo', status: 'connected' },
+    { name: 'claude.ai Gmail', status: 'connected', claudeAi: true },
+    { name: 'claude.ai Google Drive', status: 'needs-auth', claudeAi: true },
+    { name: 'plugin:productivity:slack', status: 'needs-auth', user: true },
+  ]);
+  assert.deepEqual(parseMcpStatus({ mcp_server_errors: [{ name: 'claude.ai X', message: 'bad' }] }), [{ name: 'claude.ai X', status: 'invalid', error: 'bad', claudeAi: true }]);
+});
+test('parseMcpList reads names and statuses, keeps no URL, skips plugin servers and other lines', () => {
+  const list = parseMcpList(MCP_LIST);
+  assert.deepEqual(list, [
+    { name: 'claude.ai Gmail', status: 'connected', claudeAi: true },
+    { name: 'claude.ai Google Drive', status: 'connected', claudeAi: true },
+    { name: 'claude.ai Notion', status: 'needs-auth', claudeAi: true },
+  ]);
+  assert.ok(!JSON.stringify(list).includes('http'));
+  assert.deepEqual(parseMcpList(''), []);
+  assert.deepEqual(parseMcpList('garbage\n: - \nno colon - Connected'), []);
+  assert.deepEqual(parseMcpList('mine: node x.js - Failed to connect'), [{ name: 'mine', status: 'failed', user: true }]);
+});
+test('mergeClaudeAi keeps the known list on a strict run, and a run that lists them replaces it', () => {
+  const known = parseMcpList(MCP_LIST);
+  assert.deepEqual(mergeClaudeAi(known, parseMcpStatus(REAL_INIT)!), known);
+  assert.deepEqual(mergeClaudeAi(known, []), known);
+  const run = parseMcpStatus(CLAUDE_AI_INIT)!;
+  const merged = mergeClaudeAi(known, run);
+  // Google Drive: the list said connected, the init line says needs-auth, and the init line wins
+  assert.equal(merged.find((s) => s.name === 'claude.ai Google Drive')?.status, 'needs-auth');
+  assert.ok(merged.every((s) => s.claudeAi || s.user));
+});
+test('statusLine for a claude.ai connector says from claude.ai and never mentions mcp.json', () => {
+  const line = statusLine({ name: 'claude.ai Google Drive', status: 'needs-auth', claudeAi: true })!;
+  assert.match(line, /^claude\.ai Google Drive \(from claude\.ai\) needs-auth: .*claude\.ai/);
+  assert.ok(!/mcp\.json|"headers"|"command"/.test(line));
+  assert.match(statusLine({ name: 'claude.ai Gmail', status: 'failed', claudeAi: true })!, /reconnect it on claude\.ai/);
+  assert.equal(statusLine({ name: 'claude.ai Gmail', status: 'connected', claudeAi: true }), undefined);
+});
+
+test('toolPrefix maps every character outside [A-Za-z0-9_-] to an underscore, and refuses an unsafe result', () => {
+  assert.equal(toolPrefix('claude.ai Gmail'), 'mcp__claude_ai_Gmail');
+  assert.equal(toolPrefix('claude.ai Google Drive'), 'mcp__claude_ai_Google_Drive');
+  assert.equal(toolPrefix('claude.ai Microsoft 365'), 'mcp__claude_ai_Microsoft_365');
+  assert.equal(toolPrefix('a&b"c'), 'mcp__a_b_c'); // never a shell character
+  for (const bad of ['', '_x', '-x']) assert.equal(toolPrefix(bad), undefined);
+  assert.equal(toolPrefix('x'.repeat(200)), undefined);
+});
+test('claudeAiArgs: every known connector is on unless off; the off ones and user servers are disallowed', () => {
+  const known = [
+    { name: 'claude.ai Gmail', status: 'connected', claudeAi: true as const },
+    { name: 'claude.ai Notion', status: 'connected', claudeAi: true as const },
+    { name: 'claude.ai Google Drive', status: 'needs-auth', claudeAi: true as const },
+    { name: 'mine', status: 'connected', user: true as const },
+    { name: 'x'.repeat(200), status: 'connected', user: true as const },
+  ];
+  const all = ['claude.ai Gmail', 'claude.ai Notion', 'claude.ai Google Drive'];
+  assert.deepEqual(claudeAiArgs(known, all), { enabled: [], disallowed: [] }); // all off: strict mode covers it
+  assert.deepEqual(claudeAiArgs([], []), { enabled: [], disallowed: [] }); // none known: nothing to turn on
+  assert.deepEqual(claudeAiArgs(known, ['mine', 'echo']), { enabled: all, disallowed: ['mcp__mine'] }); // a user server is never on; an unsafe name is dropped
+  assert.deepEqual(claudeAiArgs(known, ['claude.ai Notion', 'claude.ai Google Drive', 'claude.ai Notion']), { enabled: ['claude.ai Gmail'], disallowed: ['mcp__claude_ai_Notion', 'mcp__claude_ai_Google_Drive', 'mcp__mine'] });
+  assert.deepEqual(claudeAiArgs(known.slice(0, 3), []).disallowed, []);
+});
+test('claudeAiArgs never disallows a user-scope server that shares its name with an mcp.json server', () => {
+  const known = [
+    { name: 'claude.ai Gmail', status: 'connected', claudeAi: true as const },
+    { name: 'github', status: 'connected', user: true as const },
+    { name: 'mine', status: 'connected', user: true as const },
+  ];
+  assert.deepEqual(claudeAiArgs(known, [], ['github', 'echo']).disallowed, ['mcp__mine']);
+});
+test('mcpLogLines: logs mcp.json servers and connectors that are on, once per change; never off connectors or user servers', () => {
+  const gmail = { name: 'claude.ai Gmail', status: 'needs-auth', claudeAi: true as const };
+  const drive = { name: 'claude.ai Google Drive', status: 'needs-auth', claudeAi: true as const };
+  const user = { name: 'mine', status: 'failed', user: true as const };
+  const echo = { name: 'echo', status: 'failed' };
+  const before = [{ ...gmail, status: 'connected' }, { ...drive, status: 'connected' }];
+  const lines = mcpLogLines(before, [gmail, drive, user, echo], ['claude.ai Google Drive']);
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^claude\.ai Gmail \(from claude\.ai\) needs-auth/);
+  assert.match(lines[1], /^echo failed/);
+  assert.deepEqual(mcpLogLines([gmail, drive, user, echo], [gmail, drive, user, echo], ['claude.ai Google Drive']), []); // no change, no line
+  assert.deepEqual(mcpLogLines([], [{ ...gmail, status: 'connected' }], []), []); // connected is never logged
 });

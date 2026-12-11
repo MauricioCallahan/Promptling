@@ -18,6 +18,38 @@ test('ruleFor: a rule for a whole MCP server covers its tools, and the exact too
   assert.equal(ruleFor('mcp__githubx__list', rules), 'ask'); // only the whole server name matches
   assert.equal(ruleFor('toString', {}), 'ask'); // nothing from Object's prototype
 });
+test('ruleFor: a claude.ai connector tool asks unless a rule allows it, and a per-tool ask beats the server allow', () => {
+  const tool = 'mcp__claude_ai_Gmail__search_threads';
+  assert.equal(ruleFor(tool, {}), 'ask');
+  assert.equal(ruleFor(tool, { mcp__claude_ai_Gmail: 'allow' }), 'allow');
+  const rules: Rules = { mcp__claude_ai_Gmail: 'allow', mcp__claude_ai_Gmail__send_message: 'ask' };
+  assert.equal(ruleFor('mcp__claude_ai_Gmail__send_message', rules), 'ask');
+  assert.equal(ruleFor(tool, rules), 'allow');
+});
+test('a claude.ai tool with no rule shows a card, and an allow rule skips it', async () => {
+  const tool = 'mcp__claude_ai_Gmail__search_threads';
+  const asking = await setup({ rules: {} });
+  try {
+    const s = asking.approvals.begin('chat');
+    const a = request(asking.pipe, s.env.PROMPTLING_TOKEN, tool, 'ta');
+    await asking.until(() => !!asking.last());
+    assert.equal(asking.last()?.toolName, tool);
+    asking.approvals.answer(asking.last()!.id, 'once');
+    assert.deepEqual(await a, { allow: true });
+    s.end();
+  } finally {
+    asking.pipe.dispose();
+  }
+  const allowed = await setup({ rules: { mcp__claude_ai_Gmail: 'allow' } });
+  try {
+    const s = allowed.approvals.begin('chat');
+    assert.deepEqual(await request(allowed.pipe, s.env.PROMPTLING_TOKEN, tool, 'tb'), { allow: true });
+    assert.deepEqual(allowed.shown, []);
+    s.end();
+  } finally {
+    allowed.pipe.dispose();
+  }
+});
 test('ruleFor: a rule for the exact tool wins over the default', () => {
   assert.equal(ruleFor('WebFetch', { WebFetch: 'ask' }), 'ask');
   assert.equal(ruleFor('WebSearch', { WebSearch: 'deny' }), 'deny');

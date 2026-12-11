@@ -1,6 +1,7 @@
 import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { toolPrefix } from './mcpConfig';
 
 export interface Settings {
   x?: number;
@@ -10,7 +11,7 @@ export interface Settings {
   pet?: { enabled?: unknown; id?: unknown }; // read through petSettings; saveSettings merges shallowly, so save the whole object
   ui?: { compact?: unknown }; // read through uiSettings, once at startup
   tools?: unknown; // read through toolSettings on every send; saveSettings merges shallowly, so save the whole object
-  connectors?: unknown; // { "<server in mcp.json>": { enabled } }, read through connectorSettings on every send; save the whole object
+  connectors?: unknown; // { "<server in mcp.json or claude.ai <Name>>": { enabled, approval } }, read through connectorSettings / connectorsOff / approvalRules on every send; save the whole object
 }
 
 export type ToolSettings = { webSearch: boolean; webFetch: boolean };
@@ -49,17 +50,35 @@ export function connectorSettings(s: Settings): Record<string, boolean> {
   return Object.fromEntries(c.map(([name, v]) => [name, (v as { enabled?: unknown } | null)?.enabled !== false]));
 }
 
+// The connectors turned off (a real false), mcp.json servers and claude.ai connectors ("claude.ai <Name>") alike:
+// both are on by default, so this is the list the caller leaves out.
+export function connectorsOff(s: Settings): string[] {
+  return Object.entries(connectorSettings(s))
+    .filter(([, on]) => !on)
+    .map(([name]) => name);
+}
+
 export type Rule = 'allow' | 'ask' | 'deny';
 export type Rules = Record<string, Rule>;
 const RULES: readonly unknown[] = ['allow', 'ask', 'deny'];
+const NAME = /^[A-Za-z0-9][\w-]{0,127}$/;
+// connectors.<name>.approval: "ask" (the card, Allow once), "deny", or "auto" (runs with no card).
+const MODES = new Map<unknown, Rule>([['ask', 'ask'], ['deny', 'deny'], ['auto', 'allow']]);
 
-// tools.approval: { "<tool or mcp__server>": "allow" | "ask" | "deny" }. A name can become an --allowedTools argument
-// through a shell, so only plain tool names are kept (letters, digits, "_" and "-", never starting with "-", so a flag is
-// impossible); anything else in the file is dropped, never passed on.
+// tools.approval: { "<tool or mcp__server>": "allow" | "ask" | "deny" }, plus each connector's "approval" as a rule for
+// its whole tool prefix ("claude.ai Gmail" -> mcp__claude_ai_Gmail); a tools.approval rule for the same name wins.
+// A name can become an --allowedTools argument through a shell, so only plain tool names are kept (letters, digits, "_"
+// and "-", never starting with "-", so a flag is impossible); anything else in the file is dropped, never passed on.
 export function approvalRules(s: Settings): Rules {
+  const c = s.connectors && typeof s.connectors === 'object' && !Array.isArray(s.connectors) ? Object.entries(s.connectors) : [];
+  const fromConnectors = c.flatMap(([name, v]) => {
+    const rule = MODES.get((v as { approval?: unknown } | null)?.approval);
+    const prefix = toolPrefix(name);
+    return rule && prefix && NAME.test(prefix) ? [[prefix, rule] as const] : [];
+  });
   const t = s.tools && typeof s.tools === 'object' ? (s.tools as { approval?: unknown }).approval : undefined;
-  if (!t || typeof t !== 'object' || Array.isArray(t)) return {};
-  return Object.fromEntries(Object.entries(t).filter(([name, rule]) => /^[A-Za-z0-9][\w-]{0,127}$/.test(name) && RULES.includes(rule))) as Rules;
+  const fromTools = t && typeof t === 'object' && !Array.isArray(t) ? Object.entries(t).filter(([name, rule]) => NAME.test(name) && RULES.includes(rule)) : [];
+  return Object.fromEntries([...fromConnectors, ...fromTools]) as Rules;
 }
 
 const file = () => path.join(app.getPath('userData'), 'settings.json');

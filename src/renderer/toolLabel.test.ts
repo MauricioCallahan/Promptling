@@ -21,7 +21,9 @@ test('WebFetch shows the site without www, and "a web page" for a bad url', () =
 });
 test('an MCP tool shows the server and the tool in words', () => {
   assert.deepEqual(toolLabel('mcp__github__list_issues', {}), { running: 'Github: list issues…', done: 'Github: list issues', failed: 'Github: list issues failed', ask: 'use Github: list issues' });
-  assert.equal(toolLabel('mcp__claude_ai_Gmail__search_threads', {}).done, 'Claude ai Gmail: search threads');
+  assert.equal(toolLabel('mcp__claude_ai_Gmail__search_threads', {}).done, 'Gmail (claude.ai): search threads');
+  assert.equal(toolLabel('mcp__claude_ai_Gmail__search_threads', {}).ask, 'use Gmail (claude.ai): search threads');
+  assert.equal(toolLabel('mcp__claude_ai_Google_Drive__search', {}).done, 'Google Drive (claude.ai): search');
   assert.equal(toolLabel('mcp__echo__echo__twice', {}).done, 'Echo: echo twice'); // split at the first "__"
 });
 test('any other tool is named as it is', () => {
