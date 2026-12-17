@@ -130,19 +130,16 @@ messages.addEventListener('click', (e) => {
     send(lastText, true); // no new user bubble, and no second copy in the store: the message is already there
     return;
   }
-  const whole = target.closest<HTMLElement>('button.copy-reply'); // copies the reply's Markdown source
-  const code = whole ? rawText.get(whole.parentElement!) ?? '' : codeToCopy(target);
+  const code = codeToCopy(target);
   if (code === null) return;
   pet.copyText(code);
   const button = target;
   button.textContent = 'Copied';
-  const label = whole ? 'Copy reply' : 'Copy';
-  setTimeout(() => (button.textContent = label), 1500);
+  setTimeout(() => (button.textContent = 'Copy'), 1500);
 });
 
 // The reply bubble grows as chunks arrive.
 let reply: HTMLElement | null = null;
-const rawText = new WeakMap<HTMLElement, string>(); // the Markdown source of each reply bubble, for Copy reply
 const partText = new WeakMap<HTMLElement, string>(); // the Markdown source of each text part
 const toolOf = new WeakMap<HTMLElement, { name: string; input?: unknown }>(); // what each tool line shows
 const toolLines = new Map<string, HTMLElement>(); // the running reply's tool lines, by tool id
@@ -164,26 +161,17 @@ function flush(): void {
   });
   pending = '';
 }
-// A reply bubble: text parts and tool lines in the order they came, then the Copy reply button.
+// A reply bubble: text parts and tool lines in the order they came.
 function addReply(at?: number): HTMLElement {
-  const el = addMessage('', 'claude', false, at);
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'copy-reply';
-  button.textContent = 'Copy reply';
-  el.append(button);
-  rawText.set(el, '');
-  return el;
+  return addMessage('', 'claude', false, at);
 }
 // Text after a tool line starts a new part, so the line stays where the tool ran.
 function appendText(el: HTMLElement, text: string): void {
-  rawText.set(el, (rawText.get(el) ?? '') + text);
-  const button = el.lastElementChild!;
-  let part = button.previousElementSibling as HTMLElement | null;
+  let part = el.lastElementChild as HTMLElement | null;
   if (!part?.classList.contains('part')) {
     part = document.createElement('div');
     part.className = 'part';
-    el.insertBefore(part, button);
+    el.append(part);
   }
   const raw = (partText.get(part) ?? '') + text;
   partText.set(part, raw);
@@ -193,7 +181,7 @@ function appendText(el: HTMLElement, text: string): void {
 }
 function addToolLine(el: HTMLElement): HTMLElement {
   const line = document.createElement('div');
-  el.insertBefore(line, el.lastElementChild);
+  el.append(line);
   return line;
 }
 // The label holds Claude's tool input: textContent only, never HTML.

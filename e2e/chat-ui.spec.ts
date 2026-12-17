@@ -53,14 +53,14 @@ test('Markdown renders and a script in the reply does not run', async () => {
   expect(await page.title()).toBe('Promptling');
 });
 
-test('Copy puts the exact code, and Copy reply the whole Markdown, on the clipboard', async () => {
+test('Copy puts the exact code on the clipboard, and replies have no Copy reply button', async () => {
   const clipboard = () => app.evaluate(({ clipboard }) => clipboard.readText());
   // Polled: the copy goes renderer → main → system clipboard, which can land a moment after the click returns.
   await lastReply().locator('button.copy').click();
   await expect.poll(clipboard).toBe('const a = 1 < 2;\n');
-  await lastReply().locator('button.copy-reply').click();
-  await expect.poll(clipboard).toMatch(/^# Heading\n/);
-  expect(await clipboard()).toContain('```js');
+  await expect(lastReply().locator('button.copy')).toHaveText('Copied');
+  await expect(lastReply().locator('button.copy')).toHaveText('Copy');
+  await expect(page.locator('#messages button.copy-reply')).toHaveCount(0);
 });
 
 test('messages show a time on hover', async () => {
