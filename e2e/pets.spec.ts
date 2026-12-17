@@ -31,6 +31,13 @@ async function picker(): Promise<Page> {
   await expect.poll(() => app.windows().some((p) => p.url().endsWith('picker.html'))).toBe(true);
   return app.windows().find((p) => p.url().endsWith('picker.html'))!;
 }
+const pickerOpen = () => app.windows().some((p) => p.url().endsWith('picker.html'));
+// Closes the picker the way its X does (BrowserWindow.close), not through Done.
+const closePicker = async () => {
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('picker.html'))?.close());
+  await expect.poll(pickerOpen).toBe(false);
+};
+const savedPet = () => JSON.parse(fs.readFileSync(path.join(profile, 'settings.json'), 'utf8')).pet;
 const petsLog = () => fs.readFileSync(path.join(profile, 'pets.log'), 'utf8');
 const listed = (p: Page) => p.$$eval('.pet', (bs) => bs.map((b) => (b as HTMLElement).dataset.id + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')));
 
@@ -56,12 +63,25 @@ test('pets copied into the Promptling and Codex folders appear after Refresh pet
   expect(petsLog()).toMatch(/Pet folder .*broken-json skipped: pet.json is not valid JSON/);
 });
 
-test('choosing a pet in the picker swaps it at once and saves it', async () => {
+test('choosing a pet in the picker swaps it at once, and closing with X brings the saved pet back', async () => {
   const p = await picker();
   await p.click('.pet[data-id="valid"]');
   await expect.poll(shownPet).toBe('valid');
   await expect.poll(() => listed(p)).toEqual(['pip', 'valid*', 'extra-fields']);
-  expect(JSON.parse(fs.readFileSync(path.join(profile, 'settings.json'), 'utf8')).pet).toEqual({ enabled: true, id: 'valid' });
+  expect(savedPet()).toBeUndefined(); // a preview only
+  await closePicker();
+  await expect.poll(shownPet).toBe('pip');
+  expect(savedPet()).toBeUndefined();
+});
+
+test('Done keeps the chosen pet and saves it', async () => {
+  const p = await picker();
+  await p.click('.pet[data-id="valid"]');
+  await expect.poll(shownPet).toBe('valid');
+  await p.click('#done');
+  await expect.poll(pickerOpen).toBe(false);
+  expect(await shownPet()).toBe('valid');
+  expect(savedPet()).toEqual({ enabled: true, id: 'valid' });
 });
 
 test('the chosen pet survives a restart', async () => {
@@ -164,10 +184,22 @@ test('a zip dropped on the pet installs it, and a bad one is logged and changes 
   expect(await shownPet()).toBe('dropped');
 });
 
-test('Done closes the picker, and the pet stays chosen', async () => {
+test('Done closes the picker, and the installed pet stays chosen', async () => {
   const p = await picker();
   await p.click('#done');
-  await expect.poll(() => app.windows().some((w) => w.url().endsWith('picker.html'))).toBe(false);
+  await expect.poll(pickerOpen).toBe(false);
   expect(await shownPet()).toBe('dropped');
+  expect(savedPet().id).toBe('dropped');
   await picker(); // it opens again
+});
+
+test('an installed pet closed without Done: the saved pet is back, and the new one stays installed', async () => {
+  const p = await picker();
+  await stubDialogs(await zipFile('kept.zip', { id: 'kept', displayName: 'Kept' }));
+  await p.click('#install');
+  await expect.poll(shownPet).toBe('kept');
+  await closePicker();
+  await expect.poll(shownPet).toBe('dropped');
+  expect(savedPet().id).toBe('dropped');
+  expect(fs.existsSync(path.join(profile, 'pets', 'kept', 'pet.json'))).toBe(true);
 });
