@@ -76,7 +76,7 @@ Writing               reply text is streaming
   _Done when:_ tests cover three stages in 100ms showing only the first and last, and an end right after send still showing Reading for 600ms.
 - [x] **M2.7-2.4 Label and pill motion.** The new label slides up and the old one slides out (180ms); the pill's width follows the label (160 to 260 wide, 200ms, centered on the anchor). The pet follows the stage only through its rows: `thinking` (row 7) for Reading, Thinking and Writing, 2.6's `working` (row 1) for a tool. Instant with reduced motion. Copy the timings from the draft.
   _Done when:_ by hand the pill matches the draft, and with reduced motion the label swaps at once.
-- [ ] **M2.7-2.5 Smoke test.** Add `/stages` to `fake-claude.js` (prints init, a thinking block, a web-search tool start and result, then text, with short waits). `e2e/stages.spec.ts` checks the pill shows Reading your prompt, Thinking, Searching the web and Writing in that order, then the pill leaves `working`.
+- [x] **M2.7-2.5 Smoke test.** Add `/stages` to `fake-claude.js` (prints init, a thinking block, a web-search tool start and result, then text, with short waits). `e2e/stages.spec.ts` checks the pill shows Reading your prompt, Thinking, Searching the web and Writing in that order, then the pill leaves `working`.
   _Done when:_ the spec passes.
 
 ## Bullet 3: Finished card with only the newest reply
