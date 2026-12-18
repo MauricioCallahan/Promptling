@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nextStage, stageWidth, createToolCount } from './stage.js';
+import { nextStage, stageWidth, createToolCount, createStageClock } from './stage.js';
 
 test('send, then text, then end', () => {
   let s = nextStage(null, 'send');
@@ -90,4 +90,96 @@ test('a label holding <script> stays text', () => {
   const s = nextStage('Thinking', { tool: 'Using <script>alert(1)</script>' });
   assert.equal(s, 'Using <script>alert(1)</script>');
   assert.equal(nextStage('Thinking', { tool: '  ' }), 'Thinking');
+});
+
+// A fake clock: time moves only when the test says so, and timers fire in order.
+function fakeClock(minMs = 600) {
+  let t = 1000;
+  const timers: { at: number; fn: () => void; id: number }[] = [];
+  let next = 1;
+  const shown: (string | null)[] = [];
+  const clock = createStageClock({
+    minMs,
+    show: (l) => shown.push(l),
+    now: () => t,
+    setTimer: (fn, ms) => {
+      timers.push({ at: t + ms, fn, id: next });
+      return next++;
+    },
+    clearTimer: (id) => {
+      const i = timers.findIndex((x) => x.id === id);
+      if (i >= 0) timers.splice(i, 1);
+    },
+  });
+  const advance = (ms: number) => {
+    const to = t + ms;
+    for (;;) {
+      timers.sort((a, b) => a.at - b.at);
+      if (!timers.length || timers[0].at > to) break;
+      const x = timers.shift()!;
+      t = x.at;
+      x.fn();
+    }
+    t = to;
+  };
+  return { clock, shown, advance, timers };
+}
+
+test('clock: three stages within 100ms show only the first and the last', () => {
+  const { clock, shown, advance } = fakeClock();
+  clock.push('Reading your prompt');
+  advance(50);
+  clock.push('Thinking');
+  advance(50);
+  clock.push('Writing');
+  assert.deepEqual(shown, ['Reading your prompt']);
+  advance(499);
+  assert.deepEqual(shown, ['Reading your prompt']);
+  advance(1);
+  assert.deepEqual(shown, ['Reading your prompt', 'Writing']);
+});
+
+test('clock: an end right after send still shows Reading for 600ms', () => {
+  const { clock, shown, advance } = fakeClock();
+  clock.push('Reading your prompt');
+  advance(10);
+  clock.push(null);
+  advance(589);
+  assert.deepEqual(shown, ['Reading your prompt']);
+  advance(1);
+  assert.deepEqual(shown, ['Reading your prompt', null]);
+});
+
+test('clock: a stage that has had its time is replaced at once', () => {
+  const { clock, shown, advance } = fakeClock();
+  clock.push('Reading your prompt');
+  advance(700);
+  clock.push('Thinking');
+  assert.deepEqual(shown, ['Reading your prompt', 'Thinking']);
+  clock.push('Thinking'); // the same label again changes nothing
+  assert.equal(shown.length, 2);
+});
+
+test('clock: stop shows nothing more at once, and no timer fires later', () => {
+  const { clock, shown, advance, timers } = fakeClock();
+  clock.push('Reading your prompt');
+  advance(10);
+  clock.push('Thinking');
+  clock.push(null); // stop
+  clock.flush();
+  assert.deepEqual(shown, ['Reading your prompt', null]);
+  assert.equal(timers.length, 0);
+  advance(5000);
+  assert.deepEqual(shown, ['Reading your prompt', null]);
+});
+
+test('clock: a queued stage is dropped when the reply goes back to the shown one, and the next send shows at once', () => {
+  const { clock, shown, advance } = fakeClock();
+  clock.push('Reading your prompt');
+  advance(100);
+  clock.push(null);
+  advance(600);
+  assert.deepEqual(shown, ['Reading your prompt', null]);
+  clock.push('Reading your prompt'); // a new send after the pill left: no wait
+  assert.deepEqual(shown, ['Reading your prompt', null, 'Reading your prompt']);
 });

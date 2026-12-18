@@ -43,7 +43,7 @@ const sendSlow = async () => {
   await page.press('#input', 'Enter');
 };
 
-test('sending shows the stage pill: Thinking, then Writing, in the same 384 x 76 window', async () => {
+test('sending shows the stage pill: Reading your prompt, then Writing, in the same 384 x 76 window', async () => {
   expect(await mode()).toBe('collapsed');
   expect(Math.abs((await petGap()) - 20)).toBeLessThanOrEqual(1);
   await page.click('#new-chat');
@@ -51,7 +51,7 @@ test('sending shows the stage pill: Thinking, then Writing, in the same 384 x 76
   expect(Math.abs((await petGap()) - 12)).toBeLessThanOrEqual(1);
   await sendSlow();
   await expect.poll(mode).toBe('working');
-  await expect(page.locator('#stage-label')).toHaveText('Thinking');
+  await expect(page.locator('#stage-label')).toHaveText('Reading your prompt');
   await expect(page.locator('#stage-label')).toHaveText('Writing', { timeout: 10_000 });
   const w = await windows();
   expect(Math.abs(w.box.width - 384)).toBeLessThanOrEqual(1);

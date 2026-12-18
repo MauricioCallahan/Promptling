@@ -2,7 +2,7 @@ import DOMPurify from './vendor/purify.es.mjs';
 import { addCopyButtons, codeToCopy } from './codeBlocks.js';
 import { renderMarkdown } from './markdown.js';
 import { shouldStick } from './scroll.js';
-import { nextStage, stageWidth, createToolCount, type StageEvent } from './stage.js';
+import { nextStage, stageWidth, createToolCount, createStageClock, type StageEvent } from './stage.js';
 import { toolLabel } from './toolLabel.js';
 
 const purify = DOMPurify(window);
@@ -35,15 +35,37 @@ measure.setAttribute('aria-hidden', 'true');
 measure.style.cssText = 'position:absolute;top:0;left:0;visibility:hidden;white-space:nowrap;pointer-events:none;font-size:14px;font-weight:500';
 measure.style.fontFamily = getComputedStyle(label).fontFamily;
 document.body.appendChild(measure);
+let shownLabel: string | null = null; // what the pill shows now; the clock holds each label for at least 600ms
+let ending = false; // the reply has ended: leave working once the clock has shown null
+const clock = createStageClock({
+  minMs: 600,
+  now: () => Date.now(),
+  setTimer: (fn, ms) => window.setTimeout(fn, ms),
+  clearTimer: (t) => clearTimeout(t as number),
+  show(s) {
+    shownLabel = s;
+    label.textContent = s ?? '';
+    if (compact) live.textContent = s ?? ''; // the full box announces through #thinking
+    measure.textContent = s ?? '';
+    if (s) document.body.style.setProperty('--stage-w', `${stageWidth(measure.offsetWidth)}px`);
+    if (s === null) finishEnding();
+  },
+});
 function showStage(e: StageEvent): void {
+  if (e === 'send') ending = false; // a new reply cancels a pill that was waiting to leave
+  else if (stage === null) return; // a late text/tool/slow event after the end or Stop must not bring a stage back
   if (e === 'send' || e === 'end' || e === 'error' || e === 'stop') runningTools.clear();
   const s = nextStage(stage, e);
   if (s === stage) return;
   stage = s;
-  label.textContent = s ?? '';
-  if (compact) live.textContent = s ?? ''; // the full box announces through #thinking
-  measure.textContent = s ?? '';
-  if (s) document.body.style.setProperty('--stage-w', `${stageWidth(measure.offsetWidth)}px`);
+  clock.push(s);
+  if (e === 'stop' || e === 'error') clock.flush(); // these don't wait
+}
+// The end-of-reply mode change waits for the pill to show null (the last stage had its 600ms).
+function finishEnding(): void {
+  if (!ending || shownLabel !== null || stage !== null) return;
+  ending = false;
+  endWorking();
 }
 // Restarted by every chunk, so the note only shows while the reply is visibly stuck.
 function armSlow(): void {
@@ -271,9 +293,10 @@ pet.onReplyEnd(() => {
   flush();
   endTools();
   reply = null;
+  ending = true;
   showStage('end');
   setState('idle');
-  endWorking();
+  finishEnding(); // at once when the pill already shows nothing (after Stop); otherwise when the clock shows null
 });
 pet.onReplyError((error) => {
   flush();
@@ -293,9 +316,10 @@ pet.onReplyError((error) => {
     button.textContent = 'Retry';
     el.append(' ', button);
   }
+  ending = true;
   showStage('error');
   setState('error');
-  endWorking();
+  finishEnding();
 });
 
 // The reply ended or failed while the stage pill showed: the pill morphs into the chat box.

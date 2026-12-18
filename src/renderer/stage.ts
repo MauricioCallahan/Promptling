@@ -44,3 +44,53 @@ export function createToolCount(): { start(id: string): boolean; done(id: string
     clear: () => ids.clear(),
   };
 }
+
+// Keeps each stage on screen for at least minMs. push(label) shows it now if the current one has had its time, else
+// queues it (only the newest queued label is kept, the ones between are dropped). push(null) is the end of the reply:
+// it waits the same way, then show(null). flush() (Stop, an error) drops the wait and shows the newest at once.
+export interface StageClockOptions {
+  minMs: number;
+  show: (label: string | null) => void;
+  now: () => number;
+  setTimer: (fn: () => void, ms: number) => unknown;
+  clearTimer: (timer: unknown) => void;
+}
+export function createStageClock(o: StageClockOptions): { push(label: string | null): void; flush(): void; reset(): void } {
+  let shown: string | null = null; // what show() last got; null also before the first stage
+  let shownAt = 0;
+  let queued: { label: string | null } | null = null;
+  let timer: unknown = null;
+  const cancel = (): void => {
+    if (timer !== null) o.clearTimer(timer);
+    timer = null;
+  };
+  const display = (label: string | null): void => {
+    queued = null;
+    cancel();
+    if (label === shown) return; // already there: its time keeps counting
+    shown = label;
+    shownAt = o.now();
+    o.show(label);
+  };
+  return {
+    push(label) {
+      const waited = o.now() - shownAt;
+      if (shown === null || waited >= o.minMs) return display(label); // nothing to keep on screen, or it has had its time
+      queued = { label };
+      if (timer === null)
+        timer = o.setTimer(() => {
+          timer = null;
+          if (queued) display(queued.label);
+        }, o.minMs - waited);
+    },
+    flush() {
+      if (queued) display(queued.label);
+      else cancel();
+    },
+    reset() {
+      queued = null;
+      cancel();
+      shown = null;
+    },
+  };
+}
