@@ -500,10 +500,11 @@ async function openChat(id: string): Promise<void> {
 let petScan: PetScan = { pets: [], skipped: [] };
 let petSetting = { enabled: true, id: DEFAULT_PET_ID };
 let shownPet: Pet | undefined;
+let previewId: string | undefined; // the pet clicked in the open picker, shown but not saved until Done
 
-// Shows pet.id, or the built-in pet with the reason in the log. Before the pet window exists this only picks.
+// Shows the previewed pet, else pet.id, or the built-in pet with the reason in the log. Before the pet window exists this only picks.
 function showChosenPet(): void {
-  const { pet, reason } = pickPet(petScan, petSetting.id);
+  const { pet, reason } = pickPet(petScan, previewId ?? petSetting.id);
   if (reason) logPets(reason);
   shownPet = pet;
   setPet(pet);
@@ -532,12 +533,28 @@ export function togglePetHidden(): void {
 const pickerItems = (): PickerItem[] =>
   petScan.pets.map((p) => ({ id: p.manifest.id, displayName: p.manifest.displayName, url: sheetUrl(p), columns: COLUMNS, rows: p.rows, chosen: p === shownPet }));
 
-// From the picker: only an id that is in the list (the picker's id is already checked to be a safe name).
+// From the picker or an install: only an id that is in the list (the picker's id is already checked to be a safe name).
+// The pet is shown at once as a preview; only Done saves it (#14).
 function choosePetById(id: string): void {
   if (!petScan.pets.some((p) => p.manifest.id === id)) return;
-  savePetSetting({ id });
+  previewId = id;
   showChosenPet();
   pickerChanged();
+}
+
+// The picker's Done: saves the previewed pet, if it is still installed.
+function keepChosenPet(): void {
+  const id = previewId;
+  previewId = undefined;
+  if (id && petScan.pets.some((p) => p.manifest.id === id)) savePetSetting({ id });
+  showChosenPet();
+}
+
+// The picker closed any other way (X, quit): the saved pet comes back.
+function dropPetPreview(): void {
+  if (previewId === undefined) return;
+  previewId = undefined;
+  showChosenPet();
 }
 
 let installing = false;
@@ -748,7 +765,7 @@ if (!app.requestSingleInstanceLock()) {
     showChosenPet();
     win?.webContents.on('did-finish-load', pushToolsState);
     win?.webContents.once('did-finish-load', () => win && createPet(win, shownPet, petSetting.enabled, (p) => void installPetFromZip(p), (phase) => compact && dragBox(phase)));
-    initPicker({ list: pickerItems, choose: choosePetById, install: () => void installPetDialog(), drop: (p) => void installPetFromZip(p) });
+    initPicker({ list: pickerItems, choose: choosePetById, done: keepChosenPet, closed: dropPetPreview, install: () => void installPetDialog(), drop: (p) => void installPetFromZip(p) });
     createTray({
       toggle: toggleWindow,
       isVisible: () => !!win?.isVisible(),
@@ -780,12 +797,30 @@ if (!app.requestSingleInstanceLock()) {
     const { hotkey: saved } = loadSettings();
     registerHotkey(typeof saved === 'string' && saved ? saved : DEFAULT_HOTKEY);
   });
-  // Covers every quit path (tray menu, Windows shutdown), not just our own menu item.
-  app.on('before-quit', () => {
+  // Covers every quit path (tray menu, Windows shutdown), not just our own menu item. A running reply is stopped first
+  // (its claude process tree killed, so none outlives the app) and waited for, at most 3 s, so what it streamed is
+  // saved as on Stop; then the quit goes on.
+  let stopping = false;
+  app.on('before-quit', (e) => {
     isQuitting = true;
-    inflight?.abort(); // kills a running claude process so none outlives the app
+    if (inflight && !stopping) {
+      e.preventDefault();
+      stopping = true;
+      inflight.abort();
+      void Promise.race([running, new Promise((r) => setTimeout(r, 3000))]).finally(() => app.quit());
+      return;
+    }
+    inflight?.abort();
     approvalPipe.dispose();
     destroyTray();
   });
+  // Ctrl+C in the terminal or a closed console (npm run dev): quit the normal way. Without this Electron exits at once,
+  // the claude process keeps running and holds the profile, and the next launch is refused until it ends.
+  // The tree is killed right away (sync), before anything else can end the process.
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
+    process.on(sig, () => {
+      inflight?.abort();
+      app.quit();
+    });
   app.on('will-quit', () => globalShortcut.unregisterAll());
 }

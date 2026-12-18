@@ -20,7 +20,9 @@ test('WebFetch shows the site without www, and "a web page" for a bad url', () =
   for (const url of ['not a url', '', 5, undefined]) assert.equal(toolLabel('WebFetch', { url }).done, 'Read a web page');
 });
 test('an MCP tool shows the server and the tool in words', () => {
-  assert.deepEqual(toolLabel('mcp__github__list_issues', {}), { running: 'Github: list issues…', done: 'Github: list issues', failed: 'Github: list issues failed', ask: 'use Github: list issues' });
+  assert.deepEqual(toolLabel('mcp__github__list_issues', {}), { running: 'Github: list issues…', done: 'Github: list issues', failed: 'Github: list issues failed', ask: 'use Github: list issues', server: 'Github' });
+  assert.equal(toolLabel('mcp__claude_ai_Gmail__search_threads', {}).server, 'Gmail'); // the card's "Allow Gmail for this chat"
+  assert.equal(toolLabel('WebFetch', {}).server, undefined);
   assert.equal(toolLabel('mcp__claude_ai_Gmail__search_threads', {}).done, 'Gmail (claude.ai): search threads');
   assert.equal(toolLabel('mcp__claude_ai_Gmail__search_threads', {}).ask, 'use Gmail (claude.ai): search threads');
   assert.equal(toolLabel('mcp__claude_ai_Google_Drive__search', {}).done, 'Google Drive (claude.ai): search');

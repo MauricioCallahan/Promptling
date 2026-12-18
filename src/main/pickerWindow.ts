@@ -13,12 +13,21 @@ export interface PickerItem {
 
 // One picker at a time, module-level like the pet window.
 let picker: BrowserWindow | null = null;
+let onClosed: () => void = () => {};
 
 // Called once at startup. Only the picker page may list or choose, and only a valid id gets through.
-export function initPicker(a: { list(): PickerItem[]; choose(id: string): void; install(): void; drop(zipPath: string): void }): void {
+// done keeps the previewed pet; closed runs however the window closes (X, Done, quit), after done when it was Done.
+export function initPicker(a: { list(): PickerItem[]; choose(id: string): void; done(): void; closed(): void; install(): void; drop(zipPath: string): void }): void {
+  onClosed = a.closed;
   ipcMain.handle('picker:list', (e) => (e.sender === picker?.webContents ? a.list() : []));
   ipcMain.on('picker:choose', (e, id: unknown) => {
     if (e.sender === picker?.webContents && isPetId(id)) a.choose(id);
+  });
+  // Main closes the window, so the save always comes before 'closed' (a page that closed itself could lose the race).
+  ipcMain.on('picker:done', (e) => {
+    if (e.sender !== picker?.webContents) return;
+    a.done();
+    picker.close();
   });
   ipcMain.on('picker:drop', (e, zipPath: unknown) => {
     if (e.sender === picker?.webContents && typeof zipPath === 'string' && zipPath) a.drop(zipPath);
@@ -53,7 +62,10 @@ export function openPicker(): void {
   picker.loadFile(path.join(__dirname, '../renderer/picker.html'));
   picker.once('ready-to-show', () => picker?.show());
   picker.webContents.on('will-navigate', (e) => e.preventDefault()); // a file dropped on the window would replace the page
-  picker.on('closed', () => (picker = null));
+  picker.on('closed', () => {
+    picker = null;
+    onClosed();
+  });
 }
 
 // The list or the choice changed: the open picker redraws.

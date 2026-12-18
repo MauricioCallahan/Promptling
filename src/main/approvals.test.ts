@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import { ApprovalPipe, Approvals, DENIED, RULE_DENIED, STOPPED, TIMED_OUT, ruleFor, type Card } from './approvals';
+import { ApprovalPipe, Approvals, chatScope, DENIED, RULE_DENIED, STOPPED, TIMED_OUT, ruleFor, type Card } from './approvals';
 import type { Rules } from './settings';
 
 test('ruleFor: the web tools run by default, everything else asks', () => {
@@ -181,6 +181,37 @@ test('Allow for this chat lets the same tool through in that chat only, and forg
   } finally {
     pipe.dispose();
   }
+});
+
+test('Allow for this chat covers every tool of the same connector in that chat, but not a tool a rule denies', async () => {
+  const GMAIL = 'mcp__claude_ai_Gmail__';
+  const { pipe, approvals, shown, until, last } = await setup({ rules: { [`${GMAIL}send_message`]: 'deny' } });
+  try {
+    const s = approvals.begin('chat');
+    const first = request(pipe, s.env.PROMPTLING_TOKEN, `${GMAIL}search_threads`, 'ta');
+    await until(() => !!last());
+    approvals.answer(last()!.id, 'chat');
+    assert.deepEqual(await first, { allow: true });
+    const cards = shown.length;
+    assert.deepEqual(await request(pipe, s.env.PROMPTLING_TOKEN, `${GMAIL}get_thread`, 'tb'), { allow: true }); // no card
+    assert.deepEqual(await request(pipe, s.env.PROMPTLING_TOKEN, `${GMAIL}get_message`, 'tc'), { allow: true });
+    assert.equal(shown.length, cards);
+    assert.deepEqual(await request(pipe, s.env.PROMPTLING_TOKEN, `${GMAIL}send_message`, 'td'), { allow: false, message: RULE_DENIED });
+    const other = request(pipe, s.env.PROMPTLING_TOKEN, 'mcp__claude_ai_Google_Drive__search', 'te'); // another connector asks
+    await until(() => shown.length > cards && !!last());
+    assert.equal(last()?.toolName, 'mcp__claude_ai_Google_Drive__search');
+    s.end();
+    assert.equal(((await other) as { allow: boolean }).allow, false);
+  } finally {
+    pipe.dispose();
+  }
+});
+
+test('chatScope: an MCP tool is scoped to its server, a built-in tool to itself', () => {
+  assert.equal(chatScope('mcp__claude_ai_Gmail__search_threads'), 'mcp__claude_ai_Gmail');
+  assert.equal(chatScope('mcp__echo__echo__twice'), 'mcp__echo');
+  assert.equal(chatScope('Bash'), 'Bash');
+  assert.equal(chatScope('mcp__broken'), 'mcp__broken');
 });
 
 test('Allow for this chat also lets a waiting call of the same tool through', async () => {

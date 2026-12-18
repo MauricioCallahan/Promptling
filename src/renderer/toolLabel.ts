@@ -6,6 +6,7 @@ export interface ToolLabel {
   done: string;
   failed: string;
   ask: string;
+  server?: string; // an MCP tool's server or connector, for the card's "Allow Gmail for this chat"
 }
 
 const MAX = 60;
@@ -49,9 +50,10 @@ export function toolLabel(name: string, input: unknown): ToolLabel {
   const mcp = /^mcp__(.+?)__(.+)$/.exec(name);
   if (mcp) {
     const ai = /^claude_ai_(.+)$/.exec(mcp[1]);
-    const server = ai ? `${ai[1].replace(/_/g, ' ').trim()} (claude.ai)` : words(mcp[1]);
+    const name = ai ? ai[1].replace(/_/g, ' ').trim() : words(mcp[1]);
+    const server = ai ? `${name} (claude.ai)` : name;
     const label = short(`${server}: ${mcp[2].replace(/_/g, ' ').trim()}`);
-    return { running: `${label}…`, done: label, failed: `${label} failed`, ask: `use ${label}` };
+    return { running: `${label}…`, done: label, failed: `${label} failed`, ask: `use ${label}`, server: short(name) };
   }
   const tool = short(name);
   return { running: `Using ${tool}…`, done: `Used ${tool}`, failed: `${tool} failed`, ask: `use ${tool}` };

@@ -86,6 +86,7 @@ test('on by default: with no setting every connector is on and nothing is disall
 test('a connector tool asks first with its account in the title; Allow once runs it', async () => {
   await send('/approve mcp__claude_ai_Gmail__search_threads');
   await expect(page.locator('#approval-title')).toHaveText('Claude wants to use Gmail (claude.ai): search threads');
+  await expect(page.locator('#approval [data-answer="chat"]')).toHaveText('Allow Gmail for this chat'); // it covers every Gmail tool
   await page.locator('#approval [data-answer="once"]').click();
   await expect(lastReply().locator('.part')).toHaveText('mcp__claude_ai_Gmail__search_threads: ran');
   await idle();
