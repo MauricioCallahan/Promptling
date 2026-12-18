@@ -36,7 +36,11 @@ for (const compact of [false, true]) {
       await page.fill('#input', text);
       await page.press('#input', 'Enter');
     };
-    const idle = () => expect(page.locator('#send')).toHaveText('Send', { timeout: 30_000 });
+    // The reply has ended and, in the compact box, the stage pill has had its last 600ms and left.
+    const idle = async () => {
+      await expect(page.locator('#send')).toHaveText('Send', { timeout: 30_000 });
+      await expect.poll(() => page.evaluate(() => document.body.dataset.mode)).not.toBe('working');
+    };
 
     test('a search shows a running line, then a done line above the answer, while the pet works', async () => {
       await ask('/tool');
