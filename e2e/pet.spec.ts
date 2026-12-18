@@ -166,8 +166,10 @@ test.describe('the pet shows the stage only through its rows', () => {
         );
       });
     expect(await inspect()).toEqual({ text: '', ids: ['pet'] });
+    const row = () => app.windows().find((p) => p.url().endsWith('pet.html'))?.evaluate(() => document.getElementById('pet')!.dataset.row);
     await page.fill('#input', 'hello pet');
     await page.click('#send');
+    await expect.poll(row).toBe('7'); // the pet is on its thinking row: a reply is running
     expect(await inspect()).toEqual({ text: '', ids: ['pet'] });
   });
 });

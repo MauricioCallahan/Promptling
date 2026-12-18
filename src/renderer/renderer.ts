@@ -24,12 +24,14 @@ const THINKING = 'thinking…';
 const SLOW_MS = 60_000;
 let slow = 0;
 
-// The stage pill's label: only written when it changes, so a screen reader announces each stage once.
+// The stage pill's label: only written when it changes, so a screen reader announces each stage once. The visible label is
+// aria-hidden and #stage-live (always rendered) carries the announcement: text set in a still-hidden pill is not read.
 const label = document.getElementById('stage-label')!;
+const live = document.getElementById('stage-live')!;
 let stage: string | null = null;
 const measure = document.createElement('span'); // hidden twin of the label, to size the pill to it
 measure.setAttribute('aria-hidden', 'true');
-measure.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;pointer-events:none;font-size:14px;font-weight:500';
+measure.style.cssText = 'position:absolute;top:0;left:0;visibility:hidden;white-space:nowrap;pointer-events:none;font-size:14px;font-weight:500';
 measure.style.fontFamily = getComputedStyle(label).fontFamily;
 document.body.appendChild(measure);
 function showStage(e: StageEvent): void {
@@ -37,6 +39,7 @@ function showStage(e: StageEvent): void {
   if (s === stage) return;
   stage = s;
   label.textContent = s ?? '';
+  if (compact) live.textContent = s ?? ''; // the full box announces through #thinking
   measure.textContent = s ?? '';
   if (s) document.body.style.setProperty('--stage-w', `${stageWidth(measure.offsetWidth)}px`);
 }
@@ -45,7 +48,7 @@ function armSlow(): void {
   clearTimeout(slow);
   if (thinking.textContent !== THINKING) thinking.textContent = THINKING; // unchanged text must not be re-announced
   slow = window.setTimeout(() => {
-    if (compact) showStage('slow'); // the pill has room for a few words, not the long sentence
+    if (compact && mode === 'working') showStage('slow'); // the pill has room for a few words, not the long sentence
     else thinking.textContent = 'Still working, this one is taking a while…';
   }, SLOW_MS);
 }
@@ -81,9 +84,9 @@ form.addEventListener('submit', (e) => {
   if (!text) return;
   if (compact && mode === 'compose') resetChat(crypto.randomUUID()); // the new chat starts with its first message
   addMessage(text, 'user');
-  send(text);
   input.value = '';
   if (compact) setMode('working'); // the input morphs into the stage pill; the chat box opens when the reply ends
+  send(text);
 });
 stopButton.addEventListener('click', () => {
   showStage('stop');

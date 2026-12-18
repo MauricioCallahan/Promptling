@@ -53,11 +53,12 @@
         </form>
         <div id="stage" class="compact-only">
           <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span id="stage-label" aria-live="polite"></span>
+          <span id="stage-label" aria-hidden="true"></span>
           <button type="button" id="stop" aria-label="Stop">Stop</button>
         </div>
       </div>
     </div>
+    <span id="stage-live" class="sr-only" role="status" aria-live="polite"></span>
     <script type="module" src="renderer.js"></script>
   </body>
 </html>

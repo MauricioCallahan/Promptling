@@ -71,7 +71,22 @@ test('hiding and showing during a reply returns to the pill', async () => {
   await expect.poll(mode).toBe('working');
   await boxCall('hide');
   await boxCall('show');
+  await page.waitForTimeout(300); // box:restore travels over IPC: let it land before reading the mode
   expect(await mode()).toBe('working');
   await page.click('#stop');
   await expect.poll(mode).toBe('chat');
+});
+
+test('a reply that ends while the box is hidden opens the chat box when it is shown', async () => {
+  await page.keyboard.press('Escape');
+  await expect.poll(mode).toBe('collapsed');
+  await page.click('#new-chat');
+  await sendSlow();
+  await expect.poll(mode).toBe('working');
+  await boxCall('hide');
+  await expect(page.locator('#send')).toHaveText('Send', { timeout: 15_000 }); // the reply ended while hidden
+  await boxCall('show');
+  await page.waitForTimeout(300);
+  expect(await mode()).toBe('chat');
+  await expect(page.locator('#messages .msg.claude').last()).toContainText('word20');
 });
