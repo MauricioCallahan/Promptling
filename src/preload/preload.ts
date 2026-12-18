@@ -90,4 +90,7 @@ contextBridge.exposeInMainWorld('pet', {
   onCollapse: (cb: (instant: boolean) => void): void => {
     ipcRenderer.on('box:collapse', (_e, instant: boolean) => cb(instant === true));
   },
+  onRestore: (cb: () => void): void => {
+    ipcRenderer.on('box:restore', () => cb());
+  },
 });

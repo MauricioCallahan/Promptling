@@ -160,7 +160,8 @@ function createWindow(): void {
   w.on('blur', () => {
     if (mode !== 'collapsed') w.webContents.send('box:collapse', false);
   });
-  w.on('hide', () => w.webContents.send('box:collapse', true)); // so it always reopens as the bar, with no morph left to play
+  // The renderer picks what it reopens as: the pill if a reply is still running, otherwise the bar with no morph left to play.
+  w.on('hide', () => w.webContents.send('box:restore'));
 }
 
 // focus() alone does nothing while the window is hidden in the tray, so show first.
@@ -634,6 +635,7 @@ export function toggleWindow(): void {
 
 // The global hotkey. Visible but behind another app: bring it forward instead of hiding it.
 // Pressed again on the focused, collapsed compact bar: open the new chat input.
+// On a visible, focused box in `working` this hides it (toggleWindow) and the reply keeps running; showing it again returns to the pill.
 export function onHotkey(): void {
   if (win?.isVisible() && !win.isFocused()) showWindow();
   else if (compact && win?.isVisible() && mode === 'collapsed') win.webContents.send('chat:compose');

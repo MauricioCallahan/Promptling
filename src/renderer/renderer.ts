@@ -146,6 +146,7 @@ declare const pet: {
   dragBox(phase: 'start' | 'move' | 'end'): void;
   onCompose(cb: () => void): void;
   onCollapse(cb: (instant: boolean) => void): void;
+  onRestore(cb: () => void): void;
   onToolsState(cb: (state: ToolsState) => void): void;
   setToolOn(key: string, on: boolean): void;
 };
@@ -626,12 +627,16 @@ function compose(): void {
   pet.newChat();
   expand('compose');
 }
-// From main: a click outside the box (animated, like Esc), or the box was hidden (at once). The chat, its
-// messages and any unsent text stay.
+// From main: a click outside the box (animated, like Esc). The chat, its messages and any unsent text stay.
 pet.onCollapse((instant) => {
   if (!instant && mode === 'working') return; // the pill stays until the reply ends or Stop
   if (!instant && card) return; // a click elsewhere must not hide a card Claude is waiting on; Esc denies it
-  if (!instant) return collapse();
+  collapse();
+});
+// From main: the box was hidden. Working: stay on the pill, the reply keeps running (if it ends while hidden,
+// onReplyEnd has already moved to the chat box, so that is what shows). Any other mode collapses at once.
+pet.onRestore(() => {
+  if (mode === 'working') return;
   document.body.classList.add('instant');
   if (!chatsPanel.hidden) void showList(false);
   if (!toolsPanel.hidden) toolsOpen(false);
