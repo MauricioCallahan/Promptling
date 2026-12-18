@@ -797,12 +797,30 @@ if (!app.requestSingleInstanceLock()) {
     const { hotkey: saved } = loadSettings();
     registerHotkey(typeof saved === 'string' && saved ? saved : DEFAULT_HOTKEY);
   });
-  // Covers every quit path (tray menu, Windows shutdown), not just our own menu item.
-  app.on('before-quit', () => {
+  // Covers every quit path (tray menu, Windows shutdown), not just our own menu item. A running reply is stopped first
+  // (its claude process tree killed, so none outlives the app) and waited for, at most 3 s, so what it streamed is
+  // saved as on Stop; then the quit goes on.
+  let stopping = false;
+  app.on('before-quit', (e) => {
     isQuitting = true;
-    inflight?.abort(); // kills a running claude process so none outlives the app
+    if (inflight && !stopping) {
+      e.preventDefault();
+      stopping = true;
+      inflight.abort();
+      void Promise.race([running, new Promise((r) => setTimeout(r, 3000))]).finally(() => app.quit());
+      return;
+    }
+    inflight?.abort();
     approvalPipe.dispose();
     destroyTray();
   });
+  // Ctrl+C in the terminal or a closed console (npm run dev): quit the normal way. Without this Electron exits at once,
+  // the claude process keeps running and holds the profile, and the next launch is refused until it ends.
+  // The tree is killed right away (sync), before anything else can end the process.
+  for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
+    process.on(sig, () => {
+      inflight?.abort();
+      app.quit();
+    });
   app.on('will-quit', () => globalShortcut.unregisterAll());
 }

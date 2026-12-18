@@ -35,7 +35,7 @@ The choice is saved as `"approval"` (`"ask"`, `"auto"` or `"deny"`) under that c
 
 **Reload and a broken file.** If `mcp.json` has a mistake when you reload, a tray message shows the problem and the servers from the last good version stay in use. Fix the file and reload again.
 
-**The chat box indicator.** A small number next to the chat box header shows how many tools and connectors are on (the web tools that are ticked plus the connectors that are not switched off). Click it to see the list and tick or untick each one, with the same marks as the tray. Esc closes the list. With nothing on, the number is hidden. A connector that is on but shows ✕ or ! still counts.
+**The chat box indicator.** A small number next to the chat box header shows how many tools and connectors are on (the web tools that are ticked plus the connectors that are not switched off). Click it to see the list and tick or untick each one, with the same marks as the tray. Esc closes the list. With nothing on, the number is hidden. The compact bar has no indicator; use the tray menu there. A connector that is on but shows ✕ or ! still counts.
 
 **What runs where.** Servers from your `mcp.json` run on your PC, started by Promptling. Connectors from claude.ai run through your claude.ai account, and their sign-in stays with Claude Code, so Promptling can't sign you in to one. Connect it on claude.ai first and it appears here after a reload.
 
@@ -64,7 +64,7 @@ This uses GitHub's own hosted MCP server. Check [GitHub's server README](https:/
 
 3. Save, then choose **Tools and connectors → Reload connectors**. A message appears if the file has a mistake.
 4. Ask the pet something that needs GitHub, such as "list my open GitHub issues". After the first message, **github** in the menu shows ✓ if it connected.
-5. A card appears for the first GitHub tool Claude wants. Choose **Allow once**. To skip the card for the rest of the chat, choose **Allow for this chat** instead.
+5. A card appears for the first GitHub tool Claude wants. Choose **Allow once**. To skip the card for every GitHub tool for the rest of the chat, choose **Allow Github for this chat** instead (the button uses the name in `mcp.json`).
 
 If **github** shows ✕, check the token and look in `bridge.log`.
 
@@ -80,7 +80,7 @@ A few things follow from that:
 
 ## Tool approvals
 
-Web search and web fetch run without asking. Any other tool Claude wants to use in a pet chat shows a card above the input: **Allow once**, **Allow for this chat** (until Promptling quits) or **Deny**. Enter allows once and Esc denies. While a card is open the pet waits, and if the box is hidden a tray message says Claude is waiting. A card with no answer after 5 minutes is denied, as are open cards when you press Stop, start a new chat or quit. A tool you or a rule deny never fails the reply: Claude is told and carries on.
+Web search and web fetch run without asking. Any other tool Claude wants to use in a pet chat shows a card above the input: **Allow once**, **Allow for this chat** (until Promptling quits) or **Deny**. For a connector or MCP server the button names it, for example **Allow Gmail for this chat**, and it covers every tool of that connector, since one task often uses several (search, then read a thread). A `deny` rule for one of its tools still wins. Enter allows once and Esc denies. While a card is open the pet waits, and if the box is hidden a tray message says Claude is waiting. A card with no answer after 5 minutes is denied, as are open cards when you press Stop, start a new chat or quit. A tool you or a rule deny never fails the reply: Claude is told and carries on.
 
 Rules in `%APPDATA%\Promptling\settings.json` decide before any card shows. A rule is `"allow"`, `"ask"` or `"deny"`, for one tool or, with `mcp__<server>`, for every tool of an MCP server:
 

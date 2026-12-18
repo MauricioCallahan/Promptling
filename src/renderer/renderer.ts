@@ -261,6 +261,7 @@ const approvalCount = document.getElementById('approval-count')!;
 const approvalDetails = document.getElementById('approval-details')!;
 const approvalInput = document.getElementById('approval-input')!;
 const allowOnce = approval.querySelector<HTMLButtonElement>('[data-answer="once"]')!;
+const allowChat = approval.querySelector<HTMLButtonElement>('[data-answer="chat"]')!;
 let card: Card | null = null;
 const MAX_DETAILS = 4000;
 function inputText(input: unknown): string {
@@ -276,7 +277,10 @@ pet.onApproval((c) => {
   card = c;
   approval.hidden = !c;
   if (c) {
-    approvalTitle.textContent = `Claude wants to ${toolLabel(c.toolName, c.input).ask}`;
+    const label = toolLabel(c.toolName, c.input);
+    approvalTitle.textContent = `Claude wants to ${label.ask}`;
+    // An MCP tool's "for this chat" covers its whole server or connector, so the button names it.
+    allowChat.textContent = label.server ? `Allow ${label.server} for this chat` : 'Allow for this chat';
     approvalCount.textContent = c.total > 1 ? `${c.index} of ${c.total}` : '';
     if (fresh) {
       approvalInput.textContent = inputText(c.input);
@@ -407,7 +411,7 @@ chatsPanel.addEventListener('keydown', (e) => {
 
 // The tools indicator: the count of tools and connectors that are on, and a panel listing them with an On checkbox each.
 // Main sends the state and checks every change; the box can only switch a listed item on or off. Text only, no HTML.
-const toolsButtons = [document.getElementById('tools-button')!, document.getElementById('pill-tools')!];
+const toolsButtons = [document.getElementById('tools-button')!];
 const toolsPanel = document.getElementById('tools')!;
 const toolsList = document.getElementById('tools-list')!;
 let toolsFrom: Mode = 'collapsed';

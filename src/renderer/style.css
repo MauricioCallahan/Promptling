@@ -124,4 +124,3 @@ body.leaving :is(#messages, #thinking) { opacity: 0; }
 
 /* Compact: the count sits in the pill's top right corner; the panel opens in the grown box. */
 body[data-mode] #tools { top: 8px; }
-#pill-tools { position: absolute; display: flex; align-items: center; top: 2px; right: 6px; width: auto; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; }

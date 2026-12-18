@@ -114,6 +114,10 @@ test('Reset approvals for this chat: after Allow for this chat the card shows ag
   await expect(lastReply().locator('.part')).toHaveText(`${GMAIL_TOOL}: ran`);
   await expect(card()).toBeHidden();
   await idle();
+  await send('/approve mcp__claude_ai_Gmail__get_thread'); // another Gmail tool: the whole connector was allowed
+  await expect(lastReply().locator('.part')).toHaveText('mcp__claude_ai_Gmail__get_thread: ran');
+  await expect(card()).toBeHidden();
+  await idle();
 
   await call('resetChatApprovals');
   await send(`/approve ${GMAIL_TOOL}`);
@@ -227,7 +231,6 @@ test.describe('chat box indicator', () => {
     await call('setConnector', 'echo', false);
     await call('setConnector', DRIVE, false);
     await expect(button()).toBeHidden();
-    await expect(page.locator('#pill-tools')).toBeHidden();
     await call('setTool', 'webSearch', true);
     await expect(button()).toBeVisible();
     await expect(button()).toHaveText('1');

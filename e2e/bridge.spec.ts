@@ -36,14 +36,25 @@ async function hang(): Promise<number> {
   return pid;
 }
 
-test.beforeAll(async () => {
-  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-e2e-'));
-  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { compact: false } })); // these specs test the full box
+async function launch(): Promise<void> {
   const env = { ...process.env, PROMPTLING_CLAUDE: path.join(__dirname, 'fixtures', 'fake-claude.cmd') };
   delete (env as NodeJS.ProcessEnv).PROMPTLING_BRIDGE;
   app = await _electron.launch({ args: ['.', `--user-data-dir=${profile}`], env });
   page = await app.firstWindow();
   await expect(lastReply()).toHaveText(/Promptling/);
+}
+// Every saved reply's text, from every chat in the profile.
+const savedReplies = () =>
+  fs
+    .readdirSync(path.join(profile, 'chats'))
+    .flatMap((f) => JSON.parse(fs.readFileSync(path.join(profile, 'chats', f), 'utf8')) as { role: string; text: string }[])
+    .filter((m) => m.role === 'claude')
+    .map((m) => m.text);
+
+test.beforeAll(async () => {
+  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-e2e-'));
+  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { compact: false } })); // these specs test the full box
+  await launch();
 });
 test.afterAll(async () => {
   await app?.close().catch(() => {}); // the last test already quit the app
@@ -78,8 +89,25 @@ test('Stop ends the reply at once and kills the process', async () => {
   await expect.poll(() => alive(pid)).toBe(false);
 });
 
-test('quitting the app leaves no claude process behind', async () => {
+test('quitting the app leaves no claude process behind, and keeps what the reply streamed', async () => {
   const pid = await hang();
+  const closed = app.waitForEvent('close');
   await app.evaluate(({ app }) => app.quit()).catch(() => {}); // the connection drops as the app exits
   await expect.poll(() => alive(pid)).toBe(false);
+  await closed; // the app finished quitting, after saving
+  expect(savedReplies().some((t) => t.includes(`pid=${pid};`))).toBe(true);
+});
+
+// Ctrl+C in the terminal (npm run dev) reaches Electron as SIGINT. Windows can't send a real one from here, so the
+// spec emits it: the app must quit the normal way, kill the claude process and free the profile for the next launch.
+test('SIGINT quits the normal way: no claude process left, and the app launches again', async () => {
+  await launch();
+  const pid = await hang();
+  const closed = app.waitForEvent('close');
+  await app.evaluate(() => void process.emit('SIGINT')).catch(() => {});
+  await expect.poll(() => alive(pid)).toBe(false);
+  await closed; // the app finished quitting, after saving
+  expect(savedReplies().some((t) => t.includes(`pid=${pid};`))).toBe(true);
+  await launch(); // the single-instance lock is free
+  await app.evaluate(({ app }) => app.quit()).catch(() => {});
 });
