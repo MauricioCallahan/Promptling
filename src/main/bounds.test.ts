@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { anchorOnScreen, compactBounds, fitPosition, petPosition, roomForPet } from './bounds';
+import { anchorOnScreen, compactBounds, drawnTop, fitPosition, petPosition, roomForPet } from './bounds';
 
 const size = { width: 360, height: 480 };
 const main = { x: 0, y: 0, width: 1920, height: 1040 };
@@ -92,4 +92,21 @@ test('an anchor left on an unplugged monitor moves onto the nearest screen', () 
   const display = { bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: main };
   assert.deepEqual(anchorOnScreen({ cx: -960, bottom: 800 }, 384, display), { cx: 192, bottom: 800 });
   assert.deepEqual(anchorOnScreen({ cx: 960, bottom: -500 }, 384, display), { cx: 960, bottom: 0 });
+});
+
+test('drawnTop: 20 for the pill modes, 12 for the others, 0 with compact off', () => {
+  assert.equal(drawnTop('collapsed', true), 20);
+  assert.equal(drawnTop('working', true), 20);
+  assert.equal(drawnTop('compose', true), 12);
+  assert.equal(drawnTop('chat', true), 12);
+  for (const m of ['collapsed', 'working', 'compose', 'chat']) assert.equal(drawnTop(m, false), 0);
+});
+test('the pet bottom stands on the drawn top', () => {
+  assert.deepEqual(petPosition({ x: 500, y: 300, ...size }, pet, main, 20), { x: 632, y: 216 });
+  assert.deepEqual(petPosition({ x: 500, y: 300, ...size }, pet, main, 12), { x: 632, y: 208 });
+});
+test('an offset pet still clamps on screen', () => {
+  assert.deepEqual(petPosition({ x: 500, y: 50, ...size }, pet, main, 20), { x: 632, y: 0 });
+  assert.equal(petPosition({ x: -300, y: 300, ...size }, pet, main, 20).x, 0);
+  assert.equal(petPosition({ x: 500, y: 1100, ...size }, pet, main, 20).y, 936);
 });

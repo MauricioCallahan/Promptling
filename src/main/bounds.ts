@@ -23,12 +23,22 @@ export function fitPosition(
   };
 }
 
-// The pet stands centered on the box's top edge; clamped so a box dragged past an edge never hides it.
-export function petPosition(box: Rect, pet: { width: number; height: number }, area: Rect): { x: number; y: number } {
+// Where the drawn part starts inside the box window: the compact window's 12px margin (BAR_TOP), plus 8 in the pill
+// modes because the 44px pill sits at the bottom of the 52px slot (PILL_TOP). Compact off: the box fills the window.
+export const PILL_TOP = 20;
+export const BAR_TOP = 12;
+export function drawnTop(mode: string, compact: boolean): number {
+  if (!compact) return 0;
+  return mode === 'collapsed' || mode === 'working' ? PILL_TOP : BAR_TOP;
+}
+
+// The pet stands centered on the box, its bottom edge `top` below the window top (the drawn part's top);
+// clamped so a box dragged past an edge never hides it.
+export function petPosition(box: Rect, pet: { width: number; height: number }, area: Rect, top = 0): { x: number; y: number } {
   const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
   return {
     x: clamp(Math.round(box.x + (box.width - pet.width) / 2), area.x, area.x + area.width - pet.width),
-    y: clamp(box.y - pet.height, area.y, area.y + area.height - pet.height),
+    y: clamp(box.y + top - pet.height, area.y, area.y + area.height - pet.height),
   };
 }
 

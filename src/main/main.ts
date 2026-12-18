@@ -6,14 +6,14 @@ import os from 'node:os';
 import { FakeBridge, type Bridge } from './bridge';
 import { ClaudeBridge, findClaude, readMcpList, readVersion, type ClaudeAiArgs } from './claudeBridge';
 import { BridgeError, logLine, type ReplyError } from './errors';
-import { anchorOnScreen, compactBounds, fitPosition, type Rect } from './bounds';
+import { anchorOnScreen, compactBounds, drawnTop, fitPosition, type Rect } from './bounds';
 import { isWebUrl } from './links';
 import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, resolveServers, type McpServer, type McpStatus } from './mcpConfig';
 import { MODES, type Mode } from './modes';
 import { APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
 import { parseToolsAction, toolsMenu, toolsState, type ToolsMenuState } from './toolsMenu';
 import { ApprovalPipe, Approvals } from './approvals';
-import { createPet, PET_SIZE, playRow, setPet, setPetEnabled } from './petWindow';
+import { createPet, PET_SIZE, playRow, setPet, setPetEnabled, setPetTop } from './petWindow';
 import { createMood, STATE_ROW } from './petState';
 import { COLUMNS, sheetUrl, type Pet } from './petFormat';
 import { initPicker, openPicker, pickerChanged, pickerWindow, type PickerItem } from './pickerWindow';
@@ -48,6 +48,7 @@ let mode: Mode = 'collapsed'; // from the renderer's last box:fit
 let drawnHeight = BAR_HEIGHT; // chat mode: the box height the renderer asked for
 let anchor = { cx: 0, bottom: 0 }; // the window's bottom-center; only a drag moves it, never a clamp
 let boxRect: Rect | undefined; // the bounds last set, so a drag never reads back a drifted size
+let lastTop = 0; // the drawn top last given to the pet
 let firstFit = true; // the compact box shows once the renderer has drawn its first mode
 
 // Sizes the compact window for the mode from the anchor. Always setBounds with the size:
@@ -59,6 +60,9 @@ function fitBox(): void {
   anchor = anchorOnScreen(anchor, COMPACT_WIDTH, display); // a monitor unplugged since the last drag
   boxRect = compactBounds(anchor, { width: COMPACT_WIDTH, height }, PET_SIZE.height, display.workArea);
   win.setBounds(boxRect);
+  const t = drawnTop(mode, compact);
+  setPetTop(t, t > lastTop ? 250 : 0); // down only after the bar has finished shrinking (the 250ms morph)
+  lastTop = t;
 }
 
 // The box follows the cursor while the bar, the chat box or the pet is held; the renderers only say start/move/end.

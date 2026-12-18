@@ -11,11 +11,24 @@ let sprite: Pet | undefined;
 let shown = true; // pet.enabled: "Hide pet" in the tray turns it off
 let owner: BrowserWindow | null = null; // the chat box the pet stands on
 let ready = false; // the pet page has loaded and can take a sheet
+let top = 0; // where the drawn part starts inside the box window (see drawnTop)
+let moveTimer: ReturnType<typeof setTimeout> | undefined;
 let current = 0; // the row the pet state wants (see STATE_ROW)
 
 function place(box: BrowserWindow): void {
   const b = box.getBounds();
-  pet?.setBounds({ ...petPosition(b, PET_SIZE, screen.getDisplayMatching(b).workArea), ...PET_SIZE });
+  pet?.setBounds({ ...petPosition(b, PET_SIZE, screen.getDisplayMatching(b).workArea, top), ...PET_SIZE });
+}
+
+// Moves the pet to stand on a new drawn top, at once or after delayMs (a bar still shrinking); a newer call cancels a pending one.
+export function setPetTop(t: number, delayMs = 0): void {
+  clearTimeout(moveTimer);
+  const go = () => {
+    top = t;
+    if (owner) place(owner);
+  };
+  if (delayMs > 0) moveTimer = setTimeout(go, delayMs);
+  else go();
 }
 
 // Only once a drag or resize ends: moving the box inside Windows' drag loop makes it jitter.

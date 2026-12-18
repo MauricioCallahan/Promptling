@@ -141,6 +141,15 @@ test('a reply with a tool: thinking, working, thinking, replied', async () => {
   assert.deepEqual(played, ['thinking', 'working', 'thinking', 'replied']);
 });
 
+test('stage -> row: Thinking and Writing 7, a tool 1, end 3, stop 0', () => {
+  const rowAfter = (events: PetEvent[]) => STATE_ROW[events.reduce<PetState>(nextState, 'idle')];
+  assert.equal(rowAfter(['send']), 7); // Thinking
+  assert.equal(rowAfter(['send', 'tool', 'text']), 7); // Writing
+  assert.equal(rowAfter(['send', 'tool']), 1);
+  assert.equal(rowAfter(['send', 'end']), 3);
+  assert.equal(rowAfter(['send', 'tool', 'stop']), 0);
+});
+
 test('a new message cancels a pending settle', async () => {
   const { played, mood } = recorder();
   await reply(mood, 'first');
