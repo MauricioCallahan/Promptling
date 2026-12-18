@@ -26,15 +26,18 @@ let slow = 0;
 
 // The stage pill's label: only written when it changes, so a screen reader announces each stage once. The visible label is
 // aria-hidden and #stage-live (always rendered) carries the announcement: text set in a still-hidden pill is not read.
-const label = document.getElementById('stage-label')!;
+const stageBox = document.getElementById('stage-label')!; // holds two stacked spans for the slide
+const label = stageBox.querySelector<HTMLElement>('.now')!;
+const labelOld = stageBox.querySelector<HTMLElement>('.old')!;
 const live = document.getElementById('stage-live')!;
 let stage: string | null = null;
 const runningTools = createToolCount(); // ids of the tools running now: the pill leaves a tool step when the last is done
 const measure = document.createElement('span'); // hidden twin of the label, to size the pill to it
 measure.setAttribute('aria-hidden', 'true');
 measure.style.cssText = 'position:absolute;top:0;left:0;visibility:hidden;white-space:nowrap;pointer-events:none;font-size:14px;font-weight:500';
-measure.style.fontFamily = getComputedStyle(label).fontFamily;
+measure.style.fontFamily = getComputedStyle(stageBox).fontFamily;
 document.body.appendChild(measure);
+let oldTimer = 0; // the slid-out label leaves the DOM once its 180ms are over (also with reduced motion, where no animation runs)
 let shownLabel: string | null = null; // what the pill shows now; the clock holds each label for at least 600ms
 let ending = false; // the reply has ended: leave working once the clock has shown null
 const clock = createStageClock({
@@ -44,7 +47,19 @@ const clock = createStageClock({
   clearTimer: (t) => clearTimeout(t as number),
   show(s) {
     shownLabel = s;
-    label.textContent = s ?? '';
+    if (s !== null && label.textContent !== s) {
+      labelOld.textContent = label.textContent; // the old label slides out, the new one slides in
+      clearTimeout(oldTimer);
+      oldTimer = window.setTimeout(() => { labelOld.textContent = ''; }, 200);
+      label.textContent = s;
+      stageBox.classList.remove('swap');
+      void stageBox.offsetWidth; // forced reflow restarts the animation
+      stageBox.classList.add('swap');
+    } else if (s === null) {
+      label.textContent = '';
+      labelOld.textContent = '';
+      stageBox.classList.remove('swap');
+    }
     if (compact) live.textContent = s ?? ''; // the full box announces through #thinking
     measure.textContent = s ?? '';
     if (s) document.body.style.setProperty('--stage-w', `${stageWidth(measure.offsetWidth)}px`);

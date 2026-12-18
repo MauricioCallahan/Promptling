@@ -114,13 +114,21 @@ body[data-mode="collapsed"] #form,
 body[data-mode="working"] #form,
 body[data-mode]:not([data-mode="collapsed"]) .pill { opacity: 0; visibility: hidden; transition: opacity 100ms linear, visibility 0s 100ms; }
 /* Working: the input bar becomes the stage pill, centered in the same spot; its width follows the label (--stage-w). */
-body[data-mode="working"] #bar { width: var(--stage-w, 160px); height: var(--pill-h); border-radius: calc(var(--pill-h) / 2); background: var(--clay-surface); }
+body[data-mode="working"]:not([data-mode="collapsed"]) #bar { width: var(--stage-w, 160px); height: var(--pill-h); border-radius: calc(var(--pill-h) / 2); background: var(--clay-surface); }
 #stage { position: absolute; inset: 0; display: none; align-items: center; gap: 10px; padding: 0 8px 0 18px; color: var(--clay-ink); }
 body[data-mode] #stage { display: flex; }
 body[data-mode]:not([data-mode="working"]) #stage { opacity: 0; visibility: hidden; transition: opacity 100ms linear, visibility 0s 100ms; }
 .dots { display: flex; gap: 4px; flex: none; }
 .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--clay-accent); }
-#stage-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; color: var(--clay-ink); }
+#stage-label { position: relative; flex: 1; min-width: 0; height: 20px; overflow: hidden; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--clay-ink); }
+#stage-label span { position: absolute; inset: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#stage-label .old { opacity: 0; }
+/* A new label slides up from below while the old one slides up and out; the width follows (200ms) only while working. */
+#stage-label.swap .now { animation: stage-in 180ms var(--ease); }
+#stage-label.swap .old { animation: stage-out 180ms var(--ease); }
+@keyframes stage-in { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes stage-out { from { transform: none; opacity: 1; } to { transform: translateY(-100%); opacity: 0; } }
+body[data-mode="working"]:not([data-mode="collapsed"]) #bar { transition: width 200ms var(--ease), height var(--morph) var(--ease), border-radius var(--morph) var(--ease); }
 #stop { position: relative; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--clay-bubble); font-size: 0; cursor: pointer; }
 #stop::before { content: ''; position: absolute; left: 9px; top: 9px; width: 10px; height: 10px; background: var(--clay-ink); }
 #stop:hover { background: var(--clay-line); }

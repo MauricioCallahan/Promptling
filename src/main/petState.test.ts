@@ -158,3 +158,10 @@ test('a new message cancels a pending settle', async () => {
   await settled();
   assert.deepEqual(played, ['thinking', 'replied', 'thinking']);
 });
+
+test('a tool start plays the working row and the text after it the thinking row', () => {
+  assert.equal(nextState('thinking', 'tool'), 'working');
+  assert.equal(nextState('working', 'text'), 'thinking');
+  assert.equal(STATE_ROW.working, 1);
+  assert.equal(STATE_ROW.thinking, 7);
+});
