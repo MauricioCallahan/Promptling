@@ -50,6 +50,15 @@ export class FakeBridge implements Bridge {
   }
 
   async *send(_chatId: string, text: string, signal: AbortSignal): AsyncGenerator<string | ToolEvent> {
+    // "/slow" waits 1.5 s, then streams 20 words 100 ms apart, so each stage of the stage pill can be seen.
+    if (text.startsWith('/slow')) {
+      await sleep(1500, undefined, { signal });
+      for (let i = 1; i <= 20; i++) {
+        yield `word${i} `;
+        await sleep(100, undefined, { signal });
+      }
+      return;
+    }
     await sleep(this.waitMs(), undefined, { signal });
     // "/fail" exercises the error path without needing a real failure.
     if (text.startsWith('/fail')) throw new Error('Fake bridge failure (message started with /fail).');

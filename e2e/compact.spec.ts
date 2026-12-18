@@ -90,8 +90,11 @@ test.describe('the three states', () => {
 
   test('sending starts the chat and the window grows upward from the same bottom edge', async () => {
     await page.click('#new-chat');
-    await send('hi');
-    expect(await mode()).toBe('chat');
+    await page.fill('#input', 'hi');
+    await page.press('#input', 'Enter');
+    expect(await mode()).toBe('working'); // the stage pill first, the chat box once the reply ends
+    await expect(page.locator('#send')).toHaveText('Send', { timeout: 30_000 });
+    await expect.poll(mode).toBe('chat');
     await expect(page.locator('#messages .msg')).toHaveCount(2);
     await expect(page.locator('#input')).toHaveAttribute('placeholder', 'Reply…');
     await expect.poll(async () => (await windows()).box.height).toBeGreaterThan(76);
