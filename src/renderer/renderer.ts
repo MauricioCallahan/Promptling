@@ -2,7 +2,7 @@ import DOMPurify from './vendor/purify.es.mjs';
 import { addCopyButtons, codeToCopy } from './codeBlocks.js';
 import { renderMarkdown } from './markdown.js';
 import { shouldStick } from './scroll.js';
-import { nextStage, stageWidth, type StageEvent } from './stage.js';
+import { nextStage, stageWidth, createToolCount, type StageEvent } from './stage.js';
 import { toolLabel } from './toolLabel.js';
 
 const purify = DOMPurify(window);
@@ -29,12 +29,14 @@ let slow = 0;
 const label = document.getElementById('stage-label')!;
 const live = document.getElementById('stage-live')!;
 let stage: string | null = null;
+const runningTools = createToolCount(); // ids of the tools running now: the pill leaves a tool step when the last is done
 const measure = document.createElement('span'); // hidden twin of the label, to size the pill to it
 measure.setAttribute('aria-hidden', 'true');
 measure.style.cssText = 'position:absolute;top:0;left:0;visibility:hidden;white-space:nowrap;pointer-events:none;font-size:14px;font-weight:500';
 measure.style.fontFamily = getComputedStyle(label).fontFamily;
 document.body.appendChild(measure);
 function showStage(e: StageEvent): void {
+  if (e === 'send' || e === 'end' || e === 'error' || e === 'stop') runningTools.clear();
   const s = nextStage(stage, e);
   if (s === stage) return;
   stage = s;
@@ -138,6 +140,7 @@ declare const pet: {
   copyText(text: string): void;
   onReplyStart(cb: () => void): void;
   onReplyChunk(cb: (text: string) => void): void;
+  onReplyStage(cb: (stage: 'started' | 'thinking') => void): void;
   onReplyTool(cb: (event: ToolEvent) => void): void;
   onReplyEnd(cb: () => void): void;
   onApproval(cb: (card: Card | null) => void): void;
@@ -243,8 +246,13 @@ pet.onReplyChunk((text) => {
   frame ||= requestAnimationFrame(flush);
 });
 // A start shows the line at once; the same id again fills in its label, and a done event finishes it.
+pet.onReplyStage((s) => showStage(s));
 pet.onReplyTool((ev) => {
   flush(); // the text so far goes above the line
+  if ('tool' in ev) {
+    runningTools.start(ev.tool.id);
+    showStage({ tool: toolLabel(ev.tool.name, ev.tool.input).pill }); // an input update re-labels the same tool
+  } else if (runningTools.done(ev.toolDone.id)) showStage('toolDone');
   if (state === 'thinking') armSlow();
   growing(() => {
     if ('tool' in ev) {

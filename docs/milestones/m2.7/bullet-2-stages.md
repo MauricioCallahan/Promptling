@@ -129,7 +129,8 @@ The pill walks through the stages Claude goes through for a prompt, from the eve
       "files": [
         { "path": "src/renderer/stage.ts", "action": "edit", "anchor": "after nextStage()", "lines": "", "why": "createStageClock({ minMs, show, now, setTimer, clearTimer })" },
         { "path": "src/renderer/stage.test.ts", "action": "edit", "anchor": "end of file", "lines": "", "why": "fake clock cases" },
-        { "path": "src/renderer/renderer.ts", "action": "edit", "anchor": "showStage(), onReplyEnd, onReplyError", "lines": "", "why": "route labels through the clock; leave working only after it shows null" }
+        { "path": "src/renderer/renderer.ts", "action": "edit", "anchor": "showStage(), onReplyEnd, onReplyError", "lines": "", "why": "route labels through the clock; leave working only after it shows null" },
+        { "path": "e2e/stage-pill.spec.ts", "action": "edit", "anchor": "test('sending shows the stage pill...')", "lines": "", "why": "only if needed: since 2.2 the pill starts on 'Reading your prompt' (added 2026-12-18)" }
       ],
       "read_first": ["docs/milestones/m2.7/bullet-2-stages.md", "src/renderer/stage.ts", "src/renderer/renderer.ts"],
       "steps": [
