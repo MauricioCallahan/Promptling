@@ -6,11 +6,11 @@ Scope: visuals and behaviour of the compact box (`ui.compact` on) and the pet on
 
 Task IDs follow `M2.7-<bullet>.<task>`. One commit per task. Run the reviewer agent once after each bullet (see CLAUDE.md). Start after Milestone 2.6: the stage pill shows 2.6's tool steps (`toolLabel`, the `working` pet state and the tool events from M2.6-2).
 
-Look: the animated draft at https://claude.ai/artifact/GBDnJ9t2yjNfGE1bHuF5HX (timings) and the Figma section "M2.7 · Prompt flow (documentation)" in "ClaudePet-ChatBars" (colours, radii, type): https://www.figma.com/design/HTnMMqGS3EOUU6k7f6Qh57/ClaudePet-ChatBars?node-id=48-2.
+Look: the animated draft at https://claude.ai/artifact/GBDnJ9t2yjNfGE1bHuF5HX (timings), the Figma page "Promptling · Chat bars v2" (board `75:118`, Clay row) for the pill, input bar and chat box, and the Figma section "M2.7 · Prompt flow (documentation)" in "ClaudePet-ChatBars" (colours, radii, type): https://www.figma.com/design/HTnMMqGS3EOUU6k7f6Qh57/ClaudePet-ChatBars?node-id=48-2.
 
 The how is in `docs/milestones/m2.7/plan.md` (modes, morphs, sizes, palette, keys per mode, files per bullet). Read it before each bullet.
 
-**Done when** in the compact box you can type a prompt, see the input turn into a stage pill that says Thinking and then Writing (and "Searching the web" when web search is on), with the pet on its thinking or working row and no speech bubble or text on the pet; see a "Finished" card with only that reply; press Reply, send a follow-up into the same chat and get a new Finished card with only the new reply; and open View chat to see both messages and both replies.
+**Done when** in the compact box you can type a prompt, see the input turn into a stage pill that says Thinking and then Writing (and "Searching the web" when web search is on), with the pet on its thinking or working row and no speech bubble or text on the pet; see a "Finished" card with only that reply; press Reply, send a follow-up into the same chat and get a new Finished card with only the new reply; and open View chat to see both messages and both replies. The pet stands just above the drawn bar in every state, close but never overlapping it.
 
 The flow (pet always centered on top, no bubble on the pet in any state):
 
@@ -38,22 +38,26 @@ Sizes (drawn, without the 12px window margin): stage pill `auto x 44`, between 1
 
 ## Bullet 1: stage pill while Claude works
 
-Sending no longer grows the box into the transcript. The input morphs into a small pill that names what Claude is doing. Branch: `m2.7-1-stage-pill`.
+Sending no longer grows the box into the transcript. The input morphs into a small pill that names what Claude is doing, and the pet moves down to stand just above the bar. Branch: `m2.7-1-stage-pill`.
+
+Plan: docs/milestones/m2.7/bullet-1-stage-pill.md
 
 - [ ] **M2.7-1.1 Working mode.** Add `working` to `Mode`. In compact mode, sending from compose (or from the Reply input, bullet 4) sets `working` instead of `chat`; the text streams into `#messages` as today but stays hidden. `#bar` morphs from the `360 x 52` input to the stage pill in 250ms (same curve as 2.5; instant with reduced motion), with the input fading out and the pill's dots and label fading in. `box:fit('working', 0)` keeps the `384 x 76` window, and main accepts the new mode. Click-through stays on, with `#bar` as the only hit area.
   _Done when:_ sending in the compact box shows the pill in the same spot as the input, the window does not grow, and clicks next to the pill reach the window underneath.
 - [ ] **M2.7-1.2 Stage label.** A pure `stage.ts` module in the renderer: `nextStage(stage, event)` with events `send`, `text`, `end`, `error`, `stop`, returning `Thinking` after send and `Writing` once text streams. Bullet 2 adds the other stages. Labels are plain text, never HTML. The "Still working, this one is taking a while…" text after `SLOW_MS` moves into the pill as "Still thinking…".
   _Done when:_ `stage.test.ts` covers send → Thinking → Writing → end, stop and error, and the slow text.
-- [ ] **M2.7-1.3 Stop and leaving the pill.** The pill has a small Stop button (the existing `#send` Stop, drawn as a square; keeps its `Stop` text for screen readers and specs). Stop ends the reply as today and goes to `finished` with what was written so far, marked "Stopped". Esc or a click outside while working does nothing (the pill is already small); the hotkey hides the box and keeps the reply running, and showing it again reopens on the pill, or on the card if the reply ended while hidden.
-  _Done when:_ Stop during a long reply shows a "Stopped" card with the partial text, and hide → show during a reply returns to the pill.
-- [ ] **M2.7-1.4 Pet without bubbles.** The pet shows the stage only through its sprite rows: `thinking` (row 7) while Thinking and Writing, 2.6's `working` (row 1) while a tool runs, `replied` on Finished. No speech bubble, dots, `?` or text is drawn on or next to the pet in any mode; the stage lives only in the pill. The pill label is `aria-live="polite"` and announces only when the label changes.
-  _Done when:_ `petState` tests cover the stage → row mapping, and the pet window has no text or bubble element in any mode.
-- [ ] **M2.7-1.5 Smoke test.** `e2e/stage-pill.spec.ts` with compact on and the fake claude CLI: sending `/slow` (add it to `fake-claude.js`: wait, then stream text) shows the pill with Thinking, then Writing, the window stays `384 x 76`, `#messages` is not visible, and Stop gives the Stopped card. The old specs keep compact off and still pass.
+- [ ] **M2.7-1.3 Stop and leaving the pill.** The pill has a small Stop button (a new `#stop` in the pill, drawn as a square, with the text `Stop` for screen readers and specs; `#send` keeps its Send/Stop as today). Stop ends the reply as today and, until the Finished card exists (bullet 3), the pill grows into the chat box with what was written so far. Esc or a click outside while working does nothing (the pill is already small); the hotkey hides the box and keeps the reply running, and showing it again reopens on the pill, or on the chat box if the reply ended while hidden (main sends `box:restore` on hide instead of always collapsing).
+  _Done when:_ Stop during a long reply ends in the chat box with the partial text, and hide → show during a reply returns to the pill.
+- [ ] **M2.7-1.4 Pet without bubbles, closer to the bar.** The pet shows the stage only through its sprite rows: `thinking` (row 7) while Thinking and Writing, 2.6's `working` (row 1) while a tool runs, `replied` on Finished. No speech bubble, dots, `?` or text is drawn on or next to the pet in any mode; the stage lives only in the pill. The pill label is `aria-live="polite"` and announces only when the label changes. **New:** the pet stands just above the drawn bar instead of the window's top edge: its window's bottom goes on the top of what is drawn in each mode (`drawnTop(mode)` in `bounds.ts`: 20px into the window for the pill and the stage pill, 12px for the input and the taller modes), so only the sprite's own empty rows under its feet (about 12px for Pip, as in the v2 board) separate them, and it never overlaps the bar. It moves up at once and down only after the 250ms morph. Compact off is unchanged.
+  _Done when:_ `petState` tests cover the stage → row mapping, the pet window has no text or bubble element in any mode, `bounds` tests cover `drawnTop`, and by hand the pet stands about 12px above the pill, the input and the stage pill without touching them.
+- [ ] **M2.7-1.5 Smoke test.** `e2e/stage-pill.spec.ts` with compact on and the fake bridge: sending `/slow` (add it to `FakeBridge`: wait, then stream text slowly) shows the pill with Thinking, then Writing, the window stays `384 x 76`, `#messages` is not visible, Stop ends in the chat box, and the pet's bottom is at the drawn top in each mode. `compact.spec.ts` is updated where sending now shows the pill first; the other specs still pass.
   _Done when:_ the spec passes and `npm run e2e` is green.
 
 ## Bullet 2: working stages
 
 The pill walks through the stages Claude goes through for a prompt, from the events Claude Code already streams, so you can see where it is. Branch: `m2.7-2-stages`.
+
+Plan: docs/milestones/m2.7/bullet-2-stages.md
 
 Stages, in the order they usually come (any can repeat, a stage with no event is skipped):
 
@@ -64,15 +68,15 @@ Thinking              a thinking block is streaming, or nothing has been written
 Writing               reply text is streaming
 ```
 
-- [ ] **M2.7-2.1 Stage events from the bridge.** Extend `parseLine` in `claudeBridge.ts` to also return `{ stage: 'started' }` for the first `system` init line and `{ stage: 'thinking' }` for a `thinking` content block (with partial messages on), next to 2.6's `tool` / `toolDone` events. They reach the renderer over the same typed IPC as text chunks (update `FakeBridge`). Record real lines from Claude Code (a prompt that thinks, one that searches) as test fixtures.
+- [ ] **M2.7-2.1 Stage events from the bridge.** Extend `parseLine` in `claudeBridge.ts` to also return `{ stage: 'started' }` for the first `system` init line and `{ stage: 'thinking' }` for a `thinking` content block (with partial messages on), next to 2.6's `tool` / `toolDone` events. They reach the renderer over a new `reply:stage` channel next to `reply:chunk` and `reply:tool` (update `FakeBridge`). Record real lines from Claude Code (a prompt that thinks, one that searches) as test fixtures.
   _Done when:_ `claudeBridge.test.ts` covers the init line, a thinking block, a thinking block followed by text, and an unknown line staying `null`.
-- [ ] **M2.7-2.2 Full stage list.** Extend `stage.ts` with `started`, `thinking`, `tool(name, input)` and `toolDone`: send → Reading your prompt, started or thinking → Thinking, tool → the 2.6 `toolLabel`, toolDone → Thinking, text → Writing. A tool label is shortened to fit the 260px pill (ellipsis) and never rendered as HTML.
+- [ ] **M2.7-2.2 Full stage list.** Extend `stage.ts` with `started`, `thinking`, `tool(name, input)` and `toolDone`: send → Reading your prompt, started or thinking → Thinking, tool → a short 2.6 `toolLabel` (a new `pill` field, without the query), toolDone → Thinking, text → Writing. A tool label is shortened to fit the 260px pill (ellipsis) and never rendered as HTML.
   _Done when:_ `stage.test.ts` covers send → Reading → Thinking → Searching the web → Thinking → Writing → end, a long label, and a label holding `<script>`.
 - [ ] **M2.7-2.3 No flicker.** A stage stays on screen at least 600ms before the next one replaces it (queue the newest, drop the ones in between), so a fast reply doesn't flash four labels; `end` waits for the current stage's 600ms too. Pure `createStageClock({ minMs, show, now })` so it is tested with a fake clock.
   _Done when:_ tests cover three stages in 100ms showing only the first and last, and an end right after send still showing Reading for 600ms.
 - [ ] **M2.7-2.4 Label and pill motion.** The new label slides up and the old one slides out (180ms); the pill's width follows the label (160 to 260 wide, 200ms, centered on the anchor). The pet follows the stage only through its rows: `thinking` (row 7) for Reading, Thinking and Writing, 2.6's `working` (row 1) for a tool. Instant with reduced motion. Copy the timings from the draft.
   _Done when:_ by hand the pill matches the draft, and with reduced motion the label swaps at once.
-- [ ] **M2.7-2.5 Smoke test.** Add `/stages` to `fake-claude.js` (prints init, a thinking block, a web-search tool start and result, then text, with short waits). `e2e/stages.spec.ts` checks the pill shows Reading your prompt, Thinking, Searching the web and Writing in that order, then the Finished card.
+- [ ] **M2.7-2.5 Smoke test.** Add `/stages` to `fake-claude.js` (prints init, a thinking block, a web-search tool start and result, then text, with short waits). `e2e/stages.spec.ts` checks the pill shows Reading your prompt, Thinking, Searching the web and Writing in that order, then the pill leaves `working`.
   _Done when:_ the spec passes.
 
 ## Bullet 3: Finished card with only the newest reply
@@ -105,20 +109,22 @@ Each Finished card has a Reply button, and the loop repeats in the same conversa
 - [ ] **M2.7-4.5 Smoke test.** `e2e/reply-loop.spec.ts`: send, card, Reply, send, card; check the card shows only the second reply, the `/args` echo has `--resume` with the first session id, and the chat file holds both turns.
   _Done when:_ the spec passes.
 
-## Bullet 5: View chat and a smaller chat bar
+## Bullet 5: View chat, All chats and a smaller chat bar
 
-The full transcript lives only in View chat, and the bar's buttons and sizes match the new flow. Branch: `m2.7-5-view-chat`.
+The full transcript lives only in View chat, the right button on the pill opens the list of all chats, and the pill, input bar and chat box take the look of the Figma v2 board (Clay). Starts after bullets 3 and 4. Branch: `m2.7-5-view-chat`.
 
-- [ ] **M2.7-5.1 View chat and Chat history.** View chat on the card opens `chat` mode: the whole conversation, as today. The right icon on the collapsed pill becomes **Chat history** (tooltip "Chat history"): it morphs (225ms) into a new `history` mode, the M2 chat list restyled to the Figma frames: header with New chat, search, chats grouped Today / Yesterday / Earlier with title, one-line last reply and time, the current chat highlighted, a ⋯ per row for Rename and Delete, max 400 tall, and a "No chats yet" card with Start a chat when empty. Picking a chat opens it in View chat, whose header gets "‹ Chats" back to the list. Reopening from the tray's Recent chats also opens View chat. Nothing else in compact mode grows into the transcript; sending from compose or Reply never opens it.
-  _Done when:_ a three-turn chat done through Reply never shows an older message until View chat, which shows all six; Chat history lists it under Today, search finds it, and picking it opens View chat with ‹ Chats going back.
-- [ ] **M2.7-5.2 Replying inside View chat.** Sending from the input at the bottom of View chat stays in View chat and streams there as today (you asked to see the whole chat). Esc or a click outside from View chat goes back to the card if the chat has one, otherwise to the pill.
-  _Done when:_ a reply sent in View chat streams in View chat, and Esc returns to the newest card.
-- [ ] **M2.7-5.3 Chat bar buttons.** The pill keeps New chat (pencil) and gets a small dot on the Chat history icon when a reply finished while the box was hidden or collapsed; clicking the icon with the dot opens that Finished card instead of the history (the dot clears once you see the card). The card footer and View chat header use the same icons and labels ("View chat", "Reply", "New chat"), with `aria-label`s, and the `+` in the input keeps opening the Chats list.
-  _Done when:_ a reply that ends while collapsed shows the dot, and opening the card clears it.
-- [ ] **M2.7-5.4 Smaller sizes.** Tighten the compact styles to the Figma frames: message text 13px, card padding 10/12px, View chat capped at `400` instead of `480` (`MAX_BOX` in the renderer and the cap in main, kept in one place), and the stage pill width from its label. With `ui.compact` off nothing changes.
-  _Done when:_ View chat stops growing at 400, the full box with compact off is still 360x480, and `bounds` tests cover the new cap.
-- [ ] **M2.7-5.5 Smoke test.** `e2e/view-chat.spec.ts`: three turns through Reply, then View chat shows all of them and the window is at most `400 + 24` tall; Esc returns to the card; a reply while collapsed shows the dot.
-  _Done when:_ the spec passes, and a hand check with `npm run dev` matches the draft flow.
+Plan: docs/milestones/m2.7/bullet-5-view-chat.md
+
+- [ ] **M2.7-5.1 View chat.** View chat on the card opens `chat` mode: the whole conversation, scrolled to the newest message, with v2's header row (status dot, chat title, All chats, Collapse) and the Reply input at the bottom. Sending from it stays in View chat and streams there, with a small stage line under the reply. Esc, Collapse or a click outside go back to the card if the chat has one, otherwise to the pill. Reopening from the tray's Recent chats also opens View chat. Nothing else in compact mode grows into the transcript.
+  _Done when:_ a three-turn chat done through Reply never shows an older message until View chat, which shows all six; a reply sent in View chat streams there; and Esc returns to the newest card.
+- [ ] **M2.7-5.2 All chats list.** The right button on the pill (**All chats**) always opens a new `chats` mode (225ms morph): header "Chats" with New chat, search, chats grouped Today / Yesterday / Earlier with the title, one line of the last reply (stored as `preview` in `chats.json`, empty for old chats) and the time, the current chat highlighted, ✎ Rename and 🗑 Delete on hover, max 400 tall, and "No chats yet." with Start a chat when empty. Picking a chat opens it in View chat, whose All chats icon goes back to the list. Esc clears the search first, then collapses. `+` in the input keeps opening the list.
+  _Done when:_ `chats` tests cover the preview and the day groups, and the chat from 5.1 is listed under Today, search finds it, picking it opens View chat, and All chats goes back.
+- [ ] **M2.7-5.3 Pill buttons and the reply-ready dot.** The pill takes v2's icons (pencil for New chat, a list icon for All chats) with a custom "All chats" tooltip. A small accent dot on All chats shows when a reply finished while the box was hidden or collapsed; clicking it then opens that Finished card instead of the list, and seeing the card clears the dot. The card footer and View chat header use the same labels ("View chat", "Reply", "New chat", "All chats", "Collapse"), with `aria-label`s.
+  _Done when:_ a reply that ends while collapsed shows the dot, opening the card clears it, and without the dot the button opens the list.
+- [ ] **M2.7-5.4 Smaller sizes and the v2 bar.** View chat and the list capped at `400` instead of `480`, the card at `220`, in one per-mode constant in main with a matching one in the renderer (replacing `MAX_BOX`). The compact box takes the v2 Clay look: input placeholder "Ask Promptling…" (and "Reply…"), a "↵ send" hint, a 34px accent send button, message text 13px, View chat radius 26 with a 1px border, code blocks in the bubble colour. With `ui.compact` off nothing changes.
+  _Done when:_ View chat stops growing at 400, the full box with compact off is still 360x480, `bounds` tests cover the caps, and the pill, bar and chat box match the v2 Clay row.
+- [ ] **M2.7-5.5 Smoke test.** `e2e/view-chat.spec.ts`: three turns through Reply, then View chat shows all of them and the window is at most `400 + 24` tall; Esc returns to the card; the right button opens the list with the chat under Today, and picking it opens View chat; a reply while collapsed shows the dot.
+  _Done when:_ the spec passes, and a hand check with `npm run dev` matches the v2 board and the draft flow.
 
 ---
 
