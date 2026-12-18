@@ -1,5 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
+import type { Mode } from '../main/modes';
+
 type ReplyError = { message: string; link?: string; retry?: boolean };
 
 // Expose narrow callbacks only, never ipcRenderer itself.
@@ -66,7 +68,7 @@ contextBridge.exposeInMainWorld('pet', {
   },
   // Compact box (ui.compact): main sizes and moves the window, the renderer says what it needs.
   isCompact: (): Promise<boolean> => ipcRenderer.invoke('ui:compact'),
-  fitBox: (mode: 'collapsed' | 'compose' | 'chat', height: number): void => {
+  fitBox: (mode: Mode, height: number): void => {
     ipcRenderer.send('box:fit', mode, height);
   },
   setMouseInside: (inside: boolean): void => {

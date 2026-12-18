@@ -51,6 +51,11 @@
           <textarea id="input" rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
           <button type="submit" id="send">Send</button>
         </form>
+        <div id="stage" class="compact-only">
+          <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span id="stage-label" aria-live="polite"></span>
+          <button type="button" id="stop" aria-label="Stop">Stop</button>
+        </div>
       </div>
     </div>
     <script type="module" src="renderer.js"></script>

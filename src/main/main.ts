@@ -9,6 +9,7 @@ import { BridgeError, logLine, type ReplyError } from './errors';
 import { anchorOnScreen, compactBounds, fitPosition, type Rect } from './bounds';
 import { isWebUrl } from './links';
 import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, resolveServers, type McpServer, type McpStatus } from './mcpConfig';
+import { MODES, type Mode } from './modes';
 import { APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
 import { parseToolsAction, toolsMenu, toolsState, type ToolsMenuState } from './toolsMenu';
 import { ApprovalPipe, Approvals } from './approvals';
@@ -42,8 +43,6 @@ const FULL = { width: 360, height: 480 }; // the full box; settings.x/y is its t
 const MARGIN = 12;
 const BAR_HEIGHT = 52; // the compose bar; the collapsed pill sits at the bottom of the same window
 const COMPACT_WIDTH = FULL.width + 2 * MARGIN;
-const MODES = ['collapsed', 'compose', 'chat'] as const;
-type Mode = (typeof MODES)[number];
 let compact = false; // read once at startup, like the hotkey
 let mode: Mode = 'collapsed'; // from the renderer's last box:fit
 let drawnHeight = BAR_HEIGHT; // chat mode: the box height the renderer asked for

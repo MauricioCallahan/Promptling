@@ -11,6 +11,7 @@ const form = document.getElementById('form') as HTMLFormElement;
 const input = document.getElementById('input') as HTMLTextAreaElement;
 const thinking = document.getElementById('thinking')!;
 const sendButton = document.getElementById('send')!;
+const stopButton = document.getElementById('stop')!;
 const bar = document.getElementById('bar')!; // holds the form; in compact mode also the pill, and it morphs
 let chatId: string = crypto.randomUUID();
 let lastText = ''; // what Retry sends again
@@ -60,8 +61,9 @@ form.addEventListener('submit', (e) => {
   addMessage(text, 'user');
   send(text);
   input.value = '';
-  if (compact) setMode('chat');
+  if (compact) setMode('working'); // the input morphs into the stage pill; the chat box opens when the reply ends
 });
+stopButton.addEventListener('click', () => pet.stopReply()); // the pill's Stop, same path as the form's
 
 function send(text: string, retry = false): void {
   messages.querySelectorAll('button.retry').forEach((b) => b.remove()); // only the latest error can be retried
@@ -231,6 +233,7 @@ pet.onReplyEnd(() => {
   endTools();
   reply = null;
   setState('idle');
+  endWorking();
 });
 pet.onReplyError((error) => {
   flush();
@@ -251,7 +254,13 @@ pet.onReplyError((error) => {
     el.append(' ', button);
   }
   setState('error');
+  endWorking();
 });
+
+// The reply ended or failed while the stage pill showed: the pill morphs into the chat box.
+function endWorking(): void {
+  if (compact && mode === 'working') expand('chat');
+}
 
 // The approval card: a tool call waiting for an answer. Main sends the card to show (null for none) and checks every answer.
 // The tool name and input come from Claude: textContent only, never HTML.
@@ -524,10 +533,10 @@ pet.onChatDeleted((id) => {
 
 // Compact mode (ui.compact): the box is a bar in a transparent window that main sizes for the mode.
 // The window lets clicks through, except while the mouse is over the drawn part.
-type Mode = 'collapsed' | 'compose' | 'chat';
+type Mode = 'collapsed' | 'compose' | 'working' | 'chat';
 let compact = false;
 let mode: Mode = 'collapsed';
-const PLACEHOLDER: Record<Mode, string> = { collapsed: '', compose: 'Start new chat', chat: 'Reply…' };
+const PLACEHOLDER: Record<Mode, string> = { collapsed: '', compose: 'Start new chat', working: '', chat: 'Reply…' };
 const MAX_BOX = 480; // main caps the box at the full box's height
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let leaving = 0; // a pending chat → collapsed fade-out; any mode change cancels it
@@ -539,7 +548,7 @@ function setMode(m: Mode): void {
   mode = m;
   document.body.dataset.mode = m;
   input.placeholder = PLACEHOLDER[m];
-  if (m === 'collapsed') input.blur(); // keys must not type into the hidden input
+  if (m === 'collapsed' || m === 'working') input.blur(); // keys must not type into the hidden input
   fit();
   checkInside();
 }
@@ -591,6 +600,7 @@ function compose(): void {
 // From main: a click outside the box (animated, like Esc), or the box was hidden (at once). The chat, its
 // messages and any unsent text stay.
 pet.onCollapse((instant) => {
+  if (!instant && mode === 'working') return; // the pill stays until the reply ends or Stop
   if (!instant && card) return; // a click elsewhere must not hide a card Claude is waiting on; Esc denies it
   if (!instant) return collapse();
   document.body.classList.add('instant');
@@ -619,7 +629,7 @@ document.getElementById('view-chats')!.addEventListener('click', async () => {
   else openList();
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && compact && mode !== 'collapsed') collapse();
+  if (e.key === 'Escape' && compact && mode !== 'collapsed' && mode !== 'working') collapse();
 });
 let inside = false;
 let dragging = false;
