@@ -453,6 +453,11 @@ async function runReply(id: string, text: string): Promise<void> {
         mood.event('text');
         continue;
       }
+      // Stage events only move the pill; send() already set the pet's thinking row.
+      if ('stage' in ev) {
+        if (ev.stage === 'started' || ev.stage === 'thinking') send('reply:stage', ev.stage);
+        continue;
+      }
       send('reply:tool', ev);
       if ('tool' in ev) {
         const { name, input } = ev.tool;

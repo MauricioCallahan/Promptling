@@ -50,6 +50,11 @@ contextBridge.exposeInMainWorld('pet', {
   onReplyChunk: (cb: (text: string) => void): void => {
     ipcRenderer.on('reply:chunk', (_e, text: string) => cb(text));
   },
+  onReplyStage: (cb: (stage: 'started' | 'thinking') => void): void => {
+    ipcRenderer.on('reply:stage', (_e, stage: unknown) => {
+      if (stage === 'started' || stage === 'thinking') cb(stage);
+    });
+  },
   onReplyTool: (cb: (event: unknown) => void): void => {
     ipcRenderer.on('reply:tool', (_e, event: unknown) => cb(event));
   },

@@ -12,10 +12,13 @@ export interface ToolDone {
 // A tool started (or its input arrived), or it finished.
 export type ToolEvent = { tool: ToolUse } | { toolDone: ToolDone };
 
+// Claude Code started on the prompt, or began thinking.
+export type StageEvent = { stage: 'started' | 'thinking' };
+
 // What the app needs from a reply source. Milestone 2's real bridge (the claude CLI) implements this too.
 export interface Bridge {
   // Yields reply text as it streams in, and tool activity between it; aborting the signal ends the stream by throwing.
-  send(chatId: string, text: string, signal: AbortSignal): AsyncIterable<string | ToolEvent>;
+  send(chatId: string, text: string, signal: AbortSignal): AsyncIterable<string | ToolEvent | StageEvent>;
 }
 
 export interface FakeBridgeOptions {
@@ -49,7 +52,7 @@ export class FakeBridge implements Bridge {
     this.wordMs = wordMs;
   }
 
-  async *send(_chatId: string, text: string, signal: AbortSignal): AsyncGenerator<string | ToolEvent> {
+  async *send(_chatId: string, text: string, signal: AbortSignal): AsyncGenerator<string | ToolEvent | StageEvent> {
     // "/slow" waits 1.5 s, then streams 20 words 100 ms apart, so each stage of the stage pill can be seen.
     if (text.startsWith('/slow')) {
       await sleep(1500, undefined, { signal });
@@ -60,6 +63,7 @@ export class FakeBridge implements Bridge {
       return;
     }
     await sleep(this.waitMs(), undefined, { signal });
+    yield { stage: 'started' };
     // "/fail" exercises the error path without needing a real failure.
     if (text.startsWith('/fail')) throw new Error('Fake bridge failure (message started with /fail).');
     // "/tool <query>" runs a pretend web search first, to try the activity line without the CLI.

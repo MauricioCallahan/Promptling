@@ -73,7 +73,9 @@ The pill walks through the stages Claude goes through for a prompt, from the eve
         { "path": "src/main/claudeBridge.test.ts", "action": "edit", "anchor": "parseLine tests", "lines": "", "why": "init, thinking, thinking then text, redacted, unknown, fixtures" },
         { "path": "src/main/bridge.ts", "action": "edit", "anchor": "ToolEvent, Bridge, FakeBridge.send()", "lines": "L12-19, L53-55", "why": "StageEvent type; FakeBridge yields { stage: 'started' } after its wait" },
         { "path": "src/main/main.ts", "action": "edit", "anchor": "runReply() for-await loop", "lines": "L445-466", "why": "send reply:stage for stage events, no mood change" },
-        { "path": "src/preload/preload.ts", "action": "edit", "anchor": "onReplyTool", "lines": "L51-60", "why": "onReplyStage(cb) passing only 'started' | 'thinking'" }
+        { "path": "src/preload/preload.ts", "action": "edit", "anchor": "onReplyTool", "lines": "L51-60", "why": "onReplyStage(cb) passing only 'started' | 'thinking'" },
+        { "path": "src/main/bridge.test.ts", "action": "edit", "anchor": "FakeBridge tests, collect()", "lines": "", "why": "skip stage events in collect() and the abort loop; add a test that FakeBridge yields { stage: 'started' } first (added 2026-12-18, the first worker found it missing)" },
+        { "path": "src/main/petState.test.ts", "action": "edit", "anchor": "reply() helper", "lines": "L87-91", "why": "skip stage events like runReply does, so they don't play the working row" }
       ],
       "read_first": ["docs/milestones/m2.7/bullet-2-stages.md", "src/main/claudeBridge.ts", "src/main/bridge.ts", "src/main/main.ts"],
       "steps": [
@@ -149,14 +151,14 @@ The pill walks through the stages Claude goes through for a prompt, from the eve
       "wave": 4,
       "depends_on": ["M2.7-2.3"],
       "files": [
-        { "path": "src/renderer/index.html", "action": "edit", "anchor": "#stage-label", "lines": "", "why": "two stacked spans for the slide (the live region stays on the wrapper; the outgoing span is aria-hidden)" },
+        { "path": "src/renderer/index.html", "action": "edit", "anchor": "#stage-label", "lines": "", "why": "two stacked spans for the slide (#stage-label stays aria-hidden; the bullet 1 review moved announcements to the always-rendered #stage-live)" },
         { "path": "src/renderer/renderer.ts", "action": "edit", "anchor": "the clock's show()", "lines": "", "why": "swap spans and toggle the slide classes" },
         { "path": "src/renderer/style.css", "action": "edit", "anchor": "#stage rules from 1.1", "lines": "", "why": "180ms slide, 200ms width transition in working only" },
         { "path": "src/main/petState.test.ts", "action": "edit", "anchor": "end of file", "lines": "", "why": "tool start -> working row, done -> thinking row (confirm only)" }
       ],
       "read_first": ["docs/milestones/m2.7/bullet-2-stages.md", "docs/milestones/m2.7/plan.md (decision 3)", "src/renderer/style.css"],
       "steps": [
-        "Markup: <span id=\"stage-label\" aria-live=\"polite\"><span class=\"now\"></span><span class=\"old\" aria-hidden=\"true\"></span></span>. On a new label: old.textContent = now.textContent; now.textContent = label; restart the animation by toggling a class with a forced reflow.",
+        "Markup: <span id=\"stage-label\" aria-hidden=\"true\"><span class=\"now\"></span><span class=\"old\"></span></span> (announcements stay on #stage-live). On a new label: old.textContent = now.textContent; now.textContent = label; restart the animation by toggling a class with a forced reflow.",
         "CSS: .now animates from translateY(100%) opacity 0 to 0/1; .old from 0/1 to translateY(-100%)/0; 180ms var(--ease). body[data-mode=\"working\"] #bar adds width 200ms var(--ease) to its transition list.",
         "npm test; check by hand against the draft and with reduced motion."
       ],

@@ -86,6 +86,7 @@ async function reply(mood: ReturnType<typeof createMood>, text: string, stop = f
   try {
     for await (const ev of bridge.send('c', text, ac.signal)) {
       if (stop) ac.abort();
+      if (typeof ev === 'object' && 'stage' in ev) continue; // like runReply: a stage only moves the pill
       // Like runReply: a tool start works, its done (the only tool) or the next text goes back to thinking.
       mood.event(typeof ev === 'string' || 'toolDone' in ev ? 'text' : 'tool');
     }

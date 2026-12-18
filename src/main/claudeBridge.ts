@@ -2,7 +2,7 @@ import { execFile, spawn, spawnSync, type ChildProcess, type ChildProcessWithout
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
-import type { Bridge, ToolDone, ToolEvent, ToolUse } from './bridge';
+import type { Bridge, ToolDone, StageEvent, ToolEvent, ToolUse } from './bridge';
 import { isSessionId, type Mode } from './chats';
 import { BridgeError, deniedMessage, describe, toBridgeError, type ErrorCase } from './errors';
 import { ruleFor, type ApprovalHost } from './approvals';
@@ -49,6 +49,7 @@ export function readMcpList(exe: string, cwd: string, timeout = 30_000): Promise
 }
 
 export interface BridgeEvent {
+  stage?: 'started' | 'thinking'; // Claude Code has started on the prompt (init line) / began a thinking block
   chunk?: string;
   tools?: ToolUse[]; // one message can start two tools at once
   done?: ToolDone[];
@@ -76,12 +77,15 @@ export function parseLine(line: string): BridgeEvent | null {
   const sessionId = typeof v.session_id === 'string' ? v.session_id : undefined;
   if (v.type === 'system' && v.subtype === 'init') {
     const mcp = parseMcpStatus(v);
-    return sessionId || mcp ? { ...(sessionId ? { sessionId } : {}), ...(mcp ? { mcp } : {}) } : null;
+    return { stage: 'started', ...(sessionId ? { sessionId } : {}), ...(mcp ? { mcp } : {}) };
   }
   // error_status is null when no HTTP response came back; a status (429, 529) is the API, not the network.
   // attempt restarts for every request, so blips in different requests never add up.
   if (v.type === 'system' && v.subtype === 'api_retry') return v.error_status === null && typeof v.attempt === 'number' ? { offline: v.attempt } : null;
   if (v.type === 'stream_event') {
+    // Only the start of a thinking block counts; nothing of the thinking text is read.
+    const blockType = v.event?.content_block?.type;
+    if (v.event?.type === 'content_block_start' && (blockType === 'thinking' || blockType === 'redacted_thinking')) return { stage: 'thinking' };
     // Shown as soon as Claude starts writing the call; its input is still empty here.
     if (v.event?.type === 'content_block_start' && v.event.content_block?.type === 'tool_use') {
       const tool = toolUse(v.event.content_block);
@@ -260,7 +264,7 @@ const OFFLINE_RETRIES = 3;
 export class ClaudeBridge implements Bridge {
   constructor(private opts: ClaudeBridgeOptions) {}
 
-  async *send(chatId: string, text: string, signal: AbortSignal): AsyncGenerator<string | ToolEvent> {
+  async *send(chatId: string, text: string, signal: AbortSignal): AsyncGenerator<string | ToolEvent | StageEvent> {
     signal.throwIfAborted();
     const exe = this.opts.exe();
     if (!exe) throw new BridgeError(describe('not-installed', 'Claude Code is not installed.'));
@@ -331,6 +335,7 @@ export class ClaudeBridge implements Bridge {
         if (ev?.resetsAt) resetsAt = ev.resetsAt;
         if (ev?.sessionId) this.opts.sessions.set(chatId, ev.sessionId);
         if (ev?.mcp && mode === 'chat') this.opts.onMcpStatus?.(ev.mcp); // code mode lists the user's own servers, not ours
+        if (ev?.stage) yield { stage: ev.stage };
         for (const tool of ev?.tools ?? []) yield { tool };
         for (const toolDone of ev?.done ?? []) yield { toolDone };
         if (ev?.chunk) yield ev.chunk;

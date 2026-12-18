@@ -4,9 +4,13 @@ import { FakeBridge } from './bridge';
 
 const fast = () => new FakeBridge({ waitMs: () => 0, wordMs: 0 });
 
+// Collects what a reply says and does; stage events are skipped (they have their own test).
 async function collect<T>(it: AsyncIterable<T>): Promise<T[]> {
   const out: T[] = [];
-  for await (const c of it) out.push(c);
+  for await (const c of it) {
+    if (typeof c === 'object' && c !== null && 'stage' in c) continue;
+    out.push(c);
+  }
   return out;
 }
 
@@ -14,6 +18,12 @@ test('FakeBridge streams the echo word by word', async () => {
   const chunks = await collect(fast().send('c', 'hello there friend', new AbortController().signal));
   assert.equal(chunks.length, 3);
   assert.equal(chunks.join(''), 'hello there friend');
+});
+test('FakeBridge yields { stage: started } first', async () => {
+  const it = fast().send('c', 'hello there', new AbortController().signal)[Symbol.asyncIterator]();
+  assert.deepEqual((await it.next()).value, { stage: 'started' });
+  assert.equal((await it.next()).value, 'hello ');
+  await it.return?.(undefined);
 });
 test('FakeBridge throws for /fail', async () => {
   await assert.rejects(collect(fast().send('c', '/fail now', new AbortController().signal)), /Fake bridge failure/);
@@ -34,6 +44,7 @@ test('FakeBridge stops when aborted mid-stream', async () => {
   const seen: unknown[] = [];
   await assert.rejects(async () => {
     for await (const c of bridge.send('c', 'one two three', ac.signal)) {
+      if (typeof c === 'object' && 'stage' in c) continue;
       seen.push(c);
       ac.abort();
     }
