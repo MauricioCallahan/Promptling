@@ -2,6 +2,7 @@ import DOMPurify from './vendor/purify.es.mjs';
 import { addCopyButtons, codeToCopy } from './codeBlocks.js';
 import { renderMarkdown } from './markdown.js';
 import { shouldStick } from './scroll.js';
+import { nextStage, stageWidth, type StageEvent } from './stage.js';
 import { toolLabel } from './toolLabel.js';
 
 const purify = DOMPurify(window);
@@ -22,11 +23,31 @@ let state: State = 'idle';
 const THINKING = 'thinking…';
 const SLOW_MS = 60_000;
 let slow = 0;
+
+// The stage pill's label: only written when it changes, so a screen reader announces each stage once.
+const label = document.getElementById('stage-label')!;
+let stage: string | null = null;
+const measure = document.createElement('span'); // hidden twin of the label, to size the pill to it
+measure.setAttribute('aria-hidden', 'true');
+measure.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;pointer-events:none;font-size:14px;font-weight:500';
+measure.style.fontFamily = getComputedStyle(label).fontFamily;
+document.body.appendChild(measure);
+function showStage(e: StageEvent): void {
+  const s = nextStage(stage, e);
+  if (s === stage) return;
+  stage = s;
+  label.textContent = s ?? '';
+  measure.textContent = s ?? '';
+  if (s) document.body.style.setProperty('--stage-w', `${stageWidth(measure.offsetWidth)}px`);
+}
 // Restarted by every chunk, so the note only shows while the reply is visibly stuck.
 function armSlow(): void {
   clearTimeout(slow);
   if (thinking.textContent !== THINKING) thinking.textContent = THINKING; // unchanged text must not be re-announced
-  slow = window.setTimeout(() => (thinking.textContent = 'Still working, this one is taking a while…'), SLOW_MS);
+  slow = window.setTimeout(() => {
+    if (compact) showStage('slow'); // the pill has room for a few words, not the long sentence
+    else thinking.textContent = 'Still working, this one is taking a while…';
+  }, SLOW_MS);
 }
 function setState(s: State): void {
   state = s;
@@ -52,6 +73,7 @@ function addMessage(text: string, who: 'user' | 'claude', scroll = true, at = Da
 form.addEventListener('submit', (e) => {
   e.preventDefault();
   if (state === 'thinking') {
+    showStage('stop');
     pet.stopReply(); // the button reads Stop while a reply is running
     return;
   }
@@ -63,12 +85,16 @@ form.addEventListener('submit', (e) => {
   input.value = '';
   if (compact) setMode('working'); // the input morphs into the stage pill; the chat box opens when the reply ends
 });
-stopButton.addEventListener('click', () => pet.stopReply()); // the pill's Stop, same path as the form's
+stopButton.addEventListener('click', () => {
+  showStage('stop');
+  pet.stopReply();
+}); // the pill's Stop, same path as the form's
 
 function send(text: string, retry = false): void {
   messages.querySelectorAll('button.retry').forEach((b) => b.remove()); // only the latest error can be retried
   lastText = text;
   pet.sendMessage(chatId, text, retry);
+  showStage('send');
   setState('thinking'); // main answers with reply:start/chunk/end
 }
 
@@ -208,6 +234,7 @@ function dropReply(): void {
 pet.onReplyStart(() => setState('thinking'));
 pet.onReplyChunk((text) => {
   pending += text;
+  showStage('text');
   if (state === 'thinking') armSlow();
   frame ||= requestAnimationFrame(flush);
 });
@@ -232,6 +259,7 @@ pet.onReplyEnd(() => {
   flush();
   endTools();
   reply = null;
+  showStage('end');
   setState('idle');
   endWorking();
 });
@@ -253,6 +281,7 @@ pet.onReplyError((error) => {
     button.textContent = 'Retry';
     el.append(' ', button);
   }
+  showStage('error');
   setState('error');
   endWorking();
 });
