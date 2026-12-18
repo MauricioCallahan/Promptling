@@ -1,6 +1,7 @@
 import { app, Menu, Tray } from 'electron';
 import path from 'node:path';
 import type { Chat } from './chats';
+import type { ToolsMenuItem } from './toolsMenu';
 
 export interface TrayActions {
   toggle(): void;
@@ -9,11 +10,26 @@ export interface TrayActions {
   newChat(): void;
   recent(): Chat[];
   openChat(id: string): void;
+  choosePet(): void;
+  installPet(): void;
+  isPetHidden(): boolean;
+  togglePetHidden(): void;
+  refreshPets(): void;
+  toolsMenu(): ToolsMenuItem[];
+  onToolsAction(id: string): void;
 }
 
 // Module-level so the Tray is not garbage-collected (the icon would vanish).
 let tray: Tray | null = null;
 let actions: TrayActions;
+
+// The plain-data submenu from toolsMenu.ts as a real one; every item with an action id calls main.
+const toTemplate = (items: ToolsMenuItem[]): Electron.MenuItemConstructorOptions[] =>
+  items.map(({ action, submenu, ...item }) => ({
+    ...item,
+    ...(submenu ? { submenu: toTemplate(submenu) } : {}),
+    ...(action ? { click: () => actions.onToolsAction(action) } : {}),
+  }));
 
 // Rebuild whenever state the menu shows changes (window visibility, chat list).
 export function refreshTray(): void {
@@ -34,6 +50,17 @@ export function refreshTray(): void {
             }))
           : [{ label: 'No recent chats', enabled: false }],
       },
+      {
+        label: 'Pet',
+        submenu: [
+          { label: 'Choose pet…', click: actions.choosePet },
+          { label: 'Install pet from zip…', click: actions.installPet },
+          { label: 'Hide pet', type: 'checkbox', checked: actions.isPetHidden(), click: actions.togglePetHidden },
+          { type: 'separator' },
+          { label: 'Refresh pets', click: actions.refreshPets },
+        ],
+      },
+      { label: 'Tools and connectors', submenu: toTemplate(actions.toolsMenu()) },
       { type: 'separator' },
       { label: 'Quit', click: () => app.quit() },
     ]),

@@ -1,0 +1,6 @@
+{
+  "id": "wrong-size",
+  "displayName": "Test wrong-size",
+  "description": "Promptling test pet",
+  "spritesheetPath": "spritesheet.png"
+}

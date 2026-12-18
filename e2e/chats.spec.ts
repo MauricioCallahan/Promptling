@@ -15,11 +15,11 @@ const idle = () => expect(page.locator('#send')).toHaveText('Send', { timeout: 3
 const readJson = (...p: string[]) => JSON.parse(fs.readFileSync(path.join(profile, ...p), 'utf8'));
 
 async function launch(): Promise<void> {
-  const env = { ...process.env, CLAUDEPET_CLAUDE: path.join(__dirname, 'fixtures', 'fake-claude.cmd'), CLAUDE_CONFIG_DIR: path.join(profile, 'claude') };
-  delete (env as NodeJS.ProcessEnv).CLAUDEPET_BRIDGE;
+  const env = { ...process.env, PROMPTLING_CLAUDE: path.join(__dirname, 'fixtures', 'fake-claude.cmd'), CLAUDE_CONFIG_DIR: path.join(profile, 'claude') };
+  delete (env as NodeJS.ProcessEnv).PROMPTLING_BRIDGE;
   app = await _electron.launch({ args: ['.', `--user-data-dir=${profile}`], env });
   page = await app.firstWindow();
-  await expect(lastReply()).toHaveText(/ClaudePet/);
+  await expect(lastReply()).toHaveText(/Promptling/);
 }
 async function send(text: string): Promise<void> {
   await page.fill('#input', text);
@@ -28,7 +28,8 @@ async function send(text: string): Promise<void> {
 }
 
 test.beforeAll(async () => {
-  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'claudepet-e2e-'));
+  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-e2e-'));
+  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { compact: false } })); // these specs test the full box
   await launch();
 });
 test.afterAll(async () => {
@@ -109,7 +110,7 @@ test('rename and delete update the list, the store and Claude Code transcript', 
 
   // It was the open chat, so the box starts a new one.
   await expect(page.locator('#chats')).toBeHidden();
-  await expect(page.locator('#messages .msg')).toHaveText(["Hi, I'm ClaudePet."]);
+  await expect(page.locator('#messages .msg')).toHaveText(["Hi, I'm Promptling."]);
   expect(readJson('chats.json').map((c: { title: string }) => c.title)).toEqual(['second chat']);
   expect(fs.existsSync(path.join(profile, 'chats', `${chat.id}.json`))).toBe(false);
   expect(fs.existsSync(transcript)).toBe(false);

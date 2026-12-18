@@ -1,7 +1,9 @@
 import test from 'node:test';
+import fs from 'node:fs';
+import os from 'node:os';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { isChatId, makeTitle, matches, parseChats, parseMessages, recent, rename, setSession, transcriptPath, upsert } from './chats';
+import { appendTo, isChatId, makeTitle, matches, parseChats, parseMessages, recent, rename, setSession, transcriptPath, upsert } from './chats';
 
 test('parseChats keeps valid entries and drops malformed ones', () => {
   const text = JSON.stringify([{ id: 'a', title: 't', updatedAt: 1 }, { id: 2 }, null, 'x']);
@@ -55,6 +57,21 @@ test('parseMessages keeps valid messages and falls back to [] for a corrupt file
   assert.deepEqual(parseMessages(text), [ok]);
   for (const bad of ['', '{"a":', 'null', '{}']) assert.deepEqual(parseMessages(bad), []);
 });
+test('parseMessages keeps valid saved tools and drops bad ones, never the message', () => {
+  const tool = { name: 'WebSearch', input: { query: 'x' }, at: 3, isError: false };
+  const text = JSON.stringify([
+    { role: 'claude', text: 'abc def', at: 1, tools: [tool, { name: 5, at: 0, isError: false }, { name: 'X', at: -1, isError: false }, { name: 'X', at: 1.5, isError: false }, { name: 'X', at: 0 }, null] },
+    { role: 'claude', text: 'b', at: 2, tools: 'nope' },
+    { role: 'claude', text: 'c', at: 3, tools: [null] },
+    { role: 'claude', text: 'old file', at: 4 },
+  ]);
+  assert.deepEqual(parseMessages(text), [
+    { role: 'claude', text: 'abc def', at: 1, tools: [tool] },
+    { role: 'claude', text: 'b', at: 2 },
+    { role: 'claude', text: 'c', at: 3 },
+    { role: 'claude', text: 'old file', at: 4 },
+  ]);
+});
 test('isChatId accepts uuids and refuses anything that could leave the chats folder', () => {
   assert.ok(isChatId(crypto.randomUUID()));
   for (const bad of ['', '../x', 'a/b', 'a\\b', 'x.json', 'x'.repeat(101), 5, null]) assert.equal(isChatId(bad), false, String(bad));
@@ -79,8 +96,40 @@ test('rename trims the title and ignores an empty one', () => {
 test('transcriptPath names the file Claude Code writes, and only for a uuid', () => {
   const s = '0c42d79a-5eee-4841-845f-2cb52763161c';
   assert.equal(
-    transcriptPath('C:\\Users\\me\\.claude', 'C:\\Users\\me\\AppData\\Roaming\\claudepet\\workspace', s),
-    path.join('C:\\Users\\me\\.claude', 'projects', 'C--Users-me-AppData-Roaming-claudepet-workspace', `${s}.jsonl`),
+    transcriptPath('C:\\Users\\me\\.claude', 'C:\\Users\\me\\AppData\\Roaming\\promptling\\workspace', s),
+    path.join('C:\\Users\\me\\.claude', 'projects', 'C--Users-me-AppData-Roaming-promptling-workspace', `${s}.jsonl`),
   );
   for (const bad of ['', '../../x', `${s}/../x`, 'not-a-uuid']) assert.equal(transcriptPath('c', 'w', bad), undefined, bad);
+});
+test('appendTo adds to the history, starts a missing file, and never overwrites one it cannot read', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-chats-'));
+  const at = (n: number) => ({ role: 'user' as const, text: `m${n}`, at: n });
+  const read = (f: string) => JSON.parse(fs.readFileSync(f, 'utf8'));
+  try {
+    const f = path.join(dir, 'a.json');
+    appendTo(f, at(1));
+    appendTo(f, at(2));
+    assert.deepEqual(read(f), [at(1), at(2)]);
+
+    const bad = path.join(dir, 'b.json');
+    fs.writeFileSync(bad, '[{"role":"user","text":"old",'); // cut short
+    appendTo(bad, at(3));
+    assert.deepEqual(read(bad), [at(3)]);
+    const aside = fs.readdirSync(dir).filter((n) => n.startsWith('b.json.') && n.endsWith('.bad'));
+    assert.equal(aside.length, 1);
+    assert.equal(fs.readFileSync(path.join(dir, aside[0]), 'utf8'), '[{"role":"user","text":"old",'); // the old text is kept
+
+    const locked = path.join(dir, 'c.json');
+    fs.mkdirSync(locked); // reading it fails with something other than ENOENT, like a locked file
+    const error = console.error;
+    console.error = () => {};
+    try {
+      appendTo(locked, at(4));
+    } finally {
+      console.error = error;
+    }
+    assert.ok(fs.statSync(locked).isDirectory()); // left alone
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -23,21 +23,21 @@ async function started(): Promise<{ args: string[]; cwd: string }> {
 }
 
 test.beforeAll(async () => {
-  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'claudepet-e2e-'));
-  const env = { ...process.env, CLAUDEPET_CLAUDE: path.join(__dirname, 'fixtures', 'fake-claude.cmd') };
-  delete (env as NodeJS.ProcessEnv).CLAUDEPET_BRIDGE;
+  profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-e2e-'));
+  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { compact: false } })); // these specs test the full box
+  const env = { ...process.env, PROMPTLING_CLAUDE: path.join(__dirname, 'fixtures', 'fake-claude.cmd') };
+  delete (env as NodeJS.ProcessEnv).PROMPTLING_BRIDGE;
   app = await _electron.launch({ args: ['.', `--user-data-dir=${profile}`], env });
   page = await app.firstWindow();
-  await expect(lastReply()).toHaveText(/ClaudePet/);
+  await expect(lastReply()).toHaveText(/Promptling/);
 });
 test.afterAll(async () => {
   await app?.close();
   fs.rmSync(profile, { recursive: true, force: true });
 });
 
-test('tools and the user setup are off, and the empty values survive the .cmd shim', async () => {
+test('the user setup is off, and the empty values survive the .cmd shim', async () => {
   const { args } = await started();
-  expect(args[args.indexOf('--tools') + 1]).toBe('');
   expect(args[args.indexOf('--setting-sources') + 1]).toBe('');
   expect(args).toEqual(expect.arrayContaining(['--strict-mcp-config', '--disable-slash-commands']));
 });
@@ -52,6 +52,12 @@ test('a denied permission ends the reply with a clear error instead of hanging',
   await send('/deny');
   await idle();
   await expect(page.locator('#messages')).toContainText('Claude Code asked to use Bash, but tools are off in pet chats.');
+});
+
+test('a denied web tool says which setting turns it on', async () => {
+  await send('/deny WebFetch');
+  await idle();
+  await expect(lastReply()).toContainText('Web fetch is off. Turn it on in Tools and connectors.');
 });
 
 test('the model comes from settings, defaults to sonnet, and a change applies to the next message', async () => {
@@ -69,7 +75,7 @@ test('chat mode replaces the coding prompt with the pet prompt plus the custom i
   const file = args[args.indexOf('--system-prompt-file') + 1];
   expect(path.isAbsolute(file)).toBe(false); // the shell command line must not depend on the profile path
   const prompt = fs.readFileSync(path.resolve(cwd, file), 'utf8');
-  expect(prompt).toContain('ClaudePet');
+  expect(prompt).toContain('Promptling');
   expect(prompt).toContain('Always end with a paw print.');
   expect(fs.readdirSync(cwd)).toEqual([]);
 });
