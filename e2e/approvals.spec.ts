@@ -87,7 +87,7 @@ for (const compact of [false, true]) {
       await page.keyboard.press('Escape');
       await expect(reply().locator('.part')).toHaveText(/denied/);
       await idle();
-      if (compact) expect(await page.evaluate(() => document.body.dataset.mode)).toBe('finished'); // Esc did not also collapse: the reply ended on the card
+      if (compact) expect(await page.evaluate(() => document.body.dataset.mode)).toBe('chat'); // Esc did not also collapse: ask() sends from View chat, so the reply ends there
     });
 
     // The two calls reach Promptling in either order, so the test follows whichever card comes first.
@@ -135,7 +135,7 @@ for (const compact of [false, true]) {
       await expect(card()).toBeVisible();
       await page.focus('#input'); // the cursor elsewhere, so the hotkey has to move it
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('index.html'))!.hide());
-      if (compact) await expect.poll(() => page.evaluate(() => document.body.dataset.mode)).toBe('collapsed'); // hiding collapses the bar
+      if (compact) await expect.poll(() => page.evaluate(() => document.body.dataset.mode)).toBe('chat'); // hiding keeps View chat as it was
       await app.evaluate(({}, f) => process.mainModule!.require(f).onHotkey(), path.resolve('dist/main/main.js'));
       await expect(card().locator('[data-answer="once"]')).toBeFocused();
       if (compact) expect(await page.evaluate(() => document.body.dataset.mode)).toBe('chat');
