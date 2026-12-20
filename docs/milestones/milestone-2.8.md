@@ -1,0 +1,232 @@
+# Milestone 2.8: the pet follows your Claude Code sessions
+
+_Draft plan, 2026-12-18 (bullet 4 added 2026-12-20). Planning only: no code has been changed._
+
+Goal: an **optional** hooks listener, so the pet also reacts to Claude Code sessions you run yourself (terminal, VS Code, JetBrains), not only to chats in Promptling. Promptling stays a front door you talk to; this adds the "watcher" behavior that hooks-only pets have, without giving up anything.
+
+Scope: watching only. Promptling never answers, blocks or changes anything in an outside session. No transcript reading, no prompts stored, no new chat features.
+
+Task IDs follow `M2.8-<bullet>.<task>`. One commit per task. Run the reviewer once after each bullet (see CLAUDE.md).
+
+**Done when** you turn on "Follow Claude Code sessions" in the tray, accept the dialog that shows what will be added to `~/.claude/settings.json`, run `claude` in a terminal, and the pet thinks while Claude works, runs while a tool runs, waits when Claude Code asks for a permission, waves when the turn ends and looks failed on an API error; a chat in Promptling still drives the pet the same way and never reacts twice; quitting Promptling leaves your terminal sessions working with no visible errors; and turning the setting off removes exactly what Promptling added and nothing else.
+
+---
+
+## Where it goes
+
+Suggested: **Milestone 2.8, after 2.7 and before 3** (ship it). Reasons:
+
+- It reuses the 2.6 pet states (`working`, `waiting`) and the 2.7 visuals, so it should come after them.
+- It is a strong demo point for the M3 release ("it reacts to your terminal like a hooks pet, and you can also talk to it"), so it is worth having in v0.1.
+- It is small and self-contained (three bullets, plus bullet 4 for alerts), and it is behind an opt-in setting, so it can't break the MVP.
+
+Alternative: put it in **v0.3 (VS Code)**, since following IDE sessions fits that theme. Pick this if M3 should not slip.
+
+## Checked on 2026-12-18 (Claude Code 2.1.352, Linux, API login)
+
+Tested with a throwaway `CLAUDE_CONFIG_DIR` and a local Node HTTP server. Shapes are the same on Windows, but bullet 1.1 repeats the important checks on your PC with your Pro login.
+
+| Question | Result |
+|---|---|
+| Can a hook call a local HTTP server? | **Yes.** `"type": "http"` with `"url": "http://127.0.0.1:<port>/hook"` POSTs the hook input as JSON. No script, no shell, no Git Bash needed. |
+| What if Promptling is not running? | A refused connection is a **non-blocking** error: the session carries on (the docs say the same). Whether the interactive terminal shows a "hook error" line is **not yet checked** (task 1.1). |
+| Can the hook send a secret header? | **Yes.** A literal header value (`"X-Promptling-Token": "<token>"`) arrives as written. |
+| Can the hook tell Promptling which process it came from? | **Yes.** `"X-Promptling-Self": "$PROMPTLING_SELF"` with `"allowedEnvVars": ["PROMPTLING_SELF"]` sends `""` when the variable is unset and `"1"` when the claude process has it. |
+| Do Promptling's own chats fire user hooks? | **No, today.** Chat mode passes `--setting-sources ""`, and with it the user-settings hooks did not run at all. Without it they did. Code mode (v0.3) will load your settings, so the self filter below is still needed. |
+| Input fields | Every event has `session_id`, `transcript_path`, `cwd`, `hook_event_name` (plus `prompt_id`, `permission_mode`). `UserPromptSubmit` adds `prompt` (**your prompt text: never log or store it**). `StopFailure` adds `error` (e.g. `"authentication_failed"`) and `last_assistant_message`. Tool events add `tool_name`, `tool_input`, `tool_use_id`. |
+
+From the [hooks reference](https://code.claude.com/docs/en/hooks): http hooks have `url`, `headers`, `allowedEnvVars`, `timeout` (seconds; default 600, so always set it), `onFailure` (default non-blocking). `Notification` matchers include `permission_prompt` and `idle_prompt`. `Stop` = turn finished, `StopFailure` = turn ended on an API error (`rate_limit`, `authentication_failed`, `billing_error`, `server_error`, …), `Interrupt` = Esc ended the turn, `SessionEnd` = session closed. Settings keys `allowedHttpHookUrls` and `disableAllHooks` can block or turn off our hooks (see Risks).
+
+## Design
+
+### How hooks reach Promptling: a local HTTP listener
+
+```
+claude (terminal / IDE) ──POST JSON──▶ 127.0.0.1:<port>/hook ──▶ Promptling main ──▶ pet row
+                         http hook in ~/.claude/settings.json
+```
+
+- Main starts a tiny `http.createServer` on **127.0.0.1 only**, on a fixed port from settings (default `47811`, `hooks.port`). The port has to be fixed because it is written into `~/.claude/settings.json`.
+- It answers every request at once with `204` (or `{}`), before doing anything else, so Claude Code never waits on the pet.
+- Each hook entry sets `"timeout": 2`, so even a hung listener can't slow a session by more than 2 s.
+
+Why not a named pipe like the approval server: a pipe needs a `command` hook that starts a process for every event (`Promptling.exe` with `ELECTRON_RUN_AS_NODE`, or Node). On Windows that runs through Git Bash or PowerShell, depending on what is installed, and costs roughly 100 to 300 ms per event. `PreToolUse` fires on every tool call, so that adds up. The http hook needs no process, no shell and no script file, and it fails quietly when Promptling is closed.
+
+### Security of the listener
+
+Treat every request as untrusted, like the renderer:
+
+- Bind `127.0.0.1` only. Reject any request that has an `Origin` header (browsers always send one, Claude Code doesn't), that is not `POST /hook`, whose `Content-Type` is not `application/json`, or whose body is over 64 KB.
+- Require `X-Promptling-Token` to match a random 32-byte token made when the hooks are installed (saved in `settings.json` as `hooks.token`, written literally into the hook entries). A web page can't set a custom header without a CORS preflight, which the server never approves.
+- Read only `hook_event_name`, `session_id`, `cwd`, `notification_type`/matcher and `error` from the body. Drop everything else, the prompt included. Nothing from the body is ever logged, shown as HTML or passed to a shell.
+- Worst case if all of that failed: someone can make the pet change rows. The listener has no other powers.
+
+### Mapping hook events to pet states
+
+A per-session **absolute** state, not the in-app transition table, because hook events can arrive out of order or get lost (a lost `Stop` must not leave the pet stuck):
+
+| Hook event | Outside session state | Pet row |
+|---|---|---|
+| `UserPromptSubmit` | `thinking` | thinking (7) |
+| `PreToolUse` | `working` | running (1) |
+| `PostToolUse`, `PostToolUseFailure` | `thinking` (a failed tool is not a failed turn) | thinking (7) |
+| `Notification` with `permission_prompt` | `waiting` | waiting (6) |
+| `Stop` | `replied`, then settles to idle after `SETTLE_MS` | waving (3) |
+| `StopFailure` | `error`, then settles | failed (5) |
+| `Interrupt` | `idle` | idle (0) |
+| `SessionEnd` | session removed | |
+| anything else (`SessionStart`, `Notification` `idle_prompt`, subagents…) | ignored | |
+
+Subagent tool calls arrive as normal `PreToolUse`/`PostToolUse` with an `agent_id`; they keep the session `working`/`thinking`, which is right.
+
+**Several sessions at once:** the pet shows the most urgent one: `waiting` > `error` > `working` > `thinking` > `replied` > `idle`. A session with no event for 10 minutes is dropped (a crashed `claude` sends no `SessionEnd`).
+
+**With a Promptling chat:** your Promptling chat always wins while it is not idle. When it is idle, the pet shows the outside sessions. So the in-app `createMood` stays as it is, and a small merge decides what to play: `show = own !== 'idle' ? own : outside`.
+
+### Not reacting twice to Promptling's own sessions
+
+Three layers, cheapest first:
+
+1. **Today it can't happen:** chat mode's `--setting-sources ""` stops user hooks from loading (checked above). Keep a unit test on `buildArgs` that says so, so a later change notices.
+2. **Self header:** the bridge adds `PROMPTLING_SELF=1` to the env of every `claude` it starts (`claudeBridge.ts`, next to `MCP_TOOL_TIMEOUT`). The hook entry forwards it as `X-Promptling-Self`, and the listener drops any request where it is `1`. This covers Code mode (v0.3), which will load your hooks.
+3. **Backstop:** drop events whose `session_id` belongs to a saved Promptling chat, or whose `cwd` is inside `%APPDATA%\Promptling\workspace`.
+
+### Installing into `~/.claude/settings.json` safely
+
+Opt-in only, off by default: `settings.json` gets `hooks: { enabled, port, token }` (read through a `hookSettings(s)` helper like `petSettings`).
+
+- **Where:** `%CLAUDE_CONFIG_DIR%\settings.json`, else `%USERPROFILE%\.claude\settings.json` (main.ts already resolves this for transcripts). User scope, so it covers every project.
+- **What:** for each of `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Notification` (matcher `permission_prompt`), `Stop`, `StopFailure`, `Interrupt`, `SessionEnd`, one matcher group holding one http hook:
+  ```json
+  { "type": "http", "url": "http://127.0.0.1:47811/hook", "timeout": 2,
+    "headers": { "X-Promptling-Token": "<token>", "X-Promptling-Self": "$PROMPTLING_SELF" },
+    "allowedEnvVars": ["PROMPTLING_SELF"] }
+  ```
+- **How we recognize our own entries:** an http hook whose `url` is `http://127.0.0.1:<any port>/hook` and that has an `X-Promptling-Token` header. Nothing else is ever touched.
+- **Merge rules (pure functions, unit tested):** `withPromptlingHooks(json, port, token)` adds our group to each event, replacing an older Promptling group, and keeps every other key, event, matcher group and hook exactly as it was, in order. `withoutPromptlingHooks(json)` removes only our hooks, then removes a group left with no hooks and an event left with no groups, and nothing else.
+- **File safety:**
+  - If the file doesn't exist, create it with only our hooks.
+  - If it doesn't parse as a JSON object, **stop**: change nothing, and show a balloon ("Promptling could not read your Claude Code settings.json, so it did not change it").
+  - Before the first write, copy it once to `settings.json.promptling-backup`.
+  - Write to a temp file in the same folder, then rename it over the original.
+  - Re-read the file just before writing (Claude Code or you may have changed it), and keep 2-space indentation.
+  - JSON comments are not supported by Claude Code's settings.json, so we don't handle them.
+- **Consent:** turning the setting on opens a dialog that lists the events, the URL, and says hooks only send event names to Promptling on this PC. Cancel changes nothing.
+- **Uninstall paths:** the tray toggle off; `Promptling.exe --remove-hooks` (for the M3 NSIS uninstaller to call); and a "Remove" note in `docs/claude-code-sessions.md` for removing them by hand.
+- **Repair:** at startup, if the setting is on, check our entries are still there with the current port and token; if not, put them back quietly (or show a balloon if the file can't be read).
+
+### Tray
+
+Under **Tools and connectors**, or as its own item: **Follow Claude Code sessions** (checkbox). When on and sessions are active, a disabled line per session: folder name and state ("promptling: working"). If the port is busy, the line says so ("Port 47811 is in use: change hooks.port") and the checkbox stays on.
+
+---
+
+## Bullet 1: the listener
+
+Branch: `m2.8-1-hooks-listener`.
+
+- [ ] **M2.8-1.1 Windows spike (by hand, Pro login).** Add the http hook above to a test copy of your settings.json with a throwaway Node server, and check: (a) the events arrive from a terminal `claude` and from the VS Code extension; (b) with the server stopped, the terminal shows no error line, or note what it shows; (c) the `Notification` `permission_prompt` event arrives when a permission prompt shows; (d) `--setting-sources ""` still skips user hooks with your Claude Code version. Write the results in `docs/milestones/m2.8/bullet-1-hooks-listener.md`.
+  _Done when:_ all four are answered. If (b) shows an error line on every event, stop and choose a fallback before 1.2 (see Risks).
+- [ ] **M2.8-1.2 Hook settings.** `hooks?: unknown` in `Settings` and `hookSettings(s)` returning `{ enabled: boolean; port: number; token: string | undefined }`: enabled only for a real `true`, port an integer 1024 to 65535 else `47811`, token only a 64-char hex string. Unit tests in `settings.test.ts`.
+  _Done when:_ missing, typo, string and out-of-range values fall back to the defaults.
+- [ ] **M2.8-1.3 Parse a hook request.** Electron-free `src/main/hookEvent.ts`: `parseHookRequest({ method, url, headers, body }, token)` returns `{ session, cwd, event }` or `null`. It applies every check from "Security of the listener", including dropping `X-Promptling-Self: 1`, and keeps only the fields it needs. Unit tested with real bodies recorded in 1.1.
+  _Done when:_ tests cover a good `PreToolUse`, a wrong token, an `Origin` header, a self request, a 100 KB body, a non-JSON body and an unknown event.
+- [ ] **M2.8-1.4 Listener in main.** `src/main/hookListener.ts`: starts on `127.0.0.1:<port>` when enabled, answers `204` right away, passes parsed events to a callback. It stops when disabled and restarts when the port changes. `EADDRINUSE` is logged once to `bridge.log` and reported to the tray. Never logs a body.
+  _Done when:_ a `curl` with the right token reaches the callback, a wrong token gets `403`, and quitting the app frees the port.
+- [ ] **M2.8-1.5 Smoke test.** `e2e/hooks-listener.spec.ts`: launch with `hooks.enabled` and a test port and token in `settings.json`, POST a `UserPromptSubmit` from the test, and check the pet state changes (through an exported main function, as the tools-menu spec does), and that a request without the token changes nothing.
+  _Done when:_ the spec passes.
+
+## Bullet 2: install and remove the hooks
+
+Branch: `m2.8-2-install-hooks`.
+
+- [ ] **M2.8-2.1 Merge functions.** Electron-free `src/main/claudeHooks.ts`: `withPromptlingHooks(json, port, token)`, `withoutPromptlingHooks(json)` and `hasPromptlingHooks(json, port, token)`, with the rules from "Installing". Unit tested.
+  _Done when:_ tests cover an empty object, a file with your own hooks on the same events (kept, order unchanged), an old Promptling entry with another port (replaced), a remove that leaves your hooks alone, and a remove-after-add that gives back the original object.
+- [ ] **M2.8-2.2 Safe file write.** `readClaudeSettings()` / `writeClaudeSettings()` in the same module, given the folder: the `CLAUDE_CONFIG_DIR` lookup, the one-time backup, temp-file-then-rename, refusing a file that doesn't parse, and 2-space output. Tests use a temp folder.
+  _Done when:_ a broken file is left byte-for-byte unchanged, and the backup is written once only.
+- [ ] **M2.8-2.3 Tray toggle with consent.** "Follow Claude Code sessions" checkbox: on shows the consent dialog, makes a token if there is none, writes the hooks, saves `hooks.enabled`, starts the listener. Off removes the hooks and stops it. A failed write shows a balloon and leaves the setting off.
+  _Done when:_ on/off by hand leaves `~/.claude/settings.json` exactly as it was before (diff the file against the backup).
+- [ ] **M2.8-2.4 Repair and `--remove-hooks`.** At startup with the setting on, `hasPromptlingHooks` false puts them back. `Promptling.exe --remove-hooks` removes them and exits without opening a window (single-instance lock: if Promptling is running, the second instance tells the first to turn the setting off). Add a line to the M3-1.2 task so the uninstaller runs it.
+  _Done when:_ deleting our entries by hand and restarting brings them back, and `--remove-hooks` removes them with the app closed and with it running.
+- [ ] **M2.8-2.5 Smoke test.** `e2e/install-hooks.spec.ts` with `CLAUDE_CONFIG_DIR` set to a temp folder holding a settings.json with an unrelated hook: turn the setting on through the exported function (skip the dialog in e2e), check our entries and the unrelated hook, turn it off, and check the file equals the original.
+  _Done when:_ the spec passes.
+
+## Bullet 3: the pet reacts
+
+Branch: `m2.8-3-pet-reacts`.
+
+- [ ] **M2.8-3.1 Event to state.** In `hookEvent.ts`, `hookState(event, matcher)` returns the outside state from the table, or `undefined` for ignored events. Unit tested.
+  _Done when:_ every row of the table has a test.
+- [ ] **M2.8-3.2 Sessions and merge.** Electron-free `createOutside({ now, settleMs, expireMs })` keeps a map of session to `{ state, at, cwd }`, settles `replied`/`error` to idle, drops expired sessions, and gives `current()` by the priority order. `pickShown(own, outside)` gives the row to play. Wire it in main next to `mood`, so `playRow` gets `pickShown(...)`, and replay it when the in-app chat goes idle. Unit tested with a fake clock.
+  _Done when:_ tests cover two sessions (waiting wins), a session that never sends `Stop` (expires), and an in-app reply that hides an outside `working` until it ends.
+- [ ] **M2.8-3.3 Self filter.** Add `PROMPTLING_SELF: '1'` to the env in `claudeBridge.ts` for every spawn, a `buildArgs` test that chat mode still has `--setting-sources ""`, and the backstop (saved chat session ids, the workspace `cwd`) in main before events reach `createOutside`.
+  _Done when:_ with the hooks installed and Code-mode-like settings (no `--setting-sources ""`, by hand), a Promptling chat moves the pet once, not twice.
+- [ ] **M2.8-3.4 Tray lines and docs.** Active sessions listed in the tray (folder name only, from `cwd`, and state). New `docs/claude-code-sessions.md`: what it does, the consent and what is written, privacy (event names only, the prompt is dropped), the port setting, removing by hand, and the limits (`disableAllHooks`, `allowedHttpHookUrls`, managed hooks). One line in the README.
+  _Done when:_ someone can turn it on, check what was added and remove it from the doc alone.
+- [ ] **M2.8-3.5 Smoke test.** `e2e/claude-code-sessions.spec.ts`: POST a full sequence for one session (prompt, tool start, tool end, permission prompt, stop) and check the pet rows; a second session's `waiting` wins over the first's `working`; a self request changes nothing; a running in-app FakeBridge reply hides outside events until it ends.
+  _Done when:_ the spec passes. By hand: a real terminal session moves the pet through every row.
+
+---
+
+## Bullet 4: bell alerts
+
+_Added 2026-12-20, planning only._
+
+When something needs you or is ready, Promptling rings a small bell instead of only changing the pet's row or showing a plain tray balloon. Look: outline bell and alarm icons in the style of the Dribbble shot "Alarm icons for FactoryUI" (bell, bell off, bell with a mark, info, alert circle, warning triangle; thin round strokes on a 24px grid). Branch: `m2.8-4-bell-alerts`.
+
+This bullet does not need bullets 1-3: its in-app sources (tool approval, a waiting Finished card, errors) exist today, so it can be built first. Outside sessions from bullet 3 just become one more source.
+
+### The icons and their license
+
+The Dribbble shot is a showcase by its designer for a design kit. A Dribbble shot comes with no license to reuse the art, so copying those icons into the repo would break the rule we set for the pet art (no third-party art without rights). Three ways:
+
+**Decided 2026-12-20: Lucide.** The other two options are kept for the record.
+
+1. **Use an open icon set in the same style (chosen).** [Lucide](https://lucide.dev) is ISC licensed (free for commercial use, keep the license notice) and has the same set: `bell`, `bell-ring`, `bell-dot`, `bell-off`, `alarm-clock`, `info`, `circle-alert`, `triangle-alert`. Same 24px grid and round strokes; draw them at 1.5px stroke to match the shot's lighter line.
+2. **Draw our own** in that style in Figma (six icons, small job). Fully ours, but it is work, and "in the style of" must stay generic: no tracing.
+3. **Buy them** if the kit they come from is sold with a license that allows shipping them in an app. Only worth it if we want that exact drawing.
+
+### Alert kinds
+
+| Kind | Icon | When | Bell on the pill | Windows toast |
+|---|---|---|---|---|
+| `needs-you` | `bell-ring`, rings | a tool or connector is waiting for Allow/Deny (2.6 approval card); an outside session waits on a permission prompt (bullet 3) | yes, accent colour | yes, if the box is hidden |
+| `ready` | `bell-dot` | a Finished card is waiting that you haven't seen (today's reply-ready dot) | yes, muted colour | only with "All alerts" |
+| `error` | `triangle-alert` | a reply failed while hidden; an outside session ended with `StopFailure` | yes | only with "All alerts" |
+| `info` | `info` | one-off notices that today use `notify()` (mcp.json problem, pet install, hotkey) | no | yes, as today |
+
+Snoozed or off: the tray shows `bell-off`. The pet keeps its own rows (2.6 states, bullet 3); the bell never draws on or next to the pet (M2.7 rule: no bubble or marks on the pet).
+
+### Tasks
+
+- [ ] **M2.8-4.1 Icon set.** Add the Lucide icons as SVG files under `assets/icons/` with Lucide's ISC license file next to them (`assets/icons/LICENSE`) and a line in the README credits; a small `icons.ts` in the renderer returns them as inline SVG using `currentColor`, never built from user text. Add a Figma frame showing the bell states on the Clay pill.
+  _Done when:_ the icons render on the pill in the Clay colours (and in the issue #34 themes once those exist), and the license file is in the packaged app.
+- [ ] **M2.8-4.2 Alert model.** Electron-free `src/main/alerts.ts`: `createAlerts({ now })` with `raise(kind, source, id)`, `clear(id)`, `clearKind(kind)`, `current()` returning the most urgent (`needs-you` > `error` > `ready`), deduped by id. Wire the sources: the approval card (replaces the "Claude is waiting" balloon in `main.ts`), the Finished card waiting, a failed hidden reply, and bullet 3's outside `waiting`/`error` when it exists. Opening the thing clears its alert.
+  _Done when:_ `alerts.test.ts` covers priority, dedupe, clear on open, and two sources at once.
+- [ ] **M2.8-4.3 Bell on the pill.** A bell slot on the collapsed pill that appears only when `current()` is set (the pill grows by one icon with the 2.5 morph). It replaces M2.7's reply-ready dot (`ready` is now `bell-dot`). `needs-you` rings: a 12-degree swing, twice, 600ms, then still; no ring with reduced motion. Clicking it opens what raised it (the approval card, the Finished card, or the tray's session line). `aria-label` names the alert ("Claude needs you: allow a tool").
+  _Done when:_ by hand each kind shows its icon, the ring plays once per new alert, and a click opens the right place.
+- [ ] **M2.8-4.4 Windows toasts, levels and snooze.** Use Electron `Notification` with the bell icon for `needs-you` (and `ready`/`error` with "All alerts") when the box is hidden; clicking the toast shows the box on the right card. Call `app.setAppUserModelId('Promptling')` so toasts show on Windows. Tray **Alerts** submenu: All alerts / Only when Claude needs me (default) / Off, plus **Snooze 1 hour** (bell-off on the tray icon while snoozed). Saved as `alerts.level` and `alerts.snoozeUntil`; `info` notices keep using `notify()`.
+  _Done when:_ `settings.test.ts` covers `alertSettings(s)` (bad values fall back to the default), and by hand a hidden approval request shows a toast that opens the card, and snooze silences it.
+- [ ] **M2.8-4.5 Smoke test.** `e2e/bell-alerts.spec.ts` with the fake bridge: a tool approval while collapsed shows the ringing bell; Allow clears it; a reply that ends while hidden shows `bell-dot`, and clicking it opens the Finished card; with level Off no bell shows. Toasts are checked through an exported main function (no real OS toast in e2e).
+  _Done when:_ the spec passes and `npm run e2e` is green.
+
+Open points (suggested defaults): default level (Only when Claude needs me); whether `ready` also rings softly once (default no).
+
+---
+
+## Risks and fallbacks
+
+- **Error noise when Promptling is closed.** If 1.1 shows a hook error line in the terminal for every event while the listener is down, options in order: (a) remove the hooks on quit and put them back on start (repair already does the second half; costs a write on every quit, and a crash leaves them in); (b) switch to a `command` hook with `"async": true` running a tiny silent script that exits 0 when the pipe is gone (slower, needs a shell, but never noisy). Decide after 1.1.
+- **Your settings block it.** `disableAllHooks: true`, an `allowedHttpHookUrls` list without our URL, or `allowManagedHooksOnly` from an organization silently stop the events. The doc says so; the tray can show "No events yet" after the setting has been on for a while with no events.
+- **Port clash.** Another app on 47811: the tray says so and `hooks.port` changes it; changing the port rewrites the hook entries.
+- **Hooks API changes.** Event names are stable but new ones keep arriving. Unknown events are ignored, and the field list is checked again in 1.1.
+- **Privacy.** `UserPromptSubmit` sends your prompt text and tool events send tool inputs to the listener. They're read only as far as the event name and dropped; say this plainly in the consent dialog and the doc.
+- **Not cross-assistant.** Hooks only exist in Claude Code. That fits the plan to support other assistants: this is a Claude-only extra, and the merge in 3.2 is generic enough for other watchers later.
+
+## Open questions (suggested defaults)
+
+1. **Placement:** Milestone 2.8 before M3 (default), or v0.3.
+2. **Port:** fixed `47811` with `hooks.port` to change it (default).
+3. **Which wins:** your Promptling chat over outside sessions (default), or always the most urgent of all.
+4. **`idle_prompt`** (Claude has waited 60 s for your input): ignore (default), or show `waiting` too.
+5. **Remove on quit:** only if 1.1 finds error noise (default).
