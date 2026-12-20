@@ -4,7 +4,8 @@ import { morphMs, pillToList, type Mode } from './morph.js';
 
 test('morph times', () => {
   assert.equal(morphMs('collapsed', 'compose'), 250);
-  assert.equal(morphMs('collapsed', 'chats'), 225);
+  assert.equal(morphMs('collapsed', 'chats'), 250);
+  assert.equal(morphMs('finished', 'chats'), 250);
   assert.equal(morphMs('collapsed', 'chat'), 225);
   assert.equal(morphMs('finished', 'chat'), 225);
   assert.equal(morphMs('working', 'finished'), 225);

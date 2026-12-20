@@ -76,15 +76,15 @@ test('after a send the finished card is still 360 wide', async () => {
   await expect.poll(mode).toBe('collapsed');
 });
 
-test('with motion on, All chats morphs in 225ms with list-open; New chat takes 250ms', async () => {
+test('with motion on, All chats morphs in 250ms with list-open, the same as New chat', async () => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.click('#view-chats');
   await expect.poll(mode).toBe('chats');
-  expect(await morph()).toBe('225ms');
+  expect(await morph()).toBe('250ms');
   const anims = await page.evaluate(() =>
     document.getElementById('box')!.getAnimations().map((x) => ({ name: (x as CSSAnimation).animationName, d: x.effect!.getTiming().duration })),
   );
-  expect(anims).toContainEqual({ name: 'list-open', d: 225 });
+  expect(anims).toContainEqual({ name: 'list-open', d: 250 });
   await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
   await page.click('#new-chat');
