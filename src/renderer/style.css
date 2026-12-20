@@ -167,6 +167,7 @@ body[data-mode="chat"] #box { transition: background-color 150ms, box-shadow 150
 body[data-mode="chat"] :is(#messages, #thinking) { transition: opacity 150ms; }
 body.leaving #box { background: transparent; box-shadow: none; }
 body.leaving :is(#messages, #thinking) { opacity: 0; }
+body.leaving #card { opacity: 0; transition: opacity 150ms linear; }
 
 /* Compact: the count sits in the pill's top right corner; the panel opens in the grown box. */
 body[data-mode] #tools { top: 8px; }

@@ -140,6 +140,7 @@ function send(text: string, retry = false): void {
   messages.querySelectorAll('button.retry').forEach((b) => b.remove()); // only the latest error can be retried
   lastText = text;
   endKind = 'end';
+  doneKept = false;
   pet.sendMessage(chatId, text, retry);
   showStage('send');
   setState('thinking'); // main answers with reply:start/chunk/end
@@ -348,6 +349,7 @@ pet.onReplyError((error) => {
 
 // The reply ended or failed while the stage pill showed: the pill morphs into the Finished card, or into the chat box
 // when there is nothing to show (Stop before any text).
+let doneKept = false; // the card stays reopenable (hotkey, hide/show) until a new chat starts or the next send
 let replyEl: HTMLElement | null = null; // the bubble of the reply that just ended (or its error), shown on the card
 const doneBody = document.getElementById('card-body')!;
 const doneStatus_ = document.getElementById('card-status')!;
@@ -362,6 +364,7 @@ function showDone(el: HTMLElement): void {
   doneStatus_.dataset.tone = status.tone;
   doneTime_.textContent = doneTime(Date.now());
   fitted = ''; // the header text changed the card's height
+  doneKept = true;
   setMode('finished');
   doneBody.scrollTop = 0;
   fit();
@@ -618,6 +621,7 @@ function showReply(m: Message): void {
 }
 function resetChat(id: string, history: Message[] = []): void {
   chatId = id;
+  doneKept = false;
   dropReply(); // a reply cut off by New chat must not write into the new chat
   setState('idle');
   void showList(false);
@@ -662,8 +666,11 @@ const CARD_MAX = 220; // the card's tallest; main clamps the same
 const MAX_BOX = 480; // main caps the box at the full box's height
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let leaving = 0; // a pending chat → collapsed fade-out; any mode change cancels it
+let holdFit = 0; // while the card shrinks into the pill, the window keeps its size until the bar's height has finished
 function setMode(m: Mode): void {
+  const shrinkFromCard = mode === 'finished' && m === 'collapsed' && !reducedMotion();
   leaving++;
+  holdFit++;
   document.body.classList.remove('leaving');
   // The pill's View chats opens the chat in 225ms (the Figma prototype); every other morph takes 250ms.
   document.body.style.setProperty('--morph', (mode === 'collapsed' && m === 'chat') || (mode === 'working' && m === 'finished') ? '225ms' : '250ms');
@@ -671,6 +678,20 @@ function setMode(m: Mode): void {
   document.body.dataset.mode = m;
   input.placeholder = PLACEHOLDER[m];
   if (m === 'collapsed' || m === 'working' || m === 'finished') input.blur(); // keys must not type into the hidden input
+  if (shrinkFromCard) {
+    // The bar is the card here: shrinking the window first would cut off its top while it morphs back.
+    const ask = holdFit;
+    const release = () => {
+      bar.removeEventListener('transitionend', onEnd);
+      clearTimeout(timer);
+      if (ask !== holdFit) return;
+      holdFit = 0;
+      fit();
+    };
+    const onEnd = (e: TransitionEvent) => e.target === bar && e.propertyName === 'height' && release();
+    const timer = setTimeout(release, 600); // no height transition to wait for (already that size)
+    bar.addEventListener('transitionend', onEnd);
+  } else holdFit = 0;
   fit();
   checkInside();
 }
@@ -691,7 +712,7 @@ function cardHeight(): number {
 }
 let fitted = ''; // the last size sent, so a streamed reply resizes the window only when its height changes
 function fit(): void {
-  if (!compact) return;
+  if (!compact || holdFit) return;
   const height = mode === 'finished' ? cardHeight() : mode !== 'chat' ? 0 : chatsPanel.hidden && toolsPanel.hidden ? chatHeight() : MAX_BOX;
   if (`${mode} ${height}` === fitted) return;
   fitted = `${mode} ${height}`;
@@ -706,7 +727,7 @@ new MutationObserver(refit).observe(thinking, watch);
 function collapse(): void {
   if (!chatsPanel.hidden) void showList(false);
   if (!toolsPanel.hidden) toolsOpen(false);
-  if (mode !== 'chat' || reducedMotion()) return setMode('collapsed');
+  if ((mode !== 'chat' && mode !== 'finished') || reducedMotion()) return setMode('collapsed');
   document.body.classList.add('leaving');
   const ask = ++leaving;
   setTimeout(() => ask === leaving && setMode('collapsed'), 150);
@@ -737,6 +758,11 @@ pet.onCollapse((instant) => {
 // onReplyEnd has already moved to the chat box, so that is what shows). Any other mode collapses at once.
 pet.onRestore(() => {
   if (mode === 'working') return;
+  if (mode === 'finished' && doneKept) {
+    leaving++; // cancel a pending fade-out: hiding is not a click outside
+    document.body.classList.remove('leaving');
+    return;
+  }
   document.body.classList.add('instant');
   if (!chatsPanel.hidden) void showList(false);
   if (!toolsPanel.hidden) toolsOpen(false);
@@ -745,7 +771,7 @@ pet.onRestore(() => {
   document.body.classList.remove('instant');
 });
 document.getElementById('new-chat')!.addEventListener('click', compose);
-pet.onCompose(compose); // the hotkey, pressed again on the collapsed bar
+pet.onCompose(() => (doneKept ? setMode('finished') : compose())); // the hotkey, pressed again on the collapsed bar: the kept card, else a new chat
 // The chat list in a full-height box; Esc there goes back to where it was opened from.
 let listFrom: Mode = 'compose';
 function openList(): void {

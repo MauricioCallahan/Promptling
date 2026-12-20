@@ -162,7 +162,7 @@ function createWindow(): void {
   // A click anywhere outside the box (it passes through the transparent margin) takes focus away: back to the bar.
   // The pet window can't take focus, so pressing the pet (to drag) leaves the box as it is.
   w.on('blur', () => {
-    if (mode !== 'collapsed') w.webContents.send('box:collapse', false);
+    if (mode !== 'collapsed' && w.isVisible()) w.webContents.send('box:collapse', false); // hide() blurs first on Windows
   });
   // The renderer picks what it reopens as: the pill if a reply is still running, otherwise the bar with no morph left to play.
   w.on('hide', () => w.webContents.send('box:restore'));
