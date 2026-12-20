@@ -43,6 +43,7 @@ const send = async (text: string) => {
   await page.fill('#input', text);
   await page.press('#input', 'Enter');
   await expect(page.locator('#send')).toHaveText('Send', { timeout: 30_000 }); // the reply has ended
+  await expect.poll(mode).toBe('finished'); // the stage pill has left: the reply is on the Finished card
 };
 // The input bar's spot on screen: the window's bottom-center (the bar sits a fixed margin above it).
 const spot = (b: { x: number; y: number; width: number; height: number }) => ({ cx: b.x + b.width / 2, bottom: b.y + b.height });
@@ -92,19 +93,24 @@ test.describe('the three states', () => {
     await page.click('#new-chat');
     await page.fill('#input', 'hi');
     await page.press('#input', 'Enter');
-    expect(await mode()).toBe('working'); // the stage pill first, the chat box once the reply ends
+    expect(await mode()).toBe('working'); // the stage pill first, the Finished card once the reply ends
     await expect(page.locator('#send')).toHaveText('Send', { timeout: 30_000 });
-    await expect.poll(mode).toBe('chat');
-    await expect(page.locator('#messages .msg')).toHaveCount(2);
-    await expect(page.locator('#input')).toHaveAttribute('placeholder', 'Reply…');
+    await expect.poll(mode).toBe('finished');
     await expect.poll(async () => (await windows()).box.height).toBeGreaterThan(76);
     const w = await windows();
-    expect(w.box.height).toBeLessThan(504);
+    expect(w.box.height).toBeLessThanOrEqual(220 + 24); // the card's cap, not the chat box's 504
     expect(offBy(spot(w.box), bar)).toBeLessThanOrEqual(PX_TOLERANCE);
+    await page.click('#card-view'); // View chat opens the conversation
+    expect(await mode()).toBe('chat');
+    await expect(page.locator('#messages .msg')).toHaveCount(2);
+    await expect(page.locator('#input')).toHaveAttribute('placeholder', 'Reply…');
+    expect(offBy(spot((await windows()).box), bar)).toBeLessThanOrEqual(PX_TOLERANCE);
   });
 
-  test('a long reply stops growing at the full box height and scrolls', async () => {
+  test('a long reply ends on the capped card; View chat then stops growing at the full box height and scrolls', async () => {
     await send('/long');
+    expect((await windows()).box.height).toBeLessThanOrEqual(220 + 24);
+    await page.click('#card-view');
     await expect.poll(async () => (await windows()).box.height).toBe(504);
     expect(offBy(spot((await windows()).box), bar)).toBeLessThanOrEqual(PX_TOLERANCE);
     expect(await page.locator('#messages').evaluate((m) => m.scrollHeight > m.clientHeight)).toBe(true);
@@ -183,6 +189,7 @@ test.describe('near the top of the screen', () => {
     const bar = spot(start.box);
     await page.click('#new-chat');
     await send('/long');
+    await page.click('#card-view');
     await expect.poll(async () => (await windows()).box.height).toBe(504);
     const w = await windows();
     expect(w.pet!.y).toBeGreaterThanOrEqual(w.area.y);

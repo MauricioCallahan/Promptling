@@ -93,7 +93,7 @@ Plan: docs/milestones/m2.7/bullet-3-finished-card.md
   _Done when:_ the `/fail`, `/limit` and `/signedout` fixtures each show their message on the card, and Retry still works.
 - [x] **M2.7-3.4 Leaving the card.** Esc or a click outside collapses the card to the pill (the reverse morph); the card is kept, so the hotkey and the dot on the Chat history icon (bullet 5) bring back the same card until a new chat starts. New chat on the pill still starts a fresh chat. Hiding and showing reopens on the card.
   _Done when:_ Esc → pill → hotkey returns the same card, and New chat from there starts an empty compose.
-- [ ] **M2.7-3.5 Smoke test.** `e2e/finished-card.spec.ts`: send, wait for the card, check only the newest reply is visible and the card height is at most `220 + 24`; send a long `/long` reply (add it to the fixture) and check it scrolls; check Esc collapses and the hotkey brings the card back. Also update the compact specs that expected the chat box after a reply (`stage-pill`, `compact`, and the compact `ask()` helpers in `tool-activity` and `approvals`).
+- [x] **M2.7-3.5 Smoke test.** `e2e/finished-card.spec.ts`: send, wait for the card, check only the newest reply is visible and the card height is at most `220 + 24`; send a long `/long` reply (add it to the fixture) and check it scrolls; check Esc collapses and the hotkey brings the card back. Also update the compact specs that expected the chat box after a reply (`stage-pill`, `compact`, and the compact `ask()` helpers in `tool-activity` and `approvals`).
   _Done when:_ the spec passes.
 
 ## Bullet 4: Reply continues the same chat

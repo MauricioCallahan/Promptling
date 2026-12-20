@@ -60,24 +60,27 @@ test('sending shows the stage pill: Reading your prompt, then Writing, in the sa
   expect(Math.abs((await petGap()) - 20)).toBeLessThanOrEqual(1);
 });
 
-test('Stop ends the reply in the chat box with the partial text', async () => {
+test('Stop ends the reply on the Stopped card with the partial text', async () => {
   await page.click('#stop');
-  await expect.poll(mode).toBe('chat');
-  await expect(page.locator('#messages .msg.claude').last()).toContainText('word');
+  await expect.poll(mode).toBe('finished');
+  await expect(page.locator('#card-status')).toHaveText('Stopped');
+  await expect(page.locator('#card-body')).toContainText('word');
 });
 
 test('hiding and showing during a reply returns to the pill', async () => {
+  await page.click('#card-view'); // from the Stopped card, back into the same chat
   await sendSlow();
   await expect.poll(mode).toBe('working');
   await boxCall('hide');
   await boxCall('show');
   await page.waitForTimeout(300); // box:restore travels over IPC: let it land before reading the mode
   expect(await mode()).toBe('working');
+  await expect(page.locator('#stage-label')).toHaveText('Writing', { timeout: 10_000 }); // some text first: Stop with none goes to the chat box
   await page.click('#stop');
-  await expect.poll(mode).toBe('chat');
+  await expect.poll(mode).toBe('finished');
 });
 
-test('a reply that ends while the box is hidden opens the chat box when it is shown', async () => {
+test('a reply that ends while the box is hidden opens the Finished card when it is shown', async () => {
   await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
   await page.click('#new-chat');
@@ -87,6 +90,6 @@ test('a reply that ends while the box is hidden opens the chat box when it is sh
   await expect(page.locator('#send')).toHaveText('Send', { timeout: 15_000 }); // the reply ended while hidden
   await boxCall('show');
   await page.waitForTimeout(300);
-  expect(await mode()).toBe('chat');
-  await expect(page.locator('#messages .msg.claude').last()).toContainText('word20');
+  expect(await mode()).toBe('finished');
+  await expect(page.locator('#card-body')).toContainText('word20');
 });

@@ -42,9 +42,16 @@ for (const compact of [false, true]) {
     const row = () => app.windows().find((p) => p.url().endsWith('pet.html'))?.evaluate(() => document.getElementById('pet')!.dataset.row);
     const card = () => page.locator('#approval');
     const reply = () => page.locator('#messages .msg.claude').last();
-    const idle = () => expect(page.locator('#send')).toHaveText('Send', { timeout: 30_000 });
+    // The reply has ended and, in the compact box, the stage pill has had its last 600ms and left.
+    const idle = async () => {
+      await expect(page.locator('#send')).toHaveText('Send', { timeout: 30_000 });
+      await expect.poll(() => page.evaluate(() => document.body.dataset.mode)).not.toBe('working');
+    };
     const ask = async (text: string) => {
-      if (compact && (await page.evaluate(() => document.body.dataset.mode)) !== 'chat') await page.click('#new-chat');
+      // From the Finished card, View chat keeps the same chat; from the pill, New chat starts one.
+      const m = compact ? await page.evaluate(() => document.body.dataset.mode) : 'chat';
+      if (m === 'finished') await page.click('#card-view');
+      else if (m !== 'chat') await page.click('#new-chat');
       await page.fill('#input', text);
       await page.press('#input', 'Enter');
     };
@@ -80,7 +87,7 @@ for (const compact of [false, true]) {
       await page.keyboard.press('Escape');
       await expect(reply().locator('.part')).toHaveText(/denied/);
       await idle();
-      if (compact) expect(await page.evaluate(() => document.body.dataset.mode)).toBe('chat'); // Esc did not also collapse
+      if (compact) expect(await page.evaluate(() => document.body.dataset.mode)).toBe('finished'); // Esc did not also collapse: the reply ended on the card
     });
 
     // The two calls reach Promptling in either order, so the test follows whichever card comes first.
