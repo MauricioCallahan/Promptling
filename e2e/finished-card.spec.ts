@@ -130,3 +130,15 @@ test("a failed reply ends on a Couldn't reply card with its text", async () => {
     await expect.poll(mode).toBe('working');
   }
 });
+
+test('New chat drops the kept card: the hotkey on the pill then opens the input, not the old card', async () => {
+  await page.keyboard.press('Escape');
+  await expect.poll(mode).toBe('collapsed');
+  await page.click('#new-chat');
+  await expect.poll(mode).toBe('compose');
+  await page.keyboard.press('Escape');
+  await expect.poll(mode).toBe('collapsed');
+  if (!(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('index.html'))!.isFocused()))) await main('onHotkey');
+  await main('onHotkey');
+  await expect.poll(mode).toBe('compose');
+});

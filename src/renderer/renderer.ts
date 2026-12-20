@@ -745,6 +745,7 @@ function expand(m: 'compose' | 'chat'): void {
 // A new chat ends the running reply (it is saved so far), as the tray's New chat does, so Enter can send.
 function compose(): void {
   if (state === 'thinking') pet.stopReply();
+  doneKept = false; // a new chat drops the old card: the hotkey on the pill now opens compose
   pet.newChat();
   expand('compose');
 }
