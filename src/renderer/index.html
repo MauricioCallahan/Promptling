@@ -32,7 +32,14 @@
         <span id="chat-stage-label"></span>
       </div>
       <section id="chats" aria-label="Chats" hidden>
-        <input id="search" type="search" placeholder="Search chats…" aria-label="Search chats" />
+        <div id="list-head" class="compact-only">
+          <span>Chats</span>
+          <button type="button" id="list-new">New chat</button>
+        </div>
+        <div id="search-wrap">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6" /><path d="M20 20l-4.5-4.5" /></svg>
+          <input id="search" type="search" placeholder="Search chats…" aria-label="Search chats" />
+        </div>
         <ul id="chat-list"></ul>
       </section>
       <section id="tools" aria-label="Tools and connectors" hidden>

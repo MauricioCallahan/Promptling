@@ -101,9 +101,10 @@ test('drawnTop: 20 for the pill modes, 12 for the others, 0 with compact off', (
   assert.equal(drawnTop('chat', true), 12);
   for (const m of ['collapsed', 'working', 'compose', 'chat']) assert.equal(drawnTop(m, false), 0);
 });
-test('maxDrawnHeight: finished 220, chat 480, the rest one bar', () => {
+test('maxDrawnHeight: finished 220, chat and chats 480, the rest one bar', () => {
   assert.equal(maxDrawnHeight('finished'), 220);
   assert.equal(maxDrawnHeight('chat'), 480);
+  assert.equal(maxDrawnHeight('chats'), 480);
   for (const m of ['collapsed', 'working', 'compose', 'nope']) assert.equal(maxDrawnHeight(m), 52);
 });
 test('the pet bottom stands on the drawn top', () => {

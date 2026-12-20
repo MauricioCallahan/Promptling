@@ -18,7 +18,7 @@ contextBridge.exposeInMainWorld('pet', {
   sendMessage: (chatId: string, text: string, retry: boolean): void => {
     ipcRenderer.send('chat:message', chatId, text, retry);
   },
-  listChats: (query = ''): Promise<{ id: string; title: string; updatedAt: number }[]> => ipcRenderer.invoke('chats:list', query),
+  listChats: (query = ''): Promise<{ id: string; title: string; updatedAt: number; preview?: string }[]> => ipcRenderer.invoke('chats:list', query),
   openChat: (id: string): void => {
     ipcRenderer.send('chat:open', id);
   },

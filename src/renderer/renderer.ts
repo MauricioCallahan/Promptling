@@ -5,6 +5,7 @@ import { shouldStick } from './scroll.js';
 import { nextStage, stageWidth, createToolCount, createStageClock, type StageEvent } from './stage.js';
 import { toolLabel } from './toolLabel.js';
 import { doneStatus, doneTime, type Ending } from './card.js';
+import { groupChats, rowTime } from './groups.js';
 
 const purify = DOMPurify(window);
 
@@ -171,7 +172,7 @@ document.getElementById('close')!.addEventListener('click', () => window.close()
 // Sent by main on reply:error; link opens in the browser (via will-navigate), retry resends the last message.
 type ReplyError = { message: string; link?: string; retry?: boolean };
 
-type ChatSummary = { id: string; title: string; updatedAt: number };
+type ChatSummary = { id: string; title: string; updatedAt: number; preview?: string };
 type SavedTool = { name: string; input?: unknown; at: number; isError: boolean };
 type Message = { role: 'user' | 'claude'; text: string; at: number; tools?: SavedTool[] };
 type ToolEvent = { tool: { id: string; name: string; input: unknown } } | { toolDone: { id: string; isError: boolean } };
@@ -486,30 +487,59 @@ async function renderList(): Promise<void> {
   const ask = ++listed;
   const found = await pet.listChats(search.value);
   if (ask !== listed) return;
-  const rows = found.map((c) => {
+  const now = Date.now();
+  const row = (c: ChatSummary): HTMLElement => {
     const li = document.createElement('li');
     li.dataset.id = c.id;
     li.dataset.title = c.title;
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'open';
+    if (compact && c.id === chatId) {
+      li.classList.add('current');
+      li.setAttribute('aria-current', 'true');
+    }
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'open';
     const title = document.createElement('span');
     title.className = 'title';
     title.textContent = c.title; // titles come from user text: never innerHTML
+    open.append(title);
+    if (compact && c.preview) {
+      const preview = document.createElement('span');
+      preview.className = 'preview';
+      preview.textContent = c.preview; // a slice of Claude's reply, as text
+      open.append(preview);
+    }
     const time = document.createElement('time');
     time.dateTime = new Date(c.updatedAt).toISOString();
-    time.textContent = new Date(c.updatedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
-    row.append(title, time);
-    li.append(row, button('rename', '✎', 'Rename'), button('delete', '🗑', 'Delete'));
+    time.textContent = compact ? rowTime(c.updatedAt, now) : new Date(c.updatedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+    li.append(open, time, button('rename', '✎', 'Rename'), button('delete', '🗑', 'Delete'));
     return li;
-  });
+  };
+  const rows: HTMLElement[] = [];
+  if (!compact) rows.push(...found.map(row));
+  else {
+    // Compact: Today / Yesterday / Earlier, or one Results group while searching.
+    const groups = search.value.trim() ? (found.length ? [{ label: 'Results', chats: found }] : []) : groupChats(found, now);
+    for (const g of groups) {
+      const head = document.createElement('li');
+      head.className = 'group';
+      head.textContent = g.label;
+      rows.push(head, ...g.chats.map(row));
+    }
+  }
   if (!rows.length) {
     const li = document.createElement('li');
     li.className = 'empty';
     li.textContent = search.value.trim() ? 'No matching chats.' : 'No chats yet.';
+    if (compact && !search.value.trim()) {
+      const start = button('start', 'Start a chat');
+      start.removeAttribute('aria-label');
+      li.append(start);
+    }
     rows.push(li);
   }
   chatList.replaceChildren(...rows);
+  refit(); // the list's height sets the window's
 }
 let searchTimer = 0;
 search.addEventListener('input', () => {
@@ -529,6 +559,7 @@ function button(className: string, text: string, label = text): HTMLButtonElemen
 chatList.addEventListener('click', (e) => {
   const action = (e.target as HTMLElement).closest('button')?.className;
   const li = (e.target as HTMLElement).closest('li');
+  if (action === 'start') return compose(); // the empty list's Start a chat
   const id = li?.dataset.id;
   if (!li || !id) return;
   if (action === 'open') pet.openChat(id);
@@ -559,10 +590,18 @@ chatList.addEventListener('keydown', (e) => {
 chatsButton.addEventListener('click', () => void showList(chatsButton.getAttribute('aria-expanded') !== 'true'));
 chatsPanel.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  e.stopPropagation(); // Esc closes the list only, it does not also collapse the compact box
-  void showList(false);
-  if (compact) setMode(listFrom);
+  e.stopPropagation(); // Esc handles the list only; the document's handler must not also collapse
+  if (compact) listEscape();
+  else void showList(false);
 });
+// Esc in the compact list: the search first, then the pill.
+function listEscape(): void {
+  if (!search.value) return collapse();
+  search.value = '';
+  search.focus();
+  void renderList();
+}
+document.getElementById('list-new')!.addEventListener('click', compose);
 
 // The tools indicator: the count of tools and connectors that are on, and a panel listing them with an On checkbox each.
 // Main sends the state and checks every change; the box can only switch a listed item on or off. Text only, no HTML.
@@ -612,7 +651,7 @@ function toggleTools(opener: HTMLElement): void {
   if (!toolsPanel.hidden) return closeTools();
   toolsOpener = opener;
   if (!chatsPanel.hidden) void showList(false);
-  toolsFrom = mode;
+  toolsFrom = mode === 'chats' ? 'collapsed' : mode; // the list was just closed above
   toolsOpen(true);
   if (compact) setMode('chat'); // the box grows to hold the panel
   toolsList.querySelector<HTMLInputElement>('input')?.focus();
@@ -675,13 +714,15 @@ pet.onFocusInput(() => {
 pet.onChatDeleted((id) => {
   if (id === chatId) {
     resetChat(crypto.randomUUID());
-    if (compact) compose(); // not an empty chat box
+    if (!compact) return;
+    if (mode === 'chats') openList(); // deleted from the list: the list stays, without it
+    else compose(); // not an empty chat box
   } else if (!chatsPanel.hidden) void renderList();
 });
 
 // Compact mode (ui.compact): the box is a bar in a transparent window that main sizes for the mode.
 // The window lets clicks through, except while the mouse is over the drawn part.
-type Mode = 'collapsed' | 'compose' | 'working' | 'finished' | 'chat';
+type Mode = 'collapsed' | 'compose' | 'working' | 'finished' | 'chat' | 'chats';
 let compact = false;
 let mode: Mode = 'collapsed';
 let replying = false; // the compose input is a reply in the current chat, not a new chat
@@ -697,7 +738,7 @@ function setMode(m: Mode): void {
   holdFit++;
   document.body.classList.remove('leaving');
   // The pill's View chats opens the chat in 225ms (the Figma prototype); every other morph takes 250ms.
-  document.body.style.setProperty('--morph', ((mode === 'collapsed' || mode === 'finished') && m === 'chat') || (mode === 'working' && m === 'finished') ? '225ms' : '250ms');
+  document.body.style.setProperty('--morph', ((mode === 'collapsed' || mode === 'finished') && (m === 'chat' || m === 'chats')) || (mode === 'working' && m === 'finished') ? '225ms' : '250ms');
   mode = m;
   document.body.dataset.mode = m;
   input.placeholder = placeholder(m);
@@ -739,6 +780,11 @@ function chatHeight(): number {
   const content = last ? last.offsetTop + last.offsetHeight + parseFloat(getComputedStyle(messages).paddingBottom) : 0;
   return chatHead.offsetHeight + content + approval.offsetHeight + thinking.offsetHeight + chatStage.offsetHeight + form.offsetHeight; // the form, not the bar: the bar may still be morphing
 }
+// The All chats list: its header, search and rows, up to MAX_BOX (then #chat-list scrolls). Measured from the last row.
+function listHeight(): number {
+  const last = chatList.lastElementChild as HTMLElement | null; // offsetTop counts from #chat-list (position: relative)
+  return Math.min(chatList.offsetTop + (last ? last.offsetTop + last.offsetHeight : 0) + 8, MAX_BOX);
+}
 // Finished mode: the card is its header, reply and actions, up to CARD_MAX; the reply scrolls inside the rest.
 function cardHeight(): number {
   const fixed = document.getElementById('card')!.offsetHeight - doneBody.offsetHeight; // head, actions, paddings, gaps
@@ -750,7 +796,7 @@ function cardHeight(): number {
 let fitted = ''; // the last size sent, so a streamed reply resizes the window only when its height changes
 function fit(): void {
   if (!compact || holdFit) return;
-  const height = mode === 'finished' ? cardHeight() : mode !== 'chat' ? 0 : chatsPanel.hidden && toolsPanel.hidden ? chatHeight() : MAX_BOX;
+  const height = mode === 'finished' ? cardHeight() : mode === 'chats' ? listHeight() : mode !== 'chat' ? 0 : chatsPanel.hidden && toolsPanel.hidden ? chatHeight() : MAX_BOX;
   if (`${mode} ${height}` === fitted) return;
   fitted = `${mode} ${height}`;
   pet.fitBox(mode, height);
@@ -802,6 +848,7 @@ const leaveChat = () => (doneKept ? leave('finished') : collapse());
 document.getElementById('head-collapse')!.addEventListener('click', leaveChat);
 // A new chat ends the running reply (it is saved so far), as the tray's New chat does, so Enter can send.
 function compose(): void {
+  if (!chatsPanel.hidden) void showList(false); // from the list's New chat or Start a chat
   if (state === 'thinking') pet.stopReply();
   doneKept = false; // a new chat drops the old card: the hotkey on the pill now opens compose
   replying = false;
@@ -847,27 +894,21 @@ pet.onReply(() => {
   if (mode === 'finished' && !replyButton.disabled) openReply(); // the hotkey, pressed on the focused Finished card
 });
 pet.onCompose(() => (doneKept ? setMode('finished') : compose())); // the hotkey, pressed again on the collapsed bar: the kept card, else a new chat
-// The chat list in a full-height box; Esc there goes back to where it was opened from.
-let listFrom: Mode = 'compose';
+// The All chats list is its own mode; Esc there clears the search, then collapses.
 function openList(): void {
-  listFrom = mode;
   void showList(true);
-  setMode('chat'); // after the list is unhidden, so the box grows to hold it
+  setMode('chats'); // after the list is unhidden, so the box grows to hold it
   search.focus(); // again: the list was not displayed yet when showList focused it
 }
 document.getElementById('plus')!.addEventListener('click', openList);
-document.getElementById('head-chats')!.addEventListener('click', openList); // the way to the list from View chat; Esc there comes back // attachments come in v0.2
-// View chats: the chat already loaded, else the most recent one, else the (empty) list.
-document.getElementById('view-chats')!.addEventListener('click', async () => {
-  if (messages.childElementCount) return expand('chat');
-  const [latest] = await pet.listChats();
-  if (latest) pet.openChat(latest.id); // main answers with chat:open, which lands in chat mode
-  else openList();
-});
+document.getElementById('head-chats')!.addEventListener('click', openList); // the way to the list from View chat
+// The pill's All chats button always opens the list (5.3 adds the reply-ready dot, which opens the card instead).
+document.getElementById('view-chats')!.addEventListener('click', openList);
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !compact || mode === 'collapsed' || mode === 'working') return;
   if (mode === 'compose' && replying && doneKept) return setMode('finished'); // Esc from Reply: back to the card, typed text kept; a second Esc collapses
   if (mode === 'chat') return leaveChat();
+  if (mode === 'chats') return listEscape();
   collapse();
 });
 let inside = false;
@@ -876,7 +917,7 @@ let mouse = { x: -1, y: -1 }; // the last (forwarded) mouse position; off the pa
 // Re-checked on every move and mode change, so the click-through state can't go stale.
 function checkInside(): void {
   if (!compact) return;
-  const now = dragging || !!document.elementFromPoint(mouse.x, mouse.y)?.closest(mode === 'chat' ? '#box' : '#bar');
+  const now = dragging || !!document.elementFromPoint(mouse.x, mouse.y)?.closest(mode === 'chat' || mode === 'chats' ? '#box' : '#bar');
   if (now !== inside) pet.setMouseInside((inside = now));
 }
 document.addEventListener('mousemove', (e) => {
@@ -892,7 +933,7 @@ document.documentElement.addEventListener('mouseleave', () => {
 const boxEl = document.getElementById('box')!;
 boxEl.addEventListener('pointerdown', (e) => {
   const t = e.target as HTMLElement;
-  if (!compact || e.button !== 0 || !t.closest(mode === 'chat' ? '#box' : '#bar')) return;
+  if (!compact || e.button !== 0 || !t.closest(mode === 'chat' || mode === 'chats' ? '#box' : '#bar')) return;
   if (t.closest('button, textarea, input, a, .msg, #chat-list') || (t.scrollHeight > t.clientHeight && e.offsetX > t.clientWidth)) return;
   boxEl.setPointerCapture(e.pointerId);
   dragging = true;

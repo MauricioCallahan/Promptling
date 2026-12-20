@@ -1,6 +1,6 @@
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, screen, shell } from 'electron';
 import path from 'node:path';
-import { deleteMessages, isChatId, loadChats, appendMessage, loadMessages, matches, readMessages, recent, rename, saveChats, setSession, transcriptPath, upsert, type Chat, type SavedTool } from './chats';
+import { deleteMessages, isChatId, loadChats, appendMessage, loadMessages, matches, readMessages, recent, rename, saveChats, setSession, transcriptPath, upsert, withPreview, type Chat, type SavedTool } from './chats';
 import fs from 'node:fs';
 import os from 'node:os';
 import { FakeBridge, type Bridge } from './bridge';
@@ -56,7 +56,7 @@ let firstFit = true; // the compact box shows once the renderer has drawn its fi
 // setPosition and the constructor let a transparent, non-resizable window drift a few pixels larger.
 function fitBox(): void {
   if (!win) return;
-  const height = ((mode === 'chat' || mode === 'finished') ? drawnHeight : BAR_HEIGHT) + 2 * MARGIN;
+  const height = ((mode === 'chat' || mode === 'chats' || mode === 'finished') ? drawnHeight : BAR_HEIGHT) + 2 * MARGIN;
   const display = screen.getDisplayNearestPoint({ x: Math.round(anchor.cx), y: Math.round(anchor.bottom) });
   anchor = anchorOnScreen(anchor, COMPACT_WIDTH, display); // a monitor unplugged since the last drag
   boxRect = compactBounds(anchor, { width: COMPACT_WIDTH, height }, PET_SIZE.height, display.workArea);
@@ -490,8 +490,13 @@ async function runReply(id: string, text: string): Promise<void> {
     }
   } finally {
     // Keep what streamed, even when Stop or an error cut it short; a chat deleted meanwhile stays deleted.
-    if ((reply || tools.size) && chats.some((c) => c.id === id))
+    if ((reply || tools.size) && chats.some((c) => c.id === id)) {
       appendMessage(id, { role: 'claude', text: reply, at: Date.now(), ...(tools.size ? { tools: [...tools.values()] } : {}) });
+      if (reply.trim()) {
+        chats = withPreview(chats, id, reply); // the list's line under the title
+        saveChats(chats);
+      }
+    }
     inflight = null;
     refreshTray();
   }
@@ -769,7 +774,7 @@ if (!app.requestSingleInstanceLock()) {
       const all = recent(chats, Infinity);
       // shortcut: reads every chat file on each search; keep messages in memory if the list gets slow
       const hits = q.trim() ? (await Promise.all(all.map(async (c) => matches(c, await readMessages(c.id), q)))).flatMap((ok, i) => (ok ? [all[i]] : [])) : all;
-      return hits.map(({ id, title, updatedAt }) => ({ id, title, updatedAt }));
+      return hits.map(({ id, title, updatedAt, preview }) => ({ id, title, updatedAt, ...(preview ? { preview } : {}) }));
     });
     createWindow();
     // After the box has loaded, so it is always the first window (e2e's firstWindow relies on it).

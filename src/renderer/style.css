@@ -157,14 +157,14 @@ body[data-mode]:not([data-mode="finished"]) #card { opacity: 0; visibility: hidd
 body.instant * { transition: none !important; } /* collapsing while hidden: nothing to watch */
 
 /* Chat mode: the drawn box holds the messages (or the chat list) above the bar. */
-body[data-mode="chat"] #box { background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
+body:is([data-mode="chat"], [data-mode="chats"]) #box { background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
 body[data-mode="chat"] #box #bar { box-shadow: none; border-radius: 0; border-top: 1px solid #eee; box-sizing: border-box; }
 body[data-mode] #messages { position: relative; } /* chatHeight() measures message offsets from it */
 /* New messages fade in, so the instant window resize reads as content appearing above a bar that stays put. */
 body[data-mode="chat"] .msg { animation: msg-in 150ms ease-out; }
 @keyframes msg-in { from { opacity: 0; } }
 /* Chat → collapsed: the messages and the box fade out first (renderer.ts collapse()), then the bar morphs back. */
-body[data-mode="chat"] #box { transition: background-color 150ms, box-shadow 150ms; }
+body:is([data-mode="chat"], [data-mode="chats"]) #box { transition: background-color 150ms, box-shadow 150ms; }
 body[data-mode="chat"] :is(#messages, #thinking) { transition: opacity 150ms; }
 body.leaving #box { background: transparent; box-shadow: none; }
 body.leaving :is(#messages, #thinking) { opacity: 0; }
@@ -173,7 +173,6 @@ body.leaving :is(#chat-head, #chat-stage) { opacity: 0; }
 
 /* View chat (compact chat mode): the v2 header row, a rule, the messages, the stage line while a reply runs, then the Reply bar. */
 body[data-mode="chat"] #chat-head { display: flex; flex: none; align-items: center; gap: 8px; height: 35px; box-sizing: border-box; padding: 0 8px 0 16px; border-bottom: 1px solid var(--clay-line); color: var(--clay-ink); transition: opacity 150ms; }
-body[data-mode="chat"] #box:has(#chats:not([hidden])) #chat-head { display: none; } /* the list has its own header */
 #chat-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--clay-accent); }
 #chat-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; line-height: 18px; }
 #chat-head button { flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--clay-muted); cursor: pointer; }
@@ -189,3 +188,33 @@ body[data-mode] #tools { top: 8px; }
 
 /* Announces the stage pill's label: always rendered, so a change is read even while the pill is still fading in. */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* All chats (mode "chats"): the list card of the v2 board, a header, a search field, then rows grouped by day. The old panel above is kept for ui.compact off. */
+body[data-mode="chats"] #box { background: var(--clay-surface); color: var(--clay-ink); }
+body[data-mode="chats"] #chats { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
+body[data-mode="chats"] #list-head { display: flex; flex: none; align-items: center; justify-content: space-between; height: 35px; box-sizing: border-box; padding: 0 10px 0 16px; border-bottom: 1px solid var(--clay-line); font-size: 13px; font-weight: 500; }
+#list-new { height: 24px; padding: 0 11px; border: 0; border-radius: 12px; background: var(--clay-accent); color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+body[data-mode="chats"] #search-wrap { display: block; position: relative; flex: none; margin: 8px 10px 4px; }
+#search-wrap { display: contents; }
+body[data-mode="chats"] #search-wrap svg { position: absolute; left: 10px; top: 9px; width: 16px; height: 16px; fill: none; stroke: var(--clay-muted); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+#search-wrap svg { display: none; }
+body[data-mode="chats"] #search { height: 34px; margin: 0; padding: 0 10px 0 34px; border: 1px solid var(--clay-line); border-radius: 17px; background: var(--clay-bubble); color: inherit; outline: none; }
+body[data-mode="chats"] #search:focus-visible { border-color: var(--clay-accent); }
+body[data-mode="chats"] #chat-list { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 6px 6px; }
+body[data-mode="chats"] #chat-list li { align-items: center; gap: 4px; margin: 0; border: 0; border-radius: 10px; }
+body[data-mode="chats"] #chat-list li.group { display: block; padding: 8px 10px 2px; color: var(--clay-muted); font-size: 11px; font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase; }
+body[data-mode="chats"] #chat-list li.current { background: var(--clay-bubble); }
+body[data-mode="chats"] #chat-list .open { display: block; padding: 7px 10px; border-radius: 10px; color: inherit; }
+body[data-mode="chats"] #chat-list .open:hover, body[data-mode="chats"] #chat-list .open:focus-visible { background: var(--clay-bubble); }
+body[data-mode="chats"] #chat-list .title { font-size: 13px; line-height: 18px; }
+body[data-mode="chats"] #chat-list .preview { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--clay-muted); font-size: 12px; line-height: 16px; }
+body[data-mode="chats"] #chat-list time { flex: none; padding-right: 10px; color: var(--clay-muted); }
+/* Hover or focus swaps the time for Rename and Delete. */
+body[data-mode="chats"] #chat-list li:is(:hover, :focus-within) > time { display: none; }
+body[data-mode="chats"] #chat-list li:not(:hover, :focus-within) > :is(.rename, .delete) { display: none; }
+body[data-mode="chats"] #chat-list li > button:not(.open) { flex: none; display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0; border-radius: 13px; color: var(--clay-muted); }
+body[data-mode="chats"] #chat-list li > button:not(.open):hover { background: var(--clay-line); color: var(--clay-ink); }
+body[data-mode="chats"] #chat-list li > button:is(.yes, .no) { padding: 0 10px; }
+body[data-mode="chats"] #chat-list li > span { padding: 7px 10px; }
+body[data-mode="chats"] #chat-list li.empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 10px; font-size: 13px; }
+body[data-mode="chats"] #chat-list li.empty .start { height: 32px; padding: 0 15px; border: 0; border-radius: 16px; background: var(--clay-accent); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
