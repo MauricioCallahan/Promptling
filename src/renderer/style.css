@@ -224,3 +224,24 @@ body[data-mode="chats"] #chat-list li > button:is(.yes, .no) { padding: 0 10px; 
 body[data-mode="chats"] #chat-list li > span { padding: 7px 10px; }
 body[data-mode="chats"] #chat-list li.empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 10px; font-size: 13px; }
 body[data-mode="chats"] #chat-list li.empty .start { height: 32px; padding: 0 15px; border: 0; border-radius: 16px; background: var(--clay-accent); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
+
+/* v2 Clay (M2.7-5.4): the bar, messages and View chat box. Every rule is under body[data-mode], so ui.compact off is unchanged. */
+body[data-mode] #bar { border-radius: 22px; }
+body[data-mode]:is([data-mode="compose"], [data-mode="chat"]) #bar { background: var(--clay-surface); }
+body[data-mode="compose"] #bar { box-shadow: 0 8px 24px rgb(0 0 0 / 10%), 0 0 0 1px var(--clay-line); }
+body[data-mode] #input { color: var(--clay-ink); font-size: 14px; }
+body[data-mode] #input::placeholder { color: var(--clay-muted); }
+body[data-mode] #send-hint { display: block; flex: none; color: var(--clay-muted); font-size: 11px; white-space: nowrap; }
+body[data-mode] #form:has(#input:not(:placeholder-shown)) #send-hint { display: none; } /* hides once you type */
+body[data-mode] #plus { color: var(--clay-muted); }
+body[data-mode] #plus:hover { background: var(--clay-bubble); }
+body[data-mode] #send { width: 34px; height: 34px; background: var(--clay-accent); }
+body[data-mode] #send:hover { filter: brightness(0.94); }
+body[data-mode="chat"] #box { border-radius: 26px; border: 1px solid var(--clay-line); background: var(--clay-surface); color: var(--clay-ink); box-shadow: 0 8px 24px rgb(0 0 0 / 10%); }
+body[data-mode="chat"] #bar { border-top: 1px solid var(--clay-line); border-radius: 0; }
+body[data-mode="chat"] #messages { padding: 12px 16px; gap: 10px; font-size: 13px; line-height: 19px; }
+body[data-mode="chat"] .msg { max-width: 100%; padding: 0; border-radius: 0; background: none; }
+body[data-mode="chat"] .user { align-self: flex-start; max-width: 85%; padding: 6px 12px; border-radius: 14px; background: var(--clay-bubble); } /* v2 puts the user's bubble on the left (decision 4) */
+body[data-mode="chat"] .claude code { background: var(--clay-bubble); }
+body[data-mode="chat"] .claude pre { background: var(--clay-bubble); border-radius: 10px; padding: 8px 10px; }
+body[data-mode="chat"] .claude pre code { background: none; }

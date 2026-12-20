@@ -733,9 +733,11 @@ type Mode = 'collapsed' | 'compose' | 'working' | 'finished' | 'chat' | 'chats';
 let compact = false;
 let mode: Mode = 'collapsed';
 let replying = false; // the compose input is a reply in the current chat, not a new chat
-const placeholder = (m: Mode) => (m === 'compose' ? (replying ? 'Reply…' : 'Start new chat') : m === 'chat' ? 'Reply…' : '');
-const CARD_MAX = 220; // the card's tallest; main clamps the same
-const MAX_BOX = 480; // main caps the box at the full box's height
+const placeholder = (m: Mode) => (m === 'compose' ? (replying ? 'Reply…' : 'Ask Promptling…') : m === 'chat' ? 'Reply…' : '');
+// The tallest drawn part per mode; main clamps the same. Keep in step with MODE_MAX in src/main/bounds.ts.
+const MODE_MAX: Record<string, number> = { finished: 220, chat: 400, chats: 400 };
+const CARD_MAX = MODE_MAX.finished;
+const CHAT_MAX = MODE_MAX.chat;
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let leaving = 0; // a pending chat → collapsed fade-out; any mode change cancels it
 let holdFit = 0; // while the card shrinks into the pill, the window keeps its size until the bar's height has finished
@@ -769,7 +771,7 @@ function setMode(m: Mode): void {
   fit();
   checkInside();
 }
-// Chat mode: the box is as tall as its messages, up to MAX_BOX (then #messages scrolls). Measured from the
+// Chat mode: the box is as tall as its messages, up to CHAT_MAX (then #messages scrolls). Measured from the
 // bottom of the last message, not scrollHeight, which never drops below the box's current height.
 const chatHead = document.getElementById('chat-head')!;
 const chatTitle = document.getElementById('chat-title')!;
@@ -788,10 +790,10 @@ function chatHeight(): number {
   const content = last ? last.offsetTop + last.offsetHeight + parseFloat(getComputedStyle(messages).paddingBottom) : 0;
   return chatHead.offsetHeight + content + approval.offsetHeight + thinking.offsetHeight + chatStage.offsetHeight + form.offsetHeight; // the form, not the bar: the bar may still be morphing
 }
-// The All chats list: its header, search and rows, up to MAX_BOX (then #chat-list scrolls). Measured from the last row.
+// The All chats list: its header, search and rows, up to MODE_MAX.chats (then #chat-list scrolls). Measured from the last row.
 function listHeight(): number {
   const last = chatList.lastElementChild as HTMLElement | null; // offsetTop counts from #chat-list (position: relative)
-  return Math.min(chatList.offsetTop + (last ? last.offsetTop + last.offsetHeight : 0) + 8, MAX_BOX);
+  return Math.min(chatList.offsetTop + (last ? last.offsetTop + last.offsetHeight : 0) + 8, MODE_MAX.chats);
 }
 // Finished mode: the card is its header, reply and actions, up to CARD_MAX; the reply scrolls inside the rest.
 function cardHeight(): number {
@@ -804,7 +806,7 @@ function cardHeight(): number {
 let fitted = ''; // the last size sent, so a streamed reply resizes the window only when its height changes
 function fit(): void {
   if (!compact || holdFit) return;
-  const height = mode === 'finished' ? cardHeight() : mode === 'chats' ? listHeight() : mode !== 'chat' ? 0 : chatsPanel.hidden && toolsPanel.hidden ? chatHeight() : MAX_BOX;
+  const height = mode === 'finished' ? cardHeight() : mode === 'chats' ? listHeight() : mode !== 'chat' ? 0 : chatsPanel.hidden && toolsPanel.hidden ? chatHeight() : CHAT_MAX;
   if (`${mode} ${height}` === fitted) return;
   fitted = `${mode} ${height}`;
   pet.fitBox(mode, height);

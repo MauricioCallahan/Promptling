@@ -33,9 +33,11 @@ export function drawnTop(mode: string, compact: boolean): number {
 }
 
 // The tallest the drawn part may be in a mode (the renderer asks for its content's height, main clamps it). The finished
-// card stops at 220; chat and the All chats list are the full box's 480 (bullet 5 lowers both to 400); the pill modes are one bar.
+// card stops at 220; chat and the All chats list stop at 400 (the full box with compact off stays 480); the pill modes are one bar.
+// Keep in step with MODE_MAX in src/renderer/renderer.ts.
+export const MODE_MAX: Readonly<Record<string, number>> = { finished: 220, chat: 400, chats: 400 };
 export function maxDrawnHeight(mode: string): number {
-  return mode === 'finished' ? 220 : mode === 'chat' || mode === 'chats' ? 480 : 52;
+  return MODE_MAX[mode] ?? 52;
 }
 
 // The pet stands centered on the box, its bottom edge `top` below the window top (the drawn part's top);
