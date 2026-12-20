@@ -144,7 +144,7 @@ Plan: docs/milestones/m2.7/bullet-6-ui-tweaks.md
   _Done when:_ `morph.test.ts` covers the timings, and by hand the pill grows into the list like New chat while `+` and View chat's All chats open it as before.
 - [x] **M2.7-6.4 No pencil on All chats rows.** Compact rows lose ✎ Rename; hover shows only 🗑 Delete with its confirm; a click anywhere else on a row opens the chat. The full box keeps Rename.
   _Done when:_ compact rows show no ✎, a click on a row opens View chat, and `chats.spec.ts` (full box rename) still passes.
-- [ ] **M2.7-6.5 Smoke test.** `e2e/ui-tweaks.spec.ts`: pill 83 x 40, compose bar 270 wide, no `#send-hint`, the arrow centred in `#send`, All chats opening with the 225ms `list-open` morph, rows without Rename, and a row click opening View chat.
+- [x] **M2.7-6.5 Smoke test.** `e2e/ui-tweaks.spec.ts`: pill 83 x 40, compose bar 270 wide, no `#send-hint`, the arrow centred in `#send`, All chats opening with the 225ms `list-open` morph, rows without Rename, and a row click opening View chat.
   _Done when:_ the spec passes, `npm run e2e` is green, and a hand check with `npm run dev` matches the Dec 20 Figma draft.
 
 ---
