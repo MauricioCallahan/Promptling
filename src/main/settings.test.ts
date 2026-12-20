@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, parseSettings, petSettings, toolSettings, uiSettings, withConnector, withTool } from './settings';
+import { approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_HOOK_PORT, DEFAULT_PET_ID, hookSettings, parseSettings, petSettings, toolSettings, uiSettings, withConnector, withTool } from './settings';
 
 test('returns a valid settings object', () => {
   assert.deepEqual(parseSettings('{"x":1,"y":2}'), { x: 1, y: 2 });
@@ -40,6 +40,29 @@ test('ui.compact false keeps the full box', () => {
 test('a bad ui.compact or ui falls back to compact', () => {
   for (const compact of ['false', 0, null]) assert.equal(uiSettings({ ui: { compact } }).compact, true);
   for (const ui of [false, 'x', null]) assert.equal(uiSettings({ ui } as never).compact, true);
+});
+
+test('hooks are off with the default port and no token when nothing is set', () => {
+  assert.deepEqual(hookSettings({}), { enabled: false, port: DEFAULT_HOOK_PORT, token: undefined });
+  assert.equal(DEFAULT_HOOK_PORT, 47811);
+});
+test('a valid hooks object is kept', () => {
+  const token = 'ab12'.repeat(16);
+  assert.deepEqual(hookSettings({ hooks: { enabled: true, port: 50000, token } }), { enabled: true, port: 50000, token });
+  assert.equal(hookSettings({ hooks: { port: 1024 } }).port, 1024);
+  assert.equal(hookSettings({ hooks: { port: 65535 } }).port, 65535);
+});
+test('hooks.enabled is on only for a real true', () => {
+  for (const enabled of ['true', 1, null]) assert.equal(hookSettings({ hooks: { enabled } }).enabled, false);
+});
+test('a bad hooks.port falls back to the default', () => {
+  for (const port of ['47811', 80, 1023, 65536, 47811.5, NaN, null]) assert.equal(hookSettings({ hooks: { port } }).port, DEFAULT_HOOK_PORT);
+});
+test('a bad hooks.token gives no token', () => {
+  for (const token of ['ab12'.repeat(15), 'ab12'.repeat(16) + 'a', 'zz'.repeat(32), 5, null]) assert.equal(hookSettings({ hooks: { token } }).token, undefined);
+});
+test('hooks that is not an object falls back to the defaults', () => {
+  for (const hooks of [true, 'x', null, []]) assert.deepEqual(hookSettings({ hooks } as never), { enabled: false, port: DEFAULT_HOOK_PORT, token: undefined });
 });
 
 test('web tools are on when nothing is set', () => {

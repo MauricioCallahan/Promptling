@@ -11,6 +11,7 @@ export interface Settings {
   pet?: { enabled?: unknown; id?: unknown }; // read through petSettings; saveSettings merges shallowly, so save the whole object
   ui?: { compact?: unknown }; // read through uiSettings, once at startup
   tools?: unknown; // read through toolSettings on every send; saveSettings merges shallowly, so save the whole object
+  hooks?: unknown; // { enabled, port, token }, read through hookSettings; save the whole object (bullet 2 writes it)
   connectors?: unknown; // { "<server in mcp.json or claude.ai <Name>>": { enabled, approval } }, read through connectorSettings / connectorsOff / approvalRules on every send; save the whole object
 }
 
@@ -36,6 +37,20 @@ export function petSettings(s: Settings): { enabled: boolean; id: string } {
 export function uiSettings(s: Settings): { compact: boolean } {
   const u = s.ui && typeof s.ui === 'object' ? s.ui : {};
   return { compact: typeof u.compact === 'boolean' ? u.compact : true };
+}
+
+export const DEFAULT_HOOK_PORT = 47811;
+export type HookSettings = { enabled: boolean; port: number; token: string | undefined };
+
+// The file is hand-editable: the hooks listener is off unless enabled is a real true, a bad port falls back to the default,
+// and a token is only ever read here, never invented (no valid token means no listener).
+export function hookSettings(s: Settings): HookSettings {
+  const h: { enabled?: unknown; port?: unknown; token?: unknown } = isPlain(s.hooks) ? s.hooks : {};
+  return {
+    enabled: h.enabled === true,
+    port: typeof h.port === 'number' && Number.isInteger(h.port) && h.port >= 1024 && h.port <= 65535 ? h.port : DEFAULT_HOOK_PORT,
+    token: typeof h.token === 'string' && /^[0-9a-f]{64}$/i.test(h.token) ? h.token : undefined,
+  };
 }
 
 // The read-only web tools are on by default; only a real false turns one off (a typo, "false" or null leaves it on).
