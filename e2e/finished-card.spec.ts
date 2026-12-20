@@ -108,7 +108,7 @@ test('hiding and showing the box keeps the card', async () => {
 });
 
 test('Stop on a running reply ends on a Stopped card with the partial text', async () => {
-  await page.click('#card-view');
+  await page.click('#card-reply');
   await send('/slow');
   await expect.poll(mode).toBe('working');
   await expect(page.locator('#stage-label')).toHaveText('Writing', { timeout: 10_000 });
@@ -119,7 +119,7 @@ test('Stop on a running reply ends on a Stopped card with the partial text', asy
 });
 
 test("a failed reply ends on a Couldn't reply card with its text", async () => {
-  await page.click('#card-view');
+  await page.click('#card-reply');
   await send('/fail');
   await expect.poll(mode, { timeout: 30_000 }).toBe('finished');
   await expect(status()).toHaveText("Couldn't reply");

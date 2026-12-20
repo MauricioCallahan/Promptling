@@ -127,7 +127,7 @@ Plan: docs/milestones/m2.7/bullet-5-view-chat.md
   _Done when:_ a reply that ends while collapsed shows the dot, opening the card clears it, and without the dot the button opens the list.
 - [x] **M2.7-5.4 Smaller sizes and the v2 bar.** View chat and the list capped at `400` instead of `480`, the card at `220`, in one per-mode constant in main with a matching one in the renderer (replacing `MAX_BOX`). The compact box takes the v2 Clay look: input placeholder "Ask Promptling…" (and "Reply…"), a "↵ send" hint, a 34px accent send button, message text 13px, View chat radius 26 with a 1px border, code blocks in the bubble colour. With `ui.compact` off nothing changes.
   _Done when:_ View chat stops growing at 400, the full box with compact off is still 360x480, `bounds` tests cover the caps, and the pill, bar and chat box match the v2 Clay row.
-- [ ] **M2.7-5.5 Smoke test.** `e2e/view-chat.spec.ts`: three turns through Reply, then View chat shows all of them and the window is at most `400 + 24` tall; Esc returns to the card; the right button opens the list with the chat under Today, and picking it opens View chat; a reply while collapsed shows the dot.
+- [x] **M2.7-5.5 Smoke test.** `e2e/view-chat.spec.ts`: three turns through Reply, then View chat shows all of them and the window is at most `400 + 24` tall; Esc returns to the card; the right button opens the list with the chat under Today, and picking it opens View chat; a reply while collapsed shows the dot.
   _Done when:_ the spec passes, and a hand check with `npm run dev` matches the v2 board and the draft flow.
 
 ---

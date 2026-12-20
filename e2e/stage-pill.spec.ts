@@ -68,7 +68,7 @@ test('Stop ends the reply on the Stopped card with the partial text', async () =
 });
 
 test('hiding and showing during a reply returns to the pill', async () => {
-  await page.click('#card-view'); // from the Stopped card, back into the same chat
+  await page.click('#card-reply'); // from the Stopped card, back into the same chat
   await sendSlow();
   await expect.poll(mode).toBe('working');
   await boxCall('hide');
