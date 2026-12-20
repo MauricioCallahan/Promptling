@@ -196,7 +196,7 @@ declare const pet: {
 type ToolsState = { count: number; items: { key: string; label: string; on: boolean; mark: string }[] };
 
 // One listener for every Copy button, including ones created by later renders.
-messages.addEventListener('click', (e) => {
+function onMessageClick(e: Event): void {
   const target = e.target as HTMLElement;
   if (target.closest('button.retry')) {
     send(lastText, true); // no new user bubble, and no second copy in the store: the message is already there
@@ -208,7 +208,8 @@ messages.addEventListener('click', (e) => {
   const button = target;
   button.textContent = 'Copied';
   setTimeout(() => (button.textContent = 'Copy'), 1500);
-});
+}
+messages.addEventListener('click', onMessageClick);
 
 // The reply bubble grows as chunks arrive.
 let reply: HTMLElement | null = null;
@@ -307,6 +308,7 @@ pet.onReplyTool((ev) => {
 pet.onReplyEnd(() => {
   flush();
   endTools();
+  replyEl = reply;
   reply = null;
   ending = true;
   showStage('end');
@@ -318,6 +320,7 @@ pet.onReplyError((error) => {
   endTools();
   reply = null;
   const el = addMessage(error.message, 'claude');
+  replyEl = el;
   if (error.link) {
     const a = document.createElement('a');
     a.href = error.link;
@@ -337,10 +340,24 @@ pet.onReplyError((error) => {
   finishEnding();
 });
 
-// The reply ended or failed while the stage pill showed: the pill morphs into the chat box.
-function endWorking(): void {
-  if (compact && mode === 'working') expand('chat');
+// The reply ended or failed while the stage pill showed: the pill morphs into the Finished card, or into the chat box
+// when there is nothing to show (Stop before any text).
+let replyEl: HTMLElement | null = null; // the bubble of the reply that just ended (or its error), shown on the card
+const doneBody = document.getElementById('card-body')!;
+function showDone(el: HTMLElement): void {
+  const copy = el.cloneNode(true) as HTMLElement; // the rendered Markdown, tool lines and Copy buttons come along
+  copy.removeAttribute('title');
+  copy.classList.remove('msg');
+  doneBody.replaceChildren(copy);
+  setMode('finished');
 }
+function endWorking(): void {
+  if (!compact || mode !== 'working') return;
+  if (replyEl?.isConnected && (replyEl.textContent?.trim() || replyEl.querySelector('.tool'))) showDone(replyEl);
+  else expand('chat');
+}
+doneBody.addEventListener('click', onMessageClick); // Copy and Retry work on the card too
+document.getElementById('card-view')!.addEventListener('click', () => expand('chat'));
 
 // The approval card: a tool call waiting for an answer. Main sends the card to show (null for none) and checks every answer.
 // The tool name and input come from Claude: textContent only, never HTML.
@@ -352,6 +369,7 @@ const approvalInput = document.getElementById('approval-input')!;
 const allowOnce = approval.querySelector<HTMLButtonElement>('[data-answer="once"]')!;
 const allowChat = approval.querySelector<HTMLButtonElement>('[data-answer="chat"]')!;
 let card: Card | null = null;
+let approvalFrom: Mode | null = null; // the mode the box was in before an approval opened the chat box
 const MAX_DETAILS = 4000;
 function inputText(input: unknown): string {
   const text = JSON.stringify(input, null, 2) ?? String(input);
@@ -375,9 +393,17 @@ pet.onApproval((c) => {
       approvalInput.textContent = inputText(c.input);
       showDetails(false);
     }
-    if (compact && mode !== 'chat') setMode('chat'); // the compact box grows to hold the card
+    if (compact && mode !== 'chat') {
+      approvalFrom = mode;
+      setMode('chat'); // the compact box grows to hold the card
+    }
     if (fresh) allowOnce.focus();
-  } else if (approval.contains(document.activeElement)) input.focus();
+  } else {
+    if (approval.contains(document.activeElement)) input.focus();
+    // The last card was answered and the reply runs on: back to the stage pill, so it ends on the Finished card.
+    if (compact && mode === 'chat' && approvalFrom === 'working' && state === 'thinking') setMode('working');
+    approvalFrom = null;
+  }
   refit();
 });
 function answer(a: 'once' | 'chat' | 'deny'): void {
@@ -613,10 +639,10 @@ pet.onChatDeleted((id) => {
 
 // Compact mode (ui.compact): the box is a bar in a transparent window that main sizes for the mode.
 // The window lets clicks through, except while the mouse is over the drawn part.
-type Mode = 'collapsed' | 'compose' | 'working' | 'chat';
+type Mode = 'collapsed' | 'compose' | 'working' | 'finished' | 'chat';
 let compact = false;
 let mode: Mode = 'collapsed';
-const PLACEHOLDER: Record<Mode, string> = { collapsed: '', compose: 'Start new chat', working: '', chat: 'Reply…' };
+const PLACEHOLDER: Record<Mode, string> = { collapsed: '', compose: 'Start new chat', working: '', finished: '', chat: 'Reply…' };
 const MAX_BOX = 480; // main caps the box at the full box's height
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let leaving = 0; // a pending chat → collapsed fade-out; any mode change cancels it
@@ -624,11 +650,11 @@ function setMode(m: Mode): void {
   leaving++;
   document.body.classList.remove('leaving');
   // The pill's View chats opens the chat in 225ms (the Figma prototype); every other morph takes 250ms.
-  document.body.style.setProperty('--morph', mode === 'collapsed' && m === 'chat' ? '225ms' : '250ms');
+  document.body.style.setProperty('--morph', (mode === 'collapsed' && m === 'chat') || (mode === 'working' && m === 'finished') ? '225ms' : '250ms');
   mode = m;
   document.body.dataset.mode = m;
   input.placeholder = PLACEHOLDER[m];
-  if (m === 'collapsed' || m === 'working') input.blur(); // keys must not type into the hidden input
+  if (m === 'collapsed' || m === 'working' || m === 'finished') input.blur(); // keys must not type into the hidden input
   fit();
   checkInside();
 }

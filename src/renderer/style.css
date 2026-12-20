@@ -85,7 +85,8 @@ body[data-mode] #box { position: absolute; inset: var(--margin); height: auto; }
 body[data-mode] header { display: none; }
 body[data-mode="collapsed"] :is(#messages, #chats, #thinking, #approval),
 body[data-mode="compose"] :is(#messages, #chats, #thinking, #approval),
-body[data-mode="working"] :is(#messages, #chats, #thinking, #approval) { display: none; }
+body[data-mode="working"] :is(#messages, #chats, #thinking, #approval),
+body[data-mode="finished"] :is(#messages, #chats, #thinking, #approval) { display: none; }
 /* One element is both the pill and the input bar; it sits at the bottom center, so it grows sideways and upward. */
 body[data-mode] #bar { position: relative; flex: none; margin-top: auto; align-self: center; width: var(--pill-w); height: var(--pill-h); border-radius: calc(var(--pill-h) / 2); background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
 body[data-mode] .pill { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px; }
@@ -109,9 +110,10 @@ body[data-mode] #send.stop::before { content: '■'; font-size: 11px; }
 :root { --morph: 250ms; --ease: cubic-bezier(0.2, 0, 0, 1); }
 body[data-mode] #bar { transition: width var(--morph) var(--ease), height var(--morph) var(--ease), border-radius var(--morph) var(--ease); }
 body[data-mode]:not([data-mode="collapsed"]) #bar { width: var(--bar-w); height: var(--bar-h); border-radius: calc(var(--bar-h) / 2); }
-body[data-mode] .pill, body[data-mode] #form, body[data-mode] #stage { transition: opacity 150ms linear 100ms, visibility 0s 100ms; }
+body[data-mode] .pill, body[data-mode] #form, body[data-mode] #stage, body[data-mode] #card { transition: opacity 150ms linear 100ms, visibility 0s 100ms; }
 body[data-mode="collapsed"] #form,
 body[data-mode="working"] #form,
+body[data-mode="finished"] #form,
 body[data-mode]:not([data-mode="collapsed"]) .pill { opacity: 0; visibility: hidden; transition: opacity 100ms linear, visibility 0s 100ms; }
 /* Working: the input bar becomes the stage pill, centered in the same spot; its width follows the label (--stage-w). */
 body[data-mode="working"]:not([data-mode="collapsed"]) #bar { width: var(--stage-w, 160px); height: var(--pill-h); border-radius: calc(var(--pill-h) / 2); background: var(--clay-surface); }
@@ -129,6 +131,18 @@ body[data-mode]:not([data-mode="working"]) #stage { opacity: 0; visibility: hidd
 @keyframes stage-in { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes stage-out { from { transform: none; opacity: 1; } to { transform: translateY(-100%); opacity: 0; } }
 body[data-mode="working"]:not([data-mode="collapsed"]) #bar { transition: width 200ms var(--ease), height var(--morph) var(--ease), border-radius var(--morph) var(--ease); }
+/* Finished: the bar becomes the card (--card-h is set by the renderer once the card is filled); #card sits at its bottom center. */
+body[data-mode="finished"]:not([data-mode="collapsed"]) #bar { width: var(--bar-w); height: var(--card-h, 116px); border-radius: 24px; background: var(--clay-surface); box-shadow: 0 8px 24px rgb(0 0 0 / 10%), 0 0 0 1px var(--clay-line); }
+#card { position: absolute; left: 50%; bottom: 0; width: var(--bar-w); transform: translateX(-50%); box-sizing: border-box; padding: 15px 17px 13px; flex-direction: column; gap: 10px; color: var(--clay-ink); }
+body[data-mode] #card { display: flex; }
+body[data-mode]:not([data-mode="finished"]) #card { opacity: 0; visibility: hidden; transition: opacity 100ms linear, visibility 0s 100ms; }
+.card-head { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; }
+#card-time { color: var(--clay-muted); }
+#card-body { overflow-wrap: anywhere; font-size: 14px; line-height: 20px; user-select: text; }
+#card-body > :first-child { margin-top: 0; }
+#card-body > :last-child { margin-bottom: 0; }
+.card-actions { display: flex; justify-content: flex-end; gap: 8px; }
+#card-view { height: 32px; padding: 0 15px; border: 1px solid var(--clay-line); border-radius: 16px; background: transparent; color: var(--clay-ink); font: inherit; cursor: pointer; }
 #stop { position: relative; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--clay-bubble); font-size: 0; cursor: pointer; }
 #stop::before { content: ''; position: absolute; left: 9px; top: 9px; width: 10px; height: 10px; background: var(--clay-ink); }
 #stop:hover { background: var(--clay-line); }
