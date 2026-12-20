@@ -1,0 +1,10 @@
+{
+  "session_id": "5b1f6c2e-8a41-4d7e-9c35-0a1b2c3d4e5f",
+  "transcript_path": "/home/u/.claude/projects/p/5b1f6c2e.jsonl",
+  "cwd": "/home/u/project",
+  "hook_event_name": "StopFailure",
+  "prompt_id": "prompt-1",
+  "permission_mode": "default",
+  "error": "authentication_failed",
+  "last_assistant_message": "SECRET ASSISTANT TEXT"
+}
