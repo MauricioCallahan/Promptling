@@ -6,7 +6,7 @@ import os from 'node:os';
 import { FakeBridge, type Bridge } from './bridge';
 import { ClaudeBridge, findClaude, readMcpList, readVersion, type ClaudeAiArgs } from './claudeBridge';
 import { BridgeError, logLine, type ReplyError } from './errors';
-import { anchorOnScreen, compactBounds, drawnTop, fitPosition, type Rect } from './bounds';
+import { anchorOnScreen, compactBounds, drawnTop, fitPosition, maxDrawnHeight, type Rect } from './bounds';
 import { isWebUrl } from './links';
 import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, resolveServers, type McpServer, type McpStatus } from './mcpConfig';
 import { MODES, type Mode } from './modes';
@@ -55,7 +55,7 @@ let firstFit = true; // the compact box shows once the renderer has drawn its fi
 // setPosition and the constructor let a transparent, non-resizable window drift a few pixels larger.
 function fitBox(): void {
   if (!win) return;
-  const height = (mode === 'chat' ? drawnHeight : BAR_HEIGHT) + 2 * MARGIN;
+  const height = ((mode === 'chat' || mode === 'finished') ? drawnHeight : BAR_HEIGHT) + 2 * MARGIN;
   const display = screen.getDisplayNearestPoint({ x: Math.round(anchor.cx), y: Math.round(anchor.bottom) });
   anchor = anchorOnScreen(anchor, COMPACT_WIDTH, display); // a monitor unplugged since the last drag
   boxRect = compactBounds(anchor, { width: COMPACT_WIDTH, height }, PET_SIZE.height, display.workArea);
@@ -741,7 +741,7 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.on('box:fit', (e, m: unknown, height: unknown) => {
       if (!fromBox(e) || !MODES.includes(m as Mode) || typeof height !== 'number' || !Number.isFinite(height)) return;
       mode = m as Mode;
-      drawnHeight = Math.min(Math.max(Math.round(height), BAR_HEIGHT), FULL.height);
+      drawnHeight = Math.min(Math.max(Math.round(height), BAR_HEIGHT), maxDrawnHeight(mode));
       fitBox();
       if (firstFit) {
         firstFit = false;

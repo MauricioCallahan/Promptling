@@ -350,6 +350,7 @@ function showDone(el: HTMLElement): void {
   copy.classList.remove('msg');
   doneBody.replaceChildren(copy);
   setMode('finished');
+  doneBody.scrollTop = 0;
 }
 function endWorking(): void {
   if (!compact || mode !== 'working') return;
@@ -643,6 +644,7 @@ type Mode = 'collapsed' | 'compose' | 'working' | 'finished' | 'chat';
 let compact = false;
 let mode: Mode = 'collapsed';
 const PLACEHOLDER: Record<Mode, string> = { collapsed: '', compose: 'Start new chat', working: '', finished: '', chat: 'Reply…' };
+const CARD_MAX = 220; // the card's tallest; main clamps the same
 const MAX_BOX = 480; // main caps the box at the full box's height
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let leaving = 0; // a pending chat → collapsed fade-out; any mode change cancels it
@@ -665,10 +667,18 @@ function chatHeight(): number {
   const content = last ? last.offsetTop + last.offsetHeight + parseFloat(getComputedStyle(messages).paddingBottom) : 0;
   return content + approval.offsetHeight + thinking.offsetHeight + form.offsetHeight; // the form, not the bar: the bar may still be morphing
 }
+// Finished mode: the card is its header, reply and actions, up to CARD_MAX; the reply scrolls inside the rest.
+function cardHeight(): number {
+  const fixed = document.getElementById('card')!.offsetHeight - doneBody.offsetHeight; // head, actions, paddings, gaps
+  const h = Math.min(fixed + doneBody.scrollHeight, CARD_MAX);
+  document.body.style.setProperty('--card-h', `${h}px`);
+  document.body.style.setProperty('--card-body-max', `${Math.max(h - fixed, 0)}px`);
+  return h;
+}
 let fitted = ''; // the last size sent, so a streamed reply resizes the window only when its height changes
 function fit(): void {
   if (!compact) return;
-  const height = mode !== 'chat' ? 0 : chatsPanel.hidden && toolsPanel.hidden ? chatHeight() : MAX_BOX;
+  const height = mode === 'finished' ? cardHeight() : mode !== 'chat' ? 0 : chatsPanel.hidden && toolsPanel.hidden ? chatHeight() : MAX_BOX;
   if (`${mode} ${height}` === fitted) return;
   fitted = `${mode} ${height}`;
   pet.fitBox(mode, height);

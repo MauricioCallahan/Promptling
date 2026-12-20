@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { anchorOnScreen, compactBounds, drawnTop, fitPosition, petPosition, roomForPet } from './bounds';
+import { anchorOnScreen, compactBounds, drawnTop, fitPosition, maxDrawnHeight, petPosition, roomForPet } from './bounds';
 
 const size = { width: 360, height: 480 };
 const main = { x: 0, y: 0, width: 1920, height: 1040 };
@@ -100,6 +100,11 @@ test('drawnTop: 20 for the pill modes, 12 for the others, 0 with compact off', (
   assert.equal(drawnTop('compose', true), 12);
   assert.equal(drawnTop('chat', true), 12);
   for (const m of ['collapsed', 'working', 'compose', 'chat']) assert.equal(drawnTop(m, false), 0);
+});
+test('maxDrawnHeight: finished 220, chat 480, the rest one bar', () => {
+  assert.equal(maxDrawnHeight('finished'), 220);
+  assert.equal(maxDrawnHeight('chat'), 480);
+  for (const m of ['collapsed', 'working', 'compose', 'nope']) assert.equal(maxDrawnHeight(m), 52);
 });
 test('the pet bottom stands on the drawn top', () => {
   assert.deepEqual(petPosition({ x: 500, y: 300, ...size }, pet, main, 20), { x: 632, y: 216 });

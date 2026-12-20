@@ -32,6 +32,12 @@ export function drawnTop(mode: string, compact: boolean): number {
   return mode === 'collapsed' || mode === 'working' ? PILL_TOP : BAR_TOP;
 }
 
+// The tallest the drawn part may be in a mode (the renderer asks for its content's height, main clamps it). The finished
+// card stops at 220; chat is the full box's 480 (bullet 5 lowers it to 400); the pill modes are one bar.
+export function maxDrawnHeight(mode: string): number {
+  return mode === 'finished' ? 220 : mode === 'chat' ? 480 : 52;
+}
+
 // The pet stands centered on the box, its bottom edge `top` below the window top (the drawn part's top);
 // clamped so a box dragged past an edge never hides it.
 export function petPosition(box: Rect, pet: { width: number; height: number }, area: Rect, top = 0): { x: number; y: number } {
