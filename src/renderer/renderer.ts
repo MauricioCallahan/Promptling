@@ -194,6 +194,7 @@ declare const pet: {
   setMouseInside(inside: boolean): void;
   dragBox(phase: 'start' | 'move' | 'end'): void;
   onCompose(cb: () => void): void;
+  onReply(cb: () => void): void;
   onCollapse(cb: (instant: boolean) => void): void;
   onRestore(cb: () => void): void;
   onToolsState(cb: (state: ToolsState) => void): void;
@@ -794,6 +795,9 @@ pet.onRestore(() => {
   document.body.classList.remove('instant');
 });
 document.getElementById('new-chat')!.addEventListener('click', compose);
+pet.onReply(() => {
+  if (mode === 'finished') openReply(); // the hotkey, pressed on the focused Finished card
+});
 pet.onCompose(() => (doneKept ? setMode('finished') : compose())); // the hotkey, pressed again on the collapsed bar: the kept card, else a new chat
 // The chat list in a full-height box; Esc there goes back to where it was opened from.
 let listFrom: Mode = 'compose';

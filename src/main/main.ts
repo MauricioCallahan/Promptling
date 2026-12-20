@@ -21,6 +21,7 @@ import { builtInPetsDir, ensurePetsDir, logPets, petsTmpDir, pickPet, scanPets, 
 import { installPet, readPetZip } from './petZip';
 import { createTray, destroyTray, notify, refreshTray } from './tray';
 import { migrateFromClaudePet } from './migrate';
+import { hotkeyAction } from './hotkey';
 
 // Before anything reads userData: carry the old ClaudePet folder (chats, settings, pets) and its transcripts over.
 const migration = migrateFromClaudePet(
@@ -644,10 +645,13 @@ export function toggleWindow(): void {
 
 // The global hotkey. Visible but behind another app: bring it forward instead of hiding it.
 // Pressed again on the focused, collapsed compact bar: open the new chat input.
+// On the focused Finished card it opens Reply.
 // On a visible, focused box in `working` this hides it (toggleWindow) and the reply keeps running; showing it again returns to the pill.
 export function onHotkey(): void {
-  if (win?.isVisible() && !win.isFocused()) showWindow();
-  else if (compact && win?.isVisible() && mode === 'collapsed') win.webContents.send('chat:compose');
+  const action = hotkeyAction({ visible: !!win?.isVisible(), focused: !!win?.isFocused(), compact, mode });
+  if (action === 'show') showWindow();
+  else if (action === 'compose') win?.webContents.send('chat:compose');
+  else if (action === 'reply') win?.webContents.send('chat:reply');
   else toggleWindow();
 }
 

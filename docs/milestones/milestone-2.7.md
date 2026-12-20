@@ -108,7 +108,7 @@ Plan: docs/milestones/m2.7/bullet-4-reply.md
   _Done when:_ two turns through Reply give one chat in the Chats list with all four messages, and the second reply knows the first ("what did I just ask?").
 - [x] **M2.7-4.3 Esc from Reply.** Esc in the Reply input goes back to the card (not to the pill), keeping any text you typed; a second Esc collapses to the pill. A click outside collapses straight to the pill, also keeping the text.
   _Done when:_ type, Esc, Reply shows the typed text again; Esc twice ends on the pill.
-- [ ] **M2.7-4.4 Hotkey in the loop.** In compact mode, the hotkey on a visible, focused card opens Reply (like the hotkey opens compose on the collapsed pill in 2.5); on the Reply input it hides the box. The decision moves into a pure `hotkeyAction()` in a new `src/main/hotkey.ts` with `hotkey.test.ts` (`onHotkey()` itself has no unit test).
+- [x] **M2.7-4.4 Hotkey in the loop.** In compact mode, the hotkey on a visible, focused card opens Reply (like the hotkey opens compose on the collapsed pill in 2.5); on the Reply input it hides the box. The decision moves into a pure `hotkeyAction()` in a new `src/main/hotkey.ts` with `hotkey.test.ts` (`onHotkey()` itself has no unit test).
   _Done when:_ hotkey on the card opens Reply, and hotkey again hides the box.
 - [ ] **M2.7-4.5 Smoke test.** `e2e/reply-loop.spec.ts`: send, card, Reply, send, card; check the card shows only the second reply, the `/args` echo has `--resume` with the first session id, and the chat file holds both turns.
   _Done when:_ the spec passes.
