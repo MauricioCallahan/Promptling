@@ -218,6 +218,7 @@ type ToolsState = { count: number; items: { key: string; label: string; on: bool
 function onMessageClick(e: Event): void {
   const target = e.target as HTMLElement;
   if (target.closest('button.retry')) {
+    if (compact && mode === 'finished') setMode('working'); // Retry on the card: back to the stage pill, like any send
     send(lastText, true); // no new user bubble, and no second copy in the store: the message is already there
     return;
   }
@@ -398,7 +399,7 @@ function endWorking(): void {
   if (mode === 'working') {
     if (shown) showDone(replyEl!);
     else openReply(); // nothing to show: the input opens in the same chat
-  } else if (shown && (mode === 'chat' || mode === 'finished' || mode === 'collapsed')) {
+  } else if (shown && (mode === 'chat' || mode === 'finished' || mode === 'collapsed' || mode === 'chats')) {
     fillDone(replyEl!);
     if (mode === 'collapsed') setReady(true);
     // a reply sent from View chat ended there (or behind Esc): the card Esc shows now has the new reply, and Reply is on again
@@ -519,7 +520,8 @@ async function renderList(): Promise<void> {
     const time = document.createElement('time');
     time.dateTime = new Date(c.updatedAt).toISOString();
     time.textContent = compact ? rowTime(c.updatedAt, now) : new Date(c.updatedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
-    li.append(open, time, button('rename', '✎', 'Rename'), button('delete', '🗑', 'Delete'));
+    if (!compact) open.append(time); // the full box keeps the time inside the row's button, as before
+    li.append(open, ...(compact ? [time] : []), button('rename', '✎', 'Rename'), button('delete', '🗑', 'Delete'));
     return li;
   };
   const rows: HTMLElement[] = [];
@@ -569,6 +571,10 @@ chatList.addEventListener('click', (e) => {
   if (action === 'start') return compose(); // the empty list's Start a chat
   const id = li?.dataset.id;
   if (!li || !id) return;
+  if (action === 'open' && id === chatId && state === 'thinking') {
+    void showList(false); // the chat whose reply is streaming: reopening it through main would stop that reply
+    return expand('chat');
+  }
   if (action === 'open') pet.openChat(id);
   else if (action === 'rename') {
     const field = document.createElement('input');

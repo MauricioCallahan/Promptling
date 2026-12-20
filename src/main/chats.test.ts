@@ -151,9 +151,9 @@ test('withPreview leaves the chats alone for an unknown id or a reply with no te
   assert.deepEqual(withPreview(before, 'zzz', 'text'), before);
   assert.equal(withPreview(before, 'a', '  \n ``` \n **  ')[0].preview, 'first');
 });
-test('an old chats.json without preview loads, and a non-string preview drops the entry', () => {
+test('an old chats.json without preview loads, and a non-string preview is dropped, keeping the chat', () => {
   const text = JSON.stringify([{ id: 'a', title: 't', updatedAt: 1 }, { id: 'b', title: 't', updatedAt: 1, preview: 'ok' }, { id: 'c', title: 't', updatedAt: 1, preview: 5 }]);
-  assert.deepEqual(parseChats(text).map((c) => [c.id, c.preview]), [['a', undefined], ['b', 'ok']]);
+  assert.deepEqual(parseChats(text).map((c) => [c.id, c.preview]), [['a', undefined], ['b', 'ok'], ['c', undefined]]);
 });
 test('upsert keeps the preview', () => {
   const c = upsert(withPreview(upsert([], 'a', 'q', 1), 'a', 'reply'), 'a', 'again', 2);

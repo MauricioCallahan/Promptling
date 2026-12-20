@@ -54,9 +54,8 @@ export function parseChats(text: string): Chat[] {
         typeof c.updatedAt === 'number' &&
         (c.createdAt === undefined || typeof c.createdAt === 'number') &&
         (c.sessionId === undefined || typeof c.sessionId === 'string') &&
-        (c.preview === undefined || typeof c.preview === 'string') &&
         (c.mode === undefined || c.mode === 'chat' || c.mode === 'code'),
-    );
+    ).map((c) => (c.preview === undefined || typeof c.preview === 'string' ? c : { ...c, preview: undefined })); // a bad preview is dropped, never the chat
   } catch {
     return [];
   }

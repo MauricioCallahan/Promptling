@@ -133,7 +133,7 @@ test.describe('the three states', () => {
   test('hiding and showing keeps View chat as it was, with the chat kept', async () => {
     await page.click('#view-chats'); // the list
     await page.click('#chat-list li[data-id] button.open'); // the chat
-    expect(await mode()).toBe('chat');
+    await expect.poll(mode).toBe('chat'); // opening goes through main
     await main('toggleWindow');
     await main('toggleWindow');
     await page.waitForTimeout(300); // box:restore travels over IPC: let it land
