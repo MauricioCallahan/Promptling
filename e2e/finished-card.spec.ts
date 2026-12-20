@@ -45,17 +45,17 @@ const send = async (text: string) => {
   await page.fill('#input', text);
   await page.press('#input', 'Enter');
 };
-// From the card, View chat keeps the same chat; from the pill, New chat starts one.
+// From the card, Reply keeps the same chat; from the pill, New chat starts one.
 const reply = async (text: string) => {
   const m = await mode();
-  if (m === 'finished') await page.click('#card-view');
+  if (m === 'finished') await page.click('#card-reply');
   else if (m === 'collapsed') await page.click('#new-chat');
   await send(text);
   await expect.poll(mode, { timeout: 30_000 }).toBe('finished');
 };
 let barBottom = 0;
 
-test('a second reply, sent from View chat, shows only itself; the card is at most 244 tall and grows up from the bar', async () => {
+test('a second reply, sent from Reply, shows only itself; the card is at most 244 tall and grows up from the bar', async () => {
   expect(await mode()).toBe('collapsed');
   barBottom = await bottom();
   await reply('one');
