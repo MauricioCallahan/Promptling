@@ -232,7 +232,7 @@ body[data-mode="chats"] #chat-list .preview { display: block; overflow: hidden; 
 body[data-mode="chats"] #chat-list time { flex: none; padding-right: 10px; color: var(--clay-muted); }
 /* Hover or focus swaps the time for Rename and Delete. */
 body[data-mode="chats"] #chat-list li:is(:hover, :focus-within) > time { display: none; }
-body[data-mode="chats"] #chat-list li:not(:hover, :focus-within) > :is(.rename, .delete) { display: none; }
+body[data-mode="chats"] #chat-list li:not(:hover, :focus-within) > :is(.rename, .delete) { display: none; } /* hover or focus swaps the time for Delete (the full box also has Rename) */
 body[data-mode="chats"] #chat-list li > button:not(.open) { flex: none; display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0; border-radius: 13px; color: var(--clay-muted); }
 body[data-mode="chats"] #chat-list li > button:not(.open):hover { background: var(--clay-line); color: var(--clay-ink); }
 body[data-mode="chats"] #chat-list li > button:is(.yes, .no) { padding: 0 10px; }

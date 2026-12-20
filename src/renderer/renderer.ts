@@ -524,7 +524,7 @@ async function renderList(): Promise<void> {
     time.dateTime = new Date(c.updatedAt).toISOString();
     time.textContent = compact ? rowTime(c.updatedAt, now) : new Date(c.updatedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
     if (!compact) open.append(time); // the full box keeps the time inside the row's button, as before
-    li.append(open, ...(compact ? [time] : []), button('rename', '✎', 'Rename'), button('delete', '🗑', 'Delete'));
+    li.append(open, ...(compact ? [time] : [button('rename', '✎', 'Rename')]), button('delete', '🗑', 'Delete')); // the compact list has no Rename: a click on the row opens it
     return li;
   };
   const rows: HTMLElement[] = [];
@@ -569,8 +569,10 @@ function button(className: string, text: string, label = text): HTMLButtonElemen
 // Rename and delete swap the row's content in place; any re-render puts the normal row back.
 // Opening goes through main, the same path as the tray's Recent chats.
 chatList.addEventListener('click', (e) => {
-  const action = (e.target as HTMLElement).closest('button')?.className;
+  let action = (e.target as HTMLElement).closest('button')?.className;
   const li = (e.target as HTMLElement).closest('li');
+  // Compact list: a click anywhere on a row opens it, except on a button or inside the delete confirm.
+  if (!action && compact && li?.dataset.id && !li.querySelector('.yes')) action = 'open';
   if (action === 'start') return compose(); // the empty list's Start a chat
   const id = li?.dataset.id;
   if (!li || !id) return;
