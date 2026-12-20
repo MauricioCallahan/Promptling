@@ -106,7 +106,7 @@ Plan: docs/milestones/m2.7/bullet-4-reply.md
   _Done when:_ Reply shows the input with "Reply…" and the cursor in it, and the chat id is unchanged.
 - [x] **M2.7-4.2 Send a reply.** Enter in the Reply input sends into the same Claude session (`--resume` with the kept session id, as chat mode does today) and goes to `working`, then `finished` with only the new reply. Your message and the reply are saved to the same chat file as usual.
   _Done when:_ two turns through Reply give one chat in the Chats list with all four messages, and the second reply knows the first ("what did I just ask?").
-- [ ] **M2.7-4.3 Esc from Reply.** Esc in the Reply input goes back to the card (not to the pill), keeping any text you typed; a second Esc collapses to the pill. A click outside collapses straight to the pill, also keeping the text.
+- [x] **M2.7-4.3 Esc from Reply.** Esc in the Reply input goes back to the card (not to the pill), keeping any text you typed; a second Esc collapses to the pill. A click outside collapses straight to the pill, also keeping the text.
   _Done when:_ type, Esc, Reply shows the typed text again; Esc twice ends on the pill.
 - [ ] **M2.7-4.4 Hotkey in the loop.** In compact mode, the hotkey on a visible, focused card opens Reply (like the hotkey opens compose on the collapsed pill in 2.5); on the Reply input it hides the box. The decision moves into a pure `hotkeyAction()` in a new `src/main/hotkey.ts` with `hotkey.test.ts` (`onHotkey()` itself has no unit test).
   _Done when:_ hotkey on the card opens Reply, and hotkey again hides the box.

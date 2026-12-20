@@ -781,6 +781,12 @@ pet.onRestore(() => {
     return;
   }
   document.body.classList.add('instant');
+  if (mode === 'compose' && replying && doneKept) {
+    setMode('finished'); // hide/show from Reply opens the card, typed text kept
+    void bar.offsetWidth;
+    document.body.classList.remove('instant');
+    return;
+  }
   if (!chatsPanel.hidden) void showList(false);
   if (!toolsPanel.hidden) toolsOpen(false);
   setMode('collapsed');
@@ -806,7 +812,9 @@ document.getElementById('view-chats')!.addEventListener('click', async () => {
   else openList();
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && compact && mode !== 'collapsed' && mode !== 'working') collapse();
+  if (e.key !== 'Escape' || !compact || mode === 'collapsed' || mode === 'working') return;
+  if (mode === 'compose' && replying && doneKept) return setMode('finished'); // Esc from Reply: back to the card, typed text kept; a second Esc collapses
+  collapse();
 });
 let inside = false;
 let dragging = false;
