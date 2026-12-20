@@ -620,6 +620,7 @@ function showReply(m: Message): void {
   if (pos < m.text.length) appendText(el, m.text.slice(pos));
 }
 function resetChat(id: string, history: Message[] = []): void {
+  replying = false;
   chatId = id;
   doneKept = false;
   dropReply(); // a reply cut off by New chat must not write into the new chat
@@ -661,14 +662,15 @@ pet.onChatDeleted((id) => {
 type Mode = 'collapsed' | 'compose' | 'working' | 'finished' | 'chat';
 let compact = false;
 let mode: Mode = 'collapsed';
-const PLACEHOLDER: Record<Mode, string> = { collapsed: '', compose: 'Start new chat', working: '', finished: '', chat: 'Reply…' };
+let replying = false; // the compose input is a reply in the current chat, not a new chat
+const placeholder = (m: Mode) => (m === 'compose' ? (replying ? 'Reply…' : 'Start new chat') : m === 'chat' ? 'Reply…' : '');
 const CARD_MAX = 220; // the card's tallest; main clamps the same
 const MAX_BOX = 480; // main caps the box at the full box's height
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let leaving = 0; // a pending chat → collapsed fade-out; any mode change cancels it
 let holdFit = 0; // while the card shrinks into the pill, the window keeps its size until the bar's height has finished
 function setMode(m: Mode): void {
-  const shrinkFromCard = mode === 'finished' && m === 'collapsed' && !reducedMotion();
+  const shrinkFromCard = mode === 'finished' && (m === 'collapsed' || m === 'compose') && !reducedMotion();
   leaving++;
   holdFit++;
   document.body.classList.remove('leaving');
@@ -676,7 +678,7 @@ function setMode(m: Mode): void {
   document.body.style.setProperty('--morph', (mode === 'collapsed' && m === 'chat') || (mode === 'working' && m === 'finished') ? '225ms' : '250ms');
   mode = m;
   document.body.dataset.mode = m;
-  input.placeholder = PLACEHOLDER[m];
+  input.placeholder = placeholder(m);
   if (m === 'collapsed' || m === 'working' || m === 'finished') input.blur(); // keys must not type into the hidden input
   if (shrinkFromCard) {
     // The bar is the card here: shrinking the window first would cut off its top while it morphs back.
@@ -723,15 +725,16 @@ const refit = () => (fitFrame ||= requestAnimationFrame(() => ((fitFrame = 0), f
 const watch = { childList: true, subtree: true, characterData: true };
 new MutationObserver(refit).observe(messages, watch); // messages, streamed text, Retry and copy buttons
 new MutationObserver(refit).observe(thinking, watch);
-// Back to the pill. From chat the messages fade out first, then the window shrinks and the bar morphs back.
-function collapse(): void {
+// Leave the chat box or the card, to the pill or the input bar. The contents fade out first, then the window shrinks and the bar morphs.
+function leave(to: 'collapsed' | 'compose' = 'collapsed'): void {
   if (!chatsPanel.hidden) void showList(false);
   if (!toolsPanel.hidden) toolsOpen(false);
-  if ((mode !== 'chat' && mode !== 'finished') || reducedMotion()) return setMode('collapsed');
+  if ((mode !== 'chat' && mode !== 'finished') || reducedMotion()) return setMode(to);
   document.body.classList.add('leaving');
   const ask = ++leaving;
-  setTimeout(() => ask === leaving && setMode('collapsed'), 150);
+  setTimeout(() => ask === leaving && setMode(to), 150);
 }
+const collapse = () => leave('collapsed');
 // The pill stretches into the input bar; focus moves in once it has (at once if it already has, or with reduced motion).
 function expand(m: 'compose' | 'chat'): void {
   setMode(m);
@@ -742,10 +745,23 @@ function expand(m: 'compose' | 'chat'): void {
     if (mode !== 'collapsed') input.focus();
   });
 }
+// Reply on the card: the same chat, so no resetChat; the input opens once the bar has morphed.
+function openReply(): void {
+  replying = true;
+  leave('compose');
+  if (reducedMotion()) return input.focus();
+  bar.addEventListener('transitionend', function done(e) {
+    if (e.target !== bar || e.propertyName !== 'width') return;
+    bar.removeEventListener('transitionend', done);
+    if (mode === 'compose') input.focus();
+  });
+}
+document.getElementById('card-reply')!.addEventListener('click', openReply);
 // A new chat ends the running reply (it is saved so far), as the tray's New chat does, so Enter can send.
 function compose(): void {
   if (state === 'thinking') pet.stopReply();
   doneKept = false; // a new chat drops the old card: the hotkey on the pill now opens compose
+  replying = false;
   pet.newChat();
   expand('compose');
 }
