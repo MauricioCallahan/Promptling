@@ -140,7 +140,7 @@ Plan: docs/milestones/m2.7/bullet-6-ui-tweaks.md
   _Done when:_ `bounds` tests give 24 collapsed and 20 working, and by hand the pill is 83 x 40 with the pet just above it.
 - [x] **M2.7-6.2 Narrower New chat bar, no hint, centred arrow.** New chat and Reply open a 270 x 52 bar (the card, View chat and the list stay 360; the window stays 384 wide); the "↵ send" hint is gone; the send arrow is a drawn SVG, centred and bolder, with Stop still a square.
   _Done when:_ the compose bar is 270 x 52 in the 384 x 76 window, no hint shows, the arrow sits centred in the orange circle, and the full box's Send is unchanged.
-- [ ] **M2.7-6.3 All chats opens with the New chat morph.** The pill grows into the All chats list the way it grows into the input (225ms, icons fade out, the list fades in; instant with reduced motion), with the morph timing in a pure `morph.ts`.
+- [x] **M2.7-6.3 All chats opens with the New chat morph.** The pill grows into the All chats list the way it grows into the input (225ms, icons fade out, the list fades in; instant with reduced motion), with the morph timing in a pure `morph.ts`.
   _Done when:_ `morph.test.ts` covers the timings, and by hand the pill grows into the list like New chat while `+` and View chat's All chats open it as before.
 - [ ] **M2.7-6.4 No pencil on All chats rows.** Compact rows lose ✎ Rename; hover shows only 🗑 Delete with its confirm; a click anywhere else on a row opens the chat. The full box keeps Rename.
   _Done when:_ compact rows show no ✎, a click on a row opens View chat, and `chats.spec.ts` (full box rename) still passes.

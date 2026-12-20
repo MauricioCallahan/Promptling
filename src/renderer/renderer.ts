@@ -6,6 +6,7 @@ import { nextStage, stageWidth, createToolCount, createStageClock, type StageEve
 import { toolLabel } from './toolLabel.js';
 import { doneStatus, doneTime, type Ending } from './card.js';
 import { groupChats, rowTime } from './groups.js';
+import { morphMs, pillToList } from './morph.js';
 
 const purify = DOMPurify(window);
 
@@ -484,7 +485,8 @@ const search = document.getElementById('search') as HTMLInputElement;
 async function showList(open: boolean): Promise<void> {
   if (open && !toolsPanel.hidden) toolsOpen(false); // one panel at a time
   chatsPanel.hidden = !open;
-  messages.hidden = bar.hidden = thinking.hidden = open;
+  messages.hidden = thinking.hidden = open;
+  bar.hidden = open && !compact; // compact keeps #bar: the pill fades out over the morph (CSS hides the rest)
   chatsButton.setAttribute('aria-expanded', String(open));
   if (!open) return input.focus();
   search.value = '';
@@ -753,8 +755,9 @@ function setMode(m: Mode): void {
   leaving++;
   holdFit++;
   document.body.classList.remove('leaving');
-  // The pill's View chats opens the chat in 225ms (the Figma prototype); every other morph takes 250ms.
-  document.body.style.setProperty('--morph', ((mode === 'collapsed' || mode === 'finished') && (m === 'chat' || m === 'chats')) || (mode === 'working' && m === 'finished') ? '225ms' : '250ms');
+  document.body.style.setProperty('--morph', `${morphMs(mode, m)}ms`);
+  if (pillToList(mode, m)) document.body.dataset.morph = 'list';
+  else delete document.body.dataset.morph;
   mode = m;
   if (m !== 'collapsed') setReady(false); // seeing the card (or anything but the pill) clears the dot
   document.body.dataset.mode = m;

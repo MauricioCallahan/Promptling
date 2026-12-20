@@ -127,7 +127,10 @@ body[data-mode] .pill, body[data-mode] #form, body[data-mode] #stage, body[data-
 body[data-mode="collapsed"] #form,
 body[data-mode="working"] #form,
 body[data-mode="finished"] #form,
+body[data-mode="chats"] #form,
 body[data-mode]:not([data-mode="collapsed"]) .pill { opacity: 0; visibility: hidden; transition: opacity 100ms linear, visibility 0s 100ms; }
+/* All chats: #bar stays at the pill's spot, invisible and click-through, so only the pill's icons fade out over the list. */
+body[data-mode="chats"]:not([data-mode="collapsed"]) #bar { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: var(--pill-w); height: var(--pill-h); margin: 0; background: transparent; box-shadow: none; pointer-events: none; }
 /* Working: the input bar becomes the stage pill, centered in the same spot; its width follows the label (--stage-w). */
 body[data-mode="working"]:not([data-mode="collapsed"]) #bar { width: var(--stage-w, 160px); height: var(--stage-h); border-radius: calc(var(--stage-h) / 2); background: var(--clay-surface); }
 #stage { position: absolute; inset: 0; display: none; align-items: center; gap: 10px; padding: 0 8px 0 18px; color: var(--clay-ink); }
@@ -202,6 +205,11 @@ body[data-mode] #tools { top: 8px; }
 /* Announces the stage pill's label: always rendered, so a change is read even while the pill is still fading in. */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
+/* Opening from the collapsed pill: the box grows out of the pill's rect, and the list fades in after the icons. */
+@keyframes list-open { from { clip-path: inset(calc(100% - var(--pill-h)) calc(50% - var(--pill-w) / 2) 0 round calc(var(--pill-h) / 2)); } to { clip-path: inset(0 round 16px); } }
+@keyframes list-fade { from { opacity: 0; } }
+body[data-mode="chats"][data-morph="list"] #box { animation: list-open var(--morph) var(--ease); }
+body[data-mode="chats"][data-morph="list"] #chats { animation: list-fade 150ms linear 100ms backwards; }
 /* All chats (mode "chats"): the list card of the v2 board, a header, a search field, then rows grouped by day. The old panel above is kept for ui.compact off. */
 body[data-mode="chats"] #box { background: var(--clay-surface); color: var(--clay-ink); }
 body[data-mode="chats"] #chats { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
