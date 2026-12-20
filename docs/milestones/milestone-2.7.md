@@ -136,7 +136,7 @@ Five tweaks to the compact box from Mauricio's 2026-12-20 Figma draft: a pill th
 
 Plan: docs/milestones/m2.7/bullet-6-ui-tweaks.md
 
-- [ ] **M2.7-6.1 Tighter collapsed pill.** The pill becomes about 83 x 40 (4px padding, 6px either side of the divider, radius 20) at the same bottom-center spot; the stage pill stays 44 tall; `drawnTop()` gives 24 for the pill so the pet stays just above it.
+- [x] **M2.7-6.1 Tighter collapsed pill.** The pill becomes about 83 x 40 (4px padding, 6px either side of the divider, radius 20) at the same bottom-center spot; the stage pill stays 44 tall; `drawnTop()` gives 24 for the pill so the pet stays just above it.
   _Done when:_ `bounds` tests give 24 collapsed and 20 working, and by hand the pill is 83 x 40 with the pet just above it.
 - [ ] **M2.7-6.2 Narrower New chat bar, no hint, centred arrow.** New chat and Reply open a 270 x 52 bar (the card, View chat and the list stay 360; the window stays 384 wide); the "↵ send" hint is gone; the send arrow is a drawn SVG, centred and bolder, with Stop still a square.
   _Done when:_ the compose bar is 270 x 52 in the 384 x 76 window, no hint shows, the arrow sits centred in the orange circle, and the full box's Send is unchanged.

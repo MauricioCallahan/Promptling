@@ -64,7 +64,7 @@ test.describe('the three states', () => {
     await expect(page.locator('#new-chat')).toBeVisible();
     await expect(page.locator('#view-chats')).toBeVisible();
     for (const hidden of ['header', '#messages', '#chats', '#input', '#send']) await expect(page.locator(hidden)).toBeHidden();
-    expect(await page.locator('#bar').evaluate((e) => e.getBoundingClientRect().width)).toBe(120);
+    expect(await page.locator('#bar').evaluate((e) => e.getBoundingClientRect().width)).toBe(83);
     expect(await page.locator('#messages .msg').count()).toBe(0); // no greeting bubble in the compact box
   });
 

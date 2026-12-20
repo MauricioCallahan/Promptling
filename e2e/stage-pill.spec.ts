@@ -45,7 +45,7 @@ const sendSlow = async () => {
 
 test('sending shows the stage pill: Reading your prompt, then Writing, in the same 384 x 76 window', async () => {
   expect(await mode()).toBe('collapsed');
-  expect(Math.abs((await petGap()) - 20)).toBeLessThanOrEqual(1);
+  expect(Math.abs((await petGap()) - 24)).toBeLessThanOrEqual(1);
   await page.click('#new-chat');
   expect(await mode()).toBe('compose');
   expect(Math.abs((await petGap()) - 12)).toBeLessThanOrEqual(1);

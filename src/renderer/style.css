@@ -65,8 +65,9 @@ form button { padding: 0 12px; cursor: pointer; }
    shortcut: placeholder colours and shadow; copy them from the Figma frames (ClaudePet-ChatBars) when they can be read */
 :root {
   --margin: 12px; /* MARGIN in main.ts: room for the shadow, and the gap under the pet */
-  --pill-w: 120px;
-  --pill-h: 44px;
+  --pill-w: 83px;
+  --pill-h: 40px;
+  --stage-h: 44px; /* the working stage pill stays taller than the collapsed pill */
   --bar-w: 360px;
   --bar-h: 52px;
   --surface: #fff;
@@ -122,7 +123,7 @@ body[data-mode="working"] #form,
 body[data-mode="finished"] #form,
 body[data-mode]:not([data-mode="collapsed"]) .pill { opacity: 0; visibility: hidden; transition: opacity 100ms linear, visibility 0s 100ms; }
 /* Working: the input bar becomes the stage pill, centered in the same spot; its width follows the label (--stage-w). */
-body[data-mode="working"]:not([data-mode="collapsed"]) #bar { width: var(--stage-w, 160px); height: var(--pill-h); border-radius: calc(var(--pill-h) / 2); background: var(--clay-surface); }
+body[data-mode="working"]:not([data-mode="collapsed"]) #bar { width: var(--stage-w, 160px); height: var(--stage-h); border-radius: calc(var(--stage-h) / 2); background: var(--clay-surface); }
 #stage { position: absolute; inset: 0; display: none; align-items: center; gap: 10px; padding: 0 8px 0 18px; color: var(--clay-ink); }
 body[data-mode] #stage { display: flex; }
 body[data-mode]:not([data-mode="working"]) #stage { opacity: 0; visibility: hidden; transition: opacity 100ms linear, visibility 0s 100ms; }
@@ -226,7 +227,6 @@ body[data-mode="chats"] #chat-list li.empty { display: flex; flex-direction: col
 body[data-mode="chats"] #chat-list li.empty .start { height: 32px; padding: 0 15px; border: 0; border-radius: 16px; background: var(--clay-accent); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
 
 /* v2 Clay (M2.7-5.4): the bar, messages and View chat box. Every rule is under body[data-mode], so ui.compact off is unchanged. */
-body[data-mode] #bar { border-radius: 22px; }
 body[data-mode]:is([data-mode="compose"], [data-mode="chat"]) #bar { background: var(--clay-surface); }
 body[data-mode="compose"] #bar { box-shadow: 0 8px 24px rgb(0 0 0 / 10%), 0 0 0 1px var(--clay-line); }
 body[data-mode] #input { color: var(--clay-ink); font-size: 14px; }

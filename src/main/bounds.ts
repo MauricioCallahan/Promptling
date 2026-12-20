@@ -23,13 +23,15 @@ export function fitPosition(
   };
 }
 
-// Where the drawn part starts inside the box window: the compact window's 12px margin (BAR_TOP), plus 8 in the pill
-// modes because the 44px pill sits at the bottom of the 52px slot (PILL_TOP). Compact off: the box fills the window.
-export const PILL_TOP = 20;
+// Where the drawn part starts inside the box window: the compact window's 12px margin (BAR_TOP), plus the gap in
+// the pill modes because the pill sits at the bottom of the 52px slot: 12 for the 40px collapsed pill (PILL_TOP), 8 for the 44px stage pill (STAGE_TOP). Compact off: the box fills the window.
+export const PILL_TOP = 24;
+export const STAGE_TOP = 20;
 export const BAR_TOP = 12;
 export function drawnTop(mode: string, compact: boolean): number {
   if (!compact) return 0;
-  return mode === 'collapsed' || mode === 'working' ? PILL_TOP : BAR_TOP;
+  if (mode === 'collapsed') return PILL_TOP;
+  return mode === 'working' ? STAGE_TOP : BAR_TOP;
 }
 
 // The tallest the drawn part may be in a mode (the renderer asks for its content's height, main clamps it). The finished

@@ -94,8 +94,8 @@ test('an anchor left on an unplugged monitor moves onto the nearest screen', () 
   assert.deepEqual(anchorOnScreen({ cx: 960, bottom: -500 }, 384, display), { cx: 960, bottom: 0 });
 });
 
-test('drawnTop: 20 for the pill modes, 12 for the others, 0 with compact off', () => {
-  assert.equal(drawnTop('collapsed', true), 20);
+test('drawnTop: 24 for the pill, 20 for the stage pill, 12 for the others, 0 with compact off', () => {
+  assert.equal(drawnTop('collapsed', true), 24);
   assert.equal(drawnTop('working', true), 20);
   assert.equal(drawnTop('compose', true), 12);
   assert.equal(drawnTop('chat', true), 12);
