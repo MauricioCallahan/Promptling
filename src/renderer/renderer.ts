@@ -4,6 +4,7 @@ import { renderMarkdown } from './markdown.js';
 import { shouldStick } from './scroll.js';
 import { nextStage, stageWidth, createToolCount, createStageClock, type StageEvent } from './stage.js';
 import { toolLabel } from './toolLabel.js';
+import { doneStatus, doneTime, type Ending } from './card.js';
 
 const purify = DOMPurify(window);
 
@@ -15,6 +16,7 @@ const sendButton = document.getElementById('send')!;
 const stopButton = document.getElementById('stop')!;
 const bar = document.getElementById('bar')!; // holds the form; in compact mode also the pill, and it morphs
 let chatId: string = crypto.randomUUID();
+let endKind: Ending = 'end'; // how the running reply ended, for the card's header
 let lastText = ''; // what Retry sends again
 
 // The UI is drawn from this one value; call setState instead of toggling elements.
@@ -116,6 +118,7 @@ form.addEventListener('submit', (e) => {
   e.preventDefault();
   if (state === 'thinking') {
     showStage('stop');
+    endKind = 'stop';
     pet.stopReply(); // the button reads Stop while a reply is running
     return;
   }
@@ -129,12 +132,14 @@ form.addEventListener('submit', (e) => {
 });
 stopButton.addEventListener('click', () => {
   showStage('stop');
+  endKind = 'stop';
   pet.stopReply();
 }); // the pill's Stop, same path as the form's
 
 function send(text: string, retry = false): void {
   messages.querySelectorAll('button.retry').forEach((b) => b.remove()); // only the latest error can be retried
   lastText = text;
+  endKind = 'end';
   pet.sendMessage(chatId, text, retry);
   showStage('send');
   setState('thinking'); // main answers with reply:start/chunk/end
@@ -334,6 +339,7 @@ pet.onReplyError((error) => {
     button.textContent = 'Retry';
     el.append(' ', button);
   }
+  endKind = 'error';
   ending = true;
   showStage('error');
   setState('error');
@@ -344,13 +350,21 @@ pet.onReplyError((error) => {
 // when there is nothing to show (Stop before any text).
 let replyEl: HTMLElement | null = null; // the bubble of the reply that just ended (or its error), shown on the card
 const doneBody = document.getElementById('card-body')!;
+const doneStatus_ = document.getElementById('card-status')!;
+const doneTime_ = document.getElementById('card-time')!;
 function showDone(el: HTMLElement): void {
   const copy = el.cloneNode(true) as HTMLElement; // the rendered Markdown, tool lines and Copy buttons come along
   copy.removeAttribute('title');
   copy.classList.remove('msg');
   doneBody.replaceChildren(copy);
+  const status = doneStatus(endKind);
+  doneStatus_.textContent = status.text;
+  doneStatus_.dataset.tone = status.tone;
+  doneTime_.textContent = doneTime(Date.now());
+  fitted = ''; // the header text changed the card's height
   setMode('finished');
   doneBody.scrollTop = 0;
+  fit();
 }
 function endWorking(): void {
   if (!compact || mode !== 'working') return;

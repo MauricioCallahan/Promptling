@@ -137,6 +137,10 @@ body[data-mode="finished"]:not([data-mode="collapsed"]) #bar { width: var(--bar-
 body[data-mode] #card { display: flex; }
 body[data-mode]:not([data-mode="finished"]) #card { opacity: 0; visibility: hidden; transition: opacity 100ms linear, visibility 0s 100ms; }
 .card-head { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; }
+#card-status[data-tone="ok"] { color: #5f7f55; }
+#card-status[data-tone="ok"]::before { content: ''; display: inline-block; width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3E%3Cpath d='M2.5 6.8l2.7 2.7 5.3-5.8' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3E%3Cpath d='M2.5 6.8l2.7 2.7 5.3-5.8' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain; }
+#card-status[data-tone="muted"] { color: var(--clay-muted); }
+#card-status[data-tone="error"] { color: #b3412a; }
 #card-time { color: var(--clay-muted); }
 #card-body { max-height: var(--card-body-max, none); overflow-y: auto; overflow-wrap: anywhere; font-size: 14px; line-height: 20px; user-select: text; }
 #card-body > :first-child { margin-top: 0; }
