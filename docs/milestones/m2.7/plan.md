@@ -22,7 +22,7 @@ Covers all five bullets of `docs/milestones/milestone-2.7.md`. The tasks and "do
    |---|---|---|---|
    | `collapsed` | `83 x 40` pill | `384 x 76` | New chat, View chats (dot, bullet 5) |
    | `chats` (bullet 5) | `360 x` content, max `400` | `384 x (h + 24)` | "Chats" header, search, every chat grouped by day |
-   | `compose` | `360 x 52` input | `384 x 76` | `+`, input ("Start new chat" or "Reply…"), send |
+   | `compose` | `270 x 52` input | `384 x 76` | `+`, input ("Start new chat" or "Reply…"), send |
    | `working` | `160–260 x 44` stage pill | `384 x 76` | dots, stage label, Stop |
    | `finished` | `360 x` content, max `220` | `384 x (h + 24)` | header, newest reply, View chat, Reply |
    | `chat` | `360 x` content, max `400` | `384 x (h + 24)` | the whole transcript and the Reply input |

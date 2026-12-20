@@ -69,6 +69,7 @@ form button { padding: 0 12px; cursor: pointer; }
   --pill-h: 40px;
   --stage-h: 44px; /* the working stage pill stays taller than the collapsed pill */
   --bar-w: 360px;
+  --compose-w: 270px; /* the New chat / Reply bar; the card, View chat and the list stay --bar-w */
   --bar-h: 52px;
   --surface: #fff;
   /* The v2 Clay swatches (Figma ChatBars v2), named so themes (#34) can swap them. Only the stage pill uses them so far. */
@@ -102,21 +103,26 @@ body[data-mode="collapsed"] #box:has(#view-chats:hover, #view-chats:focus-visibl
 .pill svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pill .divider { width: 1px; height: 20px; background: #ddd; }
 /* The input bar keeps its full width inside the pill, centered, so growing the pill reveals it from the middle. */
-body[data-mode] #form { position: absolute; left: 50%; bottom: 0; width: var(--bar-w); height: var(--bar-h); transform: translateX(-50%); box-sizing: border-box; padding: 0 10px; border-top: 0; align-items: center; }
+body[data-mode] #form { position: absolute; left: 50%; bottom: 0; width: var(--compose-w); height: var(--bar-h); transform: translateX(-50%); box-sizing: border-box; padding: 0 10px; border-top: 0; align-items: center; }
 body[data-mode] #plus { display: grid; }
 #plus { flex: none; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: #333; font-size: 22px; line-height: 1; cursor: pointer; }
 #plus:hover { background: #f0f0f0; }
 body[data-mode] #input { height: 36px; padding: 8px 4px; border: 0; background: transparent; line-height: 20px; box-sizing: border-box; }
 /* Send keeps its Send/Stop text for screen readers; compact mode draws it as a round arrow (a square while Claude replies). */
-body[data-mode] #send { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: #222; font-size: 0; }
-body[data-mode] #send::before { content: '↑'; color: #fff; font-size: 16px; font-weight: 600; }
-body[data-mode] #send.stop::before { content: '■'; font-size: 11px; }
+body[data-mode] #send { position: relative; flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: #222; font-size: 0; }
+body[data-mode] #send.stop::before { content: '■'; color: #fff; font-size: 11px; }
+.send-arrow { display: none; }
+body[data-mode] .send-arrow { display: block; width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+body[data-mode] #send.stop .send-arrow { display: none; }
+body[data-mode] #send .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* read by screen readers, out of the grid so the icon sits dead centre */
 
 /* The morph (Figma "Pill to chat bar"): the pill stretches around its center into the input bar while its
    buttons fade out over the first 100ms and the input parts fade in after them. */
 :root { --morph: 250ms; --ease: cubic-bezier(0.2, 0, 0, 1); }
 body[data-mode] #bar { transition: width var(--morph) var(--ease), height var(--morph) var(--ease), border-radius var(--morph) var(--ease); }
 body[data-mode]:not([data-mode="collapsed"]) #bar { width: var(--bar-w); height: var(--bar-h); border-radius: calc(var(--bar-h) / 2); }
+body[data-mode="compose"]:not([data-mode="collapsed"]) #bar { width: var(--compose-w); }
+body[data-mode="chat"] #form { width: var(--bar-w); }
 body[data-mode] .pill, body[data-mode] #form, body[data-mode] #stage, body[data-mode] #card { transition: opacity 150ms linear 100ms, visibility 0s 100ms; }
 body[data-mode="collapsed"] #form,
 body[data-mode="working"] #form,
@@ -231,8 +237,6 @@ body[data-mode]:is([data-mode="compose"], [data-mode="chat"]) #bar { background:
 body[data-mode="compose"] #bar { box-shadow: 0 8px 24px rgb(0 0 0 / 10%), 0 0 0 1px var(--clay-line); }
 body[data-mode] #input { color: var(--clay-ink); font-size: 14px; }
 body[data-mode] #input::placeholder { color: var(--clay-muted); }
-body[data-mode] #send-hint { display: block; flex: none; color: var(--clay-muted); font-size: 11px; white-space: nowrap; }
-body[data-mode] #form:has(#input:not(:placeholder-shown)) #send-hint { display: none; } /* hides once you type */
 body[data-mode] #plus { color: var(--clay-muted); }
 body[data-mode] #plus:hover { background: var(--clay-bubble); }
 body[data-mode] #send { width: 34px; height: 34px; background: var(--clay-accent); }

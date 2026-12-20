@@ -14,6 +14,7 @@ const form = document.getElementById('form') as HTMLFormElement;
 const input = document.getElementById('input') as HTMLTextAreaElement;
 const thinking = document.getElementById('thinking')!;
 const sendButton = document.getElementById('send')!;
+const sendLabel = sendButton.querySelector('.label')!;
 const stopButton = document.getElementById('stop')!;
 const bar = document.getElementById('bar')!; // holds the form; in compact mode also the pill, and it morphs
 let chatId: string = crypto.randomUUID();
@@ -106,7 +107,7 @@ function setState(s: State): void {
   // Stays in the page and only its text changes: screen readers announce text changes in a live region, not unhiding.
   if (s === 'thinking') armSlow();
   else thinking.textContent = '';
-  sendButton.textContent = s === 'thinking' ? 'Stop' : 'Send';
+  sendLabel.textContent = s === 'thinking' ? 'Stop' : 'Send';
   sendButton.classList.toggle('stop', s === 'thinking'); // compact mode draws the button as an icon
   // The card's Reply can't send while any reply runs (the box has one reply at a time): dulled and disabled until it ends.
   const running = s === 'thinking';

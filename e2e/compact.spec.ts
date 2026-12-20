@@ -74,7 +74,7 @@ test.describe('the three states', () => {
     expect(await mode()).toBe('compose');
     await expect(page.locator('#input')).toBeFocused();
     await expect(page.locator('#input')).toHaveAttribute('placeholder', 'Ask Promptling…');
-    expect(await page.locator('#bar').evaluate((e) => e.getBoundingClientRect().width)).toBe(360);
+    expect(await page.locator('#bar').evaluate((e) => e.getBoundingClientRect().width)).toBe(270);
     expect((await windows()).box).toEqual(before); // the morph is CSS only
     await page.keyboard.press('Escape');
     expect(await mode()).toBe('collapsed');
