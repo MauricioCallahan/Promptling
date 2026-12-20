@@ -486,7 +486,8 @@ async function showList(open: boolean): Promise<void> {
   if (open && !toolsPanel.hidden) toolsOpen(false); // one panel at a time
   chatsPanel.hidden = !open;
   messages.hidden = thinking.hidden = open;
-  bar.hidden = open && !compact; // compact keeps #bar: the pill fades out over the morph (CSS hides the rest)
+  // Only the pill morphs into the list; from + or View chat the bar goes at once, as before (mode is still the old one here).
+  bar.hidden = open && !(compact && mode === 'collapsed');
   chatsButton.setAttribute('aria-expanded', String(open));
   if (!open) return input.focus();
   search.value = '';

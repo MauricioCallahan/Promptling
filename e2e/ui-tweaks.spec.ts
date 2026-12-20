@@ -90,7 +90,15 @@ test('with motion on, All chats morphs in 225ms with list-open; New chat takes 2
   await page.click('#new-chat');
   await expect.poll(mode).toBe('compose');
   expect(await morph()).toBe('250ms');
+  // From + the list replaces the bar at once: no morph, and the input doesn't ghost over the list.
+  await page.click('#plus');
+  await expect.poll(mode).toBe('chats');
+  await expect(page.locator('#bar')).toBeHidden();
+  const plusAnims = await page.evaluate(() => document.getElementById('box')!.getAnimations().map((x) => (x as CSSAnimation).animationName));
+  expect(plusAnims).not.toContain('list-open');
   await page.keyboard.press('Escape');
+  await expect.poll(mode).not.toBe('chats');
+  if ((await mode()) !== 'collapsed') await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
   await page.emulateMedia({ reducedMotion: 'reduce' });
 });
