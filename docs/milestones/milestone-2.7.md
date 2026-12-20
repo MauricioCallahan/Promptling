@@ -130,6 +130,23 @@ Plan: docs/milestones/m2.7/bullet-5-view-chat.md
 - [x] **M2.7-5.5 Smoke test.** `e2e/view-chat.spec.ts`: three turns through Reply, then View chat shows all of them and the window is at most `400 + 24` tall; Esc returns to the card; the right button opens the list with the chat under Today, and picking it opens View chat; a reply while collapsed shows the dot.
   _Done when:_ the spec passes, and a hand check with `npm run dev` matches the v2 board and the draft flow.
 
+## Bullet 6: UI tweaks from the Dec 20 Figma draft
+
+Five tweaks to the compact box from Mauricio's 2026-12-20 Figma draft: a pill that hugs its icons, a 25% narrower New chat bar without the "↵ send" hint and with a centred bold arrow, All chats opening with the New chat morph, and no ✎ pencil on the list's rows. With `ui.compact` off nothing changes. Branch: `m2.7-ui-tweaks` from `m2.7-visuals` (3b6461e), landing on `m2.7-visuals`.
+
+Plan: docs/milestones/m2.7/bullet-6-ui-tweaks.md
+
+- [ ] **M2.7-6.1 Tighter collapsed pill.** The pill becomes about 83 x 40 (4px padding, 6px either side of the divider, radius 20) at the same bottom-center spot; the stage pill stays 44 tall; `drawnTop()` gives 24 for the pill so the pet stays just above it.
+  _Done when:_ `bounds` tests give 24 collapsed and 20 working, and by hand the pill is 83 x 40 with the pet just above it.
+- [ ] **M2.7-6.2 Narrower New chat bar, no hint, centred arrow.** New chat and Reply open a 270 x 52 bar (the card, View chat and the list stay 360; the window stays 384 wide); the "↵ send" hint is gone; the send arrow is a drawn SVG, centred and bolder, with Stop still a square.
+  _Done when:_ the compose bar is 270 x 52 in the 384 x 76 window, no hint shows, the arrow sits centred in the orange circle, and the full box's Send is unchanged.
+- [ ] **M2.7-6.3 All chats opens with the New chat morph.** The pill grows into the All chats list the way it grows into the input (225ms, icons fade out, the list fades in; instant with reduced motion), with the morph timing in a pure `morph.ts`.
+  _Done when:_ `morph.test.ts` covers the timings, and by hand the pill grows into the list like New chat while `+` and View chat's All chats open it as before.
+- [ ] **M2.7-6.4 No pencil on All chats rows.** Compact rows lose ✎ Rename; hover shows only 🗑 Delete with its confirm; a click anywhere else on a row opens the chat. The full box keeps Rename.
+  _Done when:_ compact rows show no ✎, a click on a row opens View chat, and `chats.spec.ts` (full box rename) still passes.
+- [ ] **M2.7-6.5 Smoke test.** `e2e/ui-tweaks.spec.ts`: pill 83 x 40, compose bar 270 wide, no `#send-hint`, the arrow centred in `#send`, All chats opening with the 225ms `list-open` morph, rows without Rename, and a row click opening View chat.
+  _Done when:_ the spec passes, `npm run e2e` is green, and a hand check with `npm run dev` matches the Dec 20 Figma draft.
+
 ---
 
 ## Risks and open points
