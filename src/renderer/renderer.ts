@@ -367,6 +367,11 @@ let replyEl: HTMLElement | null = null; // the bubble of the reply that just end
 const doneBody = document.getElementById('card-body')!;
 const doneStatus_ = document.getElementById('card-status')!;
 const doneTime_ = document.getElementById('card-time')!;
+// The reply-ready dot on the pill's All chats button: a reply ended while the box was collapsed (hidden counts: the pill is what shows).
+const readyDot = document.getElementById('ready-dot')!;
+function setReady(on: boolean): void {
+  readyDot.hidden = !on;
+}
 function fillDone(el: HTMLElement): void {
   const copy = el.cloneNode(true) as HTMLElement; // the rendered Markdown, tool lines and Copy buttons come along
   copy.removeAttribute('title');
@@ -394,7 +399,9 @@ function endWorking(): void {
     if (shown) showDone(replyEl!);
     else openReply(); // nothing to show: the input opens in the same chat
   } else if (shown && (mode === 'chat' || mode === 'finished' || mode === 'collapsed')) {
-    fillDone(replyEl!); // a reply sent from View chat ended there (or behind Esc): the card Esc shows now has the new reply, and Reply is on again
+    fillDone(replyEl!);
+    if (mode === 'collapsed') setReady(true);
+    // a reply sent from View chat ended there (or behind Esc): the card Esc shows now has the new reply, and Reply is on again
   }
 }
 doneBody.addEventListener('click', onMessageClick); // Copy and Retry work on the card too
@@ -740,6 +747,7 @@ function setMode(m: Mode): void {
   // The pill's View chats opens the chat in 225ms (the Figma prototype); every other morph takes 250ms.
   document.body.style.setProperty('--morph', ((mode === 'collapsed' || mode === 'finished') && (m === 'chat' || m === 'chats')) || (mode === 'working' && m === 'finished') ? '225ms' : '250ms');
   mode = m;
+  if (m !== 'collapsed') setReady(false); // seeing the card (or anything but the pill) clears the dot
   document.body.dataset.mode = m;
   input.placeholder = placeholder(m);
   if (m === 'chat') refreshTitle();
@@ -902,8 +910,8 @@ function openList(): void {
 }
 document.getElementById('plus')!.addEventListener('click', openList);
 document.getElementById('head-chats')!.addEventListener('click', openList); // the way to the list from View chat
-// The pill's All chats button always opens the list (5.3 adds the reply-ready dot, which opens the card instead).
-document.getElementById('view-chats')!.addEventListener('click', openList);
+// The pill's All chats button opens the list; with the reply-ready dot showing it opens the kept card instead.
+document.getElementById('view-chats')!.addEventListener('click', () => (!readyDot.hidden && doneKept ? setMode('finished') : openList()));
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !compact || mode === 'collapsed' || mode === 'working') return;
   if (mode === 'compose' && replying && doneKept) return setMode('finished'); // Esc from Reply: back to the card, typed text kept; a second Esc collapses

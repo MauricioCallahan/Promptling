@@ -63,8 +63,9 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" /></svg>
           </button>
           <span class="divider"></span>
-          <button type="button" id="view-chats" aria-label="View chats">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5z" /></svg>
+          <button type="button" id="view-chats" aria-label="All chats">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+            <span id="ready-dot" hidden></span>
           </button>
         </div>
         <form id="form">
@@ -83,6 +84,7 @@
           <div class="card-actions"><button type="button" id="card-view">View chat</button><button type="button" id="card-reply" aria-label="Reply">Reply</button></div>
         </div>
       </div>
+      <span id="all-chats-tip" class="compact-only" aria-hidden="true">All chats</span>
     </div>
     <span id="stage-live" class="sr-only" role="status" aria-live="polite"></span>
     <script type="module" src="renderer.js"></script>

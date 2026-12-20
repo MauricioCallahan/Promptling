@@ -90,8 +90,14 @@ body[data-mode="finished"] :is(#messages, #chats, #thinking, #approval) { displa
 /* One element is both the pill and the input bar; it sits at the bottom center, so it grows sideways and upward. */
 body[data-mode] #bar { position: relative; flex: none; margin-top: auto; align-self: center; width: var(--pill-w); height: var(--pill-h); border-radius: calc(var(--pill-h) / 2); background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
 body[data-mode] .pill { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px; }
-.pill button { display: grid; place-items: center; width: 40px; height: 32px; border: 0; border-radius: 16px; background: none; color: #333; cursor: pointer; }
-.pill button:hover { background: #f0f0f0; }
+.pill button { position: relative; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: #333; cursor: pointer; }
+.pill button:hover { background: var(--clay-bubble); }
+/* The reply-ready dot: a reply ended while the box was collapsed; the button opens that card. */
+#ready-dot { position: absolute; top: 1px; right: 1px; width: 8px; height: 8px; border-radius: 50%; background: var(--clay-accent); box-shadow: 0 0 0 1.5px var(--surface, #fff); }
+#ready-dot[hidden] { display: none; }
+/* The tooltip sits outside #bar (which clips), to the right of the pill, and shows at once. */
+body[data-mode] #all-chats-tip { display: none; position: absolute; bottom: calc((var(--pill-h) - 22px) / 2); left: calc(50% + var(--pill-w) / 2 + 6px); padding: 3px 8px; border-radius: 6px; background: var(--clay-ink); color: #fff; font-size: 11px; line-height: 16px; white-space: nowrap; pointer-events: none; z-index: 6; }
+body[data-mode="collapsed"] #box:has(#view-chats:hover, #view-chats:focus-visible) #all-chats-tip { display: block; }
 .pill svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pill .divider { width: 1px; height: 20px; background: #ddd; }
 /* The input bar keeps its full width inside the pill, centered, so growing the pill reveals it from the middle. */
