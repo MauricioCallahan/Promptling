@@ -104,7 +104,7 @@ Plan: docs/milestones/m2.7/bullet-4-reply.md
 
 - [x] **M2.7-4.1 Reply button.** The card footer has **View chat** and **Reply** (Reply is the primary button, mockup accent colour). Reply morphs the card back into the `360 x 52` input with the placeholder "Reply…" and focus in it. The chat id is kept, so this is not a new chat (unlike New chat on the pill, which still calls `resetChat`).
   _Done when:_ Reply shows the input with "Reply…" and the cursor in it, and the chat id is unchanged.
-- [ ] **M2.7-4.2 Send a reply.** Enter in the Reply input sends into the same Claude session (`--resume` with the kept session id, as chat mode does today) and goes to `working`, then `finished` with only the new reply. Your message and the reply are saved to the same chat file as usual.
+- [x] **M2.7-4.2 Send a reply.** Enter in the Reply input sends into the same Claude session (`--resume` with the kept session id, as chat mode does today) and goes to `working`, then `finished` with only the new reply. Your message and the reply are saved to the same chat file as usual.
   _Done when:_ two turns through Reply give one chat in the Chats list with all four messages, and the second reply knows the first ("what did I just ask?").
 - [ ] **M2.7-4.3 Esc from Reply.** Esc in the Reply input goes back to the card (not to the pill), keeping any text you typed; a second Esc collapses to the pill. A click outside collapses straight to the pill, also keeping the text.
   _Done when:_ type, Esc, Reply shows the typed text again; Esc twice ends on the pill.

@@ -124,7 +124,7 @@ form.addEventListener('submit', (e) => {
   }
   const text = input.value.trim();
   if (!text) return;
-  if (compact && mode === 'compose') resetChat(crypto.randomUUID()); // the new chat starts with its first message
+  if (compact && mode === 'compose' && !replying) resetChat(crypto.randomUUID()); // the new chat starts with its first message; a reply stays in the current chat
   addMessage(text, 'user');
   input.value = '';
   if (compact) setMode('working'); // the input morphs into the stage pill; the chat box opens when the reply ends
@@ -372,7 +372,7 @@ function showDone(el: HTMLElement): void {
 function endWorking(): void {
   if (!compact || mode !== 'working') return;
   if (replyEl?.isConnected && (replyEl.textContent?.trim() || replyEl.querySelector('.tool'))) showDone(replyEl);
-  else expand('chat');
+  else openReply(); // nothing to show: the input opens in the same chat
 }
 doneBody.addEventListener('click', onMessageClick); // Copy and Retry work on the card too
 document.getElementById('card-view')!.addEventListener('click', () => expand('chat'));
@@ -749,7 +749,7 @@ function expand(m: 'compose' | 'chat'): void {
 function openReply(): void {
   replying = true;
   leave('compose');
-  if (reducedMotion()) return input.focus();
+  if (reducedMotion() || (mode === 'compose' && bar.offsetWidth === form.offsetWidth)) return input.focus(); // no width change, so no transitionend
   bar.addEventListener('transitionend', function done(e) {
     if (e.target !== bar || e.propertyName !== 'width') return;
     bar.removeEventListener('transitionend', done);
