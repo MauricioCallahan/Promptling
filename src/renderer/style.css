@@ -169,6 +169,20 @@ body[data-mode="chat"] :is(#messages, #thinking) { transition: opacity 150ms; }
 body.leaving #box { background: transparent; box-shadow: none; }
 body.leaving :is(#messages, #thinking) { opacity: 0; }
 body.leaving #card { opacity: 0; transition: opacity 150ms linear; }
+body.leaving :is(#chat-head, #chat-stage) { opacity: 0; }
+
+/* View chat (compact chat mode): the v2 header row, a rule, the messages, the stage line while a reply runs, then the Reply bar. */
+body[data-mode="chat"] #chat-head { display: flex; flex: none; align-items: center; gap: 8px; height: 35px; box-sizing: border-box; padding: 0 8px 0 16px; border-bottom: 1px solid var(--clay-line); color: var(--clay-ink); transition: opacity 150ms; }
+body[data-mode="chat"] #box:has(#chats:not([hidden])) #chat-head { display: none; } /* the list has its own header */
+#chat-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--clay-accent); }
+#chat-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; line-height: 18px; }
+#chat-head button { flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--clay-muted); cursor: pointer; }
+#chat-head button:hover { background: var(--clay-bubble); color: var(--clay-ink); }
+#chat-head svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+body[data-mode] #thinking { display: none; } /* compact mode shows the stage line (and the pill) instead of the note */
+body[data-mode="chat"] #chat-stage:not([hidden]) { display: flex; flex: none; align-items: center; gap: 8px; padding: 2px 16px 8px; color: var(--clay-muted); font-size: 12px; line-height: 16px; transition: opacity 150ms; }
+body[data-mode="chat"] #chat-stage .dots i { width: 5px; height: 5px; }
+#card-reply:disabled, #card-reply.dull { opacity: 0.45; cursor: default; }
 
 /* Compact: the count sits in the pill's top right corner; the panel opens in the grown box. */
 body[data-mode] #tools { top: 8px; }

@@ -16,7 +16,21 @@
           <button id="close" aria-label="Close">×</button>
         </span>
       </header>
+      <div id="chat-head" class="compact-only">
+        <span id="chat-dot" aria-hidden="true"></span>
+        <span id="chat-title"></span>
+        <button type="button" id="head-chats" aria-label="All chats" title="All chats">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+        </button>
+        <button type="button" id="head-collapse" aria-label="Collapse" title="Collapse">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
+        </button>
+      </div>
       <main id="messages"></main>
+      <div id="chat-stage" class="compact-only" aria-hidden="true" hidden>
+        <span class="dots"><i></i><i></i><i></i></span>
+        <span id="chat-stage-label"></span>
+      </div>
       <section id="chats" aria-label="Chats" hidden>
         <input id="search" type="search" placeholder="Search chats…" aria-label="Search chats" />
         <ul id="chat-list"></ul>

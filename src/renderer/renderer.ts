@@ -25,6 +25,7 @@ let state: State = 'idle';
 const THINKING = 'thinking…';
 const SLOW_MS = 60_000;
 let slow = 0;
+const replyButton = document.getElementById('card-reply') as HTMLButtonElement;
 
 // The stage pill's label: only written when it changes, so a screen reader announces each stage once. The visible label is
 // aria-hidden and #stage-live (always rendered) carries the announcement: text set in a still-hidden pill is not read.
@@ -32,6 +33,8 @@ const stageBox = document.getElementById('stage-label')!; // holds two stacked s
 const label = stageBox.querySelector<HTMLElement>('.now')!;
 const labelOld = stageBox.querySelector<HTMLElement>('.old')!;
 const live = document.getElementById('stage-live')!;
+const chatStage = document.getElementById('chat-stage')!; // the stage line under the reply in View chat
+const chatStageLabel = document.getElementById('chat-stage-label')!;
 let stage: string | null = null;
 const runningTools = createToolCount(); // ids of the tools running now: the pill leaves a tool step when the last is done
 const measure = document.createElement('span'); // hidden twin of the label, to size the pill to it
@@ -64,6 +67,9 @@ const clock = createStageClock({
     }
     if (compact) live.textContent = s ?? ''; // the full box announces through #thinking
     measure.textContent = s ?? '';
+    chatStageLabel.textContent = s ?? ''; // View chat shows the same stage under the reply
+    chatStage.hidden = s === null;
+    refit();
     if (s) document.body.style.setProperty('--stage-w', `${stageWidth(measure.offsetWidth)}px`);
     if (s === null) finishEnding();
   },
@@ -89,7 +95,7 @@ function armSlow(): void {
   clearTimeout(slow);
   if (thinking.textContent !== THINKING) thinking.textContent = THINKING; // unchanged text must not be re-announced
   slow = window.setTimeout(() => {
-    if (compact && mode === 'working') showStage('slow'); // the pill has room for a few words, not the long sentence
+    if (compact && (mode === 'working' || mode === 'chat')) showStage('slow'); // the pill and View chat's stage line has room for a few words, not the long sentence
     else thinking.textContent = 'Still working, this one is taking a while…';
   }, SLOW_MS);
 }
@@ -101,6 +107,11 @@ function setState(s: State): void {
   else thinking.textContent = '';
   sendButton.textContent = s === 'thinking' ? 'Stop' : 'Send';
   sendButton.classList.toggle('stop', s === 'thinking'); // compact mode draws the button as an icon
+  // The card's Reply can't send while any reply runs (the box has one reply at a time): dulled and disabled until it ends.
+  const running = s === 'thinking';
+  replyButton.disabled = running;
+  replyButton.setAttribute('aria-disabled', String(running));
+  replyButton.classList.toggle('dull', running);
 }
 
 // User and error text goes in with textContent; Claude's replies are untrusted Markdown, rendered only through renderMarkdown (sanitized).
@@ -127,7 +138,7 @@ form.addEventListener('submit', (e) => {
   if (compact && mode === 'compose' && !replying) resetChat(crypto.randomUUID()); // the new chat starts with its first message; a reply stays in the current chat
   addMessage(text, 'user');
   input.value = '';
-  if (compact) setMode('working'); // the input morphs into the stage pill; the Finished card shows when the reply ends
+  if (compact && mode !== 'chat') setMode('working'); // the input morphs into the stage pill; the Finished card shows when the reply ends. In View chat it streams there, under the stage line
   send(text);
 });
 stopButton.addEventListener('click', () => {
@@ -140,7 +151,7 @@ function send(text: string, retry = false): void {
   messages.querySelectorAll('button.retry').forEach((b) => b.remove()); // only the latest error can be retried
   lastText = text;
   endKind = 'end';
-  doneKept = false;
+  if (!(compact && mode === 'chat')) doneKept = false; // sent from View chat: the old card stays for Esc, dulled, until this reply ends
   pet.sendMessage(chatId, text, retry);
   showStage('send');
   setState('thinking'); // main answers with reply:start/chunk/end
@@ -355,7 +366,7 @@ let replyEl: HTMLElement | null = null; // the bubble of the reply that just end
 const doneBody = document.getElementById('card-body')!;
 const doneStatus_ = document.getElementById('card-status')!;
 const doneTime_ = document.getElementById('card-time')!;
-function showDone(el: HTMLElement): void {
+function fillDone(el: HTMLElement): void {
   const copy = el.cloneNode(true) as HTMLElement; // the rendered Markdown, tool lines and Copy buttons come along
   copy.removeAttribute('title');
   copy.classList.remove('msg');
@@ -366,14 +377,24 @@ function showDone(el: HTMLElement): void {
   doneTime_.textContent = doneTime(Date.now());
   fitted = ''; // the header text changed the card's height
   doneKept = true;
+  doneBody.scrollTop = 0;
+  if (mode === 'finished') fit();
+}
+function showDone(el: HTMLElement): void {
+  fillDone(el);
   setMode('finished');
   doneBody.scrollTop = 0;
   fit();
 }
 function endWorking(): void {
-  if (!compact || mode !== 'working') return;
-  if (replyEl?.isConnected && (replyEl.textContent?.trim() || replyEl.querySelector('.tool'))) showDone(replyEl);
-  else openReply(); // nothing to show: the input opens in the same chat
+  if (!compact) return;
+  const shown = !!replyEl?.isConnected && !!(replyEl.textContent?.trim() || replyEl.querySelector('.tool'));
+  if (mode === 'working') {
+    if (shown) showDone(replyEl!);
+    else openReply(); // nothing to show: the input opens in the same chat
+  } else if (shown && (mode === 'chat' || mode === 'finished' || mode === 'collapsed')) {
+    fillDone(replyEl!); // a reply sent from View chat ended there (or behind Esc): the card Esc shows now has the new reply, and Reply is on again
+  }
 }
 doneBody.addEventListener('click', onMessageClick); // Copy and Retry work on the card too
 document.getElementById('card-view')!.addEventListener('click', () => expand('chat'));
@@ -676,10 +697,11 @@ function setMode(m: Mode): void {
   holdFit++;
   document.body.classList.remove('leaving');
   // The pill's View chats opens the chat in 225ms (the Figma prototype); every other morph takes 250ms.
-  document.body.style.setProperty('--morph', (mode === 'collapsed' && m === 'chat') || (mode === 'working' && m === 'finished') ? '225ms' : '250ms');
+  document.body.style.setProperty('--morph', ((mode === 'collapsed' || mode === 'finished') && m === 'chat') || (mode === 'working' && m === 'finished') ? '225ms' : '250ms');
   mode = m;
   document.body.dataset.mode = m;
   input.placeholder = placeholder(m);
+  if (m === 'chat') refreshTitle();
   if (m === 'collapsed' || m === 'working' || m === 'finished') input.blur(); // keys must not type into the hidden input
   if (shrinkFromCard) {
     // The bar is the card here: shrinking the window first would cut off its top while it morphs back.
@@ -700,10 +722,22 @@ function setMode(m: Mode): void {
 }
 // Chat mode: the box is as tall as its messages, up to MAX_BOX (then #messages scrolls). Measured from the
 // bottom of the last message, not scrollHeight, which never drops below the box's current height.
+const chatHead = document.getElementById('chat-head')!;
+const chatTitle = document.getElementById('chat-title')!;
+// The header's title: the chat's saved title (it may have been renamed), else the first message cut like main does.
+function refreshTitle(): void {
+  const first = (messages.querySelector('.msg.user')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  chatTitle.textContent = first.length > 40 ? first.slice(0, 39) + '…' : first || 'New chat';
+  const id = chatId;
+  void pet.listChats().then((all) => {
+    const saved = all.find((c) => c.id === id)?.title;
+    if (saved && id === chatId) chatTitle.textContent = saved;
+  });
+}
 function chatHeight(): number {
   const last = messages.lastElementChild as HTMLElement | null; // offsetTop counts from #messages (position: relative)
   const content = last ? last.offsetTop + last.offsetHeight + parseFloat(getComputedStyle(messages).paddingBottom) : 0;
-  return content + approval.offsetHeight + thinking.offsetHeight + form.offsetHeight; // the form, not the bar: the bar may still be morphing
+  return chatHead.offsetHeight + content + approval.offsetHeight + thinking.offsetHeight + chatStage.offsetHeight + form.offsetHeight; // the form, not the bar: the bar may still be morphing
 }
 // Finished mode: the card is its header, reply and actions, up to CARD_MAX; the reply scrolls inside the rest.
 function cardHeight(): number {
@@ -727,7 +761,7 @@ const watch = { childList: true, subtree: true, characterData: true };
 new MutationObserver(refit).observe(messages, watch); // messages, streamed text, Retry and copy buttons
 new MutationObserver(refit).observe(thinking, watch);
 // Leave the chat box or the card, to the pill or the input bar. The contents fade out first, then the window shrinks and the bar morphs.
-function leave(to: 'collapsed' | 'compose' = 'collapsed'): void {
+function leave(to: 'collapsed' | 'compose' | 'finished' = 'collapsed'): void {
   if (!chatsPanel.hidden) void showList(false);
   if (!toolsPanel.hidden) toolsOpen(false);
   if ((mode !== 'chat' && mode !== 'finished') || reducedMotion()) return setMode(to);
@@ -739,6 +773,10 @@ const collapse = () => leave('collapsed');
 // The pill stretches into the input bar; focus moves in once it has (at once if it already has, or with reduced motion).
 function expand(m: 'compose' | 'chat'): void {
   setMode(m);
+  if (m === 'chat') {
+    messages.scrollTop = messages.scrollHeight; // View chat opens at the newest message, again once the window has grown
+    requestAnimationFrame(() => requestAnimationFrame(() => mode === 'chat' && (messages.scrollTop = messages.scrollHeight)));
+  }
   if (bar.offsetWidth === form.offsetWidth || reducedMotion()) return input.focus();
   bar.addEventListener('transitionend', function done(e) {
     if (e.propertyName !== 'width') return;
@@ -748,6 +786,7 @@ function expand(m: 'compose' | 'chat'): void {
 }
 // Reply on the card: the same chat, so no resetChat; the input opens once the bar has morphed.
 function openReply(): void {
+  if (replyButton.disabled) return; // a reply is running: Reply is dulled until it ends
   replying = true;
   leave('compose');
   if (reducedMotion() || (mode === 'compose' && bar.offsetWidth === form.offsetWidth)) return input.focus(); // no size change, so no transitionend
@@ -757,7 +796,10 @@ function openReply(): void {
     if (mode === 'compose') input.focus();
   });
 }
-document.getElementById('card-reply')!.addEventListener('click', openReply);
+replyButton.addEventListener('click', openReply);
+// Esc, Collapse and a click outside: the newest card if the chat has one (dulled while a reply streams), else the pill.
+const leaveChat = () => (doneKept ? leave('finished') : collapse());
+document.getElementById('head-collapse')!.addEventListener('click', leaveChat);
 // A new chat ends the running reply (it is saved so far), as the tray's New chat does, so Enter can send.
 function compose(): void {
   if (state === 'thinking') pet.stopReply();
@@ -770,6 +812,7 @@ function compose(): void {
 pet.onCollapse((instant) => {
   if (!instant && mode === 'working') return; // the pill stays until the reply ends or Stop
   if (!instant && card) return; // a click elsewhere must not hide a card Claude is waiting on; Esc denies it
+  if (!instant && mode === 'chat') return leaveChat();
   collapse();
 });
 // From main: the box was hidden. Working: stay on the pill, the reply keeps running (if it ends while hidden,
@@ -778,6 +821,11 @@ pet.onRestore(() => {
   if (mode === 'working') return;
   if (mode === 'finished' && doneKept) {
     leaving++; // cancel a pending fade-out: hiding is not a click outside
+    document.body.classList.remove('leaving');
+    return;
+  }
+  if (mode === 'chat' && chatsPanel.hidden && toolsPanel.hidden) {
+    leaving++; // View chat stays as it was: hiding is not a click outside
     document.body.classList.remove('leaving');
     return;
   }
@@ -796,7 +844,7 @@ pet.onRestore(() => {
 });
 document.getElementById('new-chat')!.addEventListener('click', compose);
 pet.onReply(() => {
-  if (mode === 'finished') openReply(); // the hotkey, pressed on the focused Finished card
+  if (mode === 'finished' && !replyButton.disabled) openReply(); // the hotkey, pressed on the focused Finished card
 });
 pet.onCompose(() => (doneKept ? setMode('finished') : compose())); // the hotkey, pressed again on the collapsed bar: the kept card, else a new chat
 // The chat list in a full-height box; Esc there goes back to where it was opened from.
@@ -807,7 +855,8 @@ function openList(): void {
   setMode('chat'); // after the list is unhidden, so the box grows to hold it
   search.focus(); // again: the list was not displayed yet when showList focused it
 }
-document.getElementById('plus')!.addEventListener('click', openList); // attachments come in v0.2
+document.getElementById('plus')!.addEventListener('click', openList);
+document.getElementById('head-chats')!.addEventListener('click', openList); // the way to the list from View chat; Esc there comes back // attachments come in v0.2
 // View chats: the chat already loaded, else the most recent one, else the (empty) list.
 document.getElementById('view-chats')!.addEventListener('click', async () => {
   if (messages.childElementCount) return expand('chat');
@@ -818,6 +867,7 @@ document.getElementById('view-chats')!.addEventListener('click', async () => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !compact || mode === 'collapsed' || mode === 'working') return;
   if (mode === 'compose' && replying && doneKept) return setMode('finished'); // Esc from Reply: back to the card, typed text kept; a second Esc collapses
+  if (mode === 'chat') return leaveChat();
   collapse();
 });
 let inside = false;
