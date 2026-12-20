@@ -127,7 +127,7 @@ form.addEventListener('submit', (e) => {
   if (compact && mode === 'compose' && !replying) resetChat(crypto.randomUUID()); // the new chat starts with its first message; a reply stays in the current chat
   addMessage(text, 'user');
   input.value = '';
-  if (compact) setMode('working'); // the input morphs into the stage pill; the chat box opens when the reply ends
+  if (compact) setMode('working'); // the input morphs into the stage pill; the Finished card shows when the reply ends
   send(text);
 });
 stopButton.addEventListener('click', () => {
@@ -348,7 +348,7 @@ pet.onReplyError((error) => {
   finishEnding();
 });
 
-// The reply ended or failed while the stage pill showed: the pill morphs into the Finished card, or into the chat box
+// The reply ended or failed while the stage pill showed: the pill morphs into the Finished card, or into the Reply input
 // when there is nothing to show (Stop before any text).
 let doneKept = false; // the card stays reopenable (hotkey, hide/show) until a new chat starts or the next send
 let replyEl: HTMLElement | null = null; // the bubble of the reply that just ended (or its error), shown on the card
@@ -750,9 +750,9 @@ function expand(m: 'compose' | 'chat'): void {
 function openReply(): void {
   replying = true;
   leave('compose');
-  if (reducedMotion() || (mode === 'compose' && bar.offsetWidth === form.offsetWidth)) return input.focus(); // no width change, so no transitionend
+  if (reducedMotion() || (mode === 'compose' && bar.offsetWidth === form.offsetWidth)) return input.focus(); // no size change, so no transitionend
   bar.addEventListener('transitionend', function done(e) {
-    if (e.target !== bar || e.propertyName !== 'width') return;
+    if (e.target !== bar || (e.propertyName !== 'width' && e.propertyName !== 'height')) return; // card -> input only changes height
     bar.removeEventListener('transitionend', done);
     if (mode === 'compose') input.focus();
   });
@@ -773,7 +773,7 @@ pet.onCollapse((instant) => {
   collapse();
 });
 // From main: the box was hidden. Working: stay on the pill, the reply keeps running (if it ends while hidden,
-// onReplyEnd has already moved to the chat box, so that is what shows). Any other mode collapses at once.
+// onReplyEnd has already moved to the card or the Reply input, so that is what shows). A kept card stays; any other mode collapses at once.
 pet.onRestore(() => {
   if (mode === 'working') return;
   if (mode === 'finished' && doneKept) {

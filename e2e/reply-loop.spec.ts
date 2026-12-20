@@ -53,7 +53,7 @@ test('Reply sends into the same chat: the card shows only the second reply, and 
 
   await send('second');
   await expect.poll(mode, { timeout: 30_000 }).toBe('finished');
-  await expect(body()).toContainText('resumed ');
+  await expect(body()).toContainText('resumed 11111111-2222-4333-8444-555555555555: second'); // the fake CLI's first session id
   await expect(body()).toContainText('second');
   await expect(body()).not.toContainText('first');
 
@@ -73,6 +73,16 @@ test('Esc from Reply goes back to the card, and Reply shows the typed text again
   await page.click('#card-reply');
   await expect.poll(mode).toBe('compose');
   await expect(page.locator('#input')).toHaveValue('draft');
+});
+
+test('with animations on, Reply still puts the cursor in the input once the card has shrunk', async () => {
+  await page.keyboard.press('Escape'); // back to the card
+  await expect.poll(mode).toBe('finished');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.click('#card-reply');
+  await expect.poll(mode).toBe('compose');
+  await expect(page.locator('#input')).toBeFocused();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
 });
 
 test('the hotkey on the focused card opens Reply, and again hides the box', async () => {
