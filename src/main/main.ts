@@ -10,7 +10,7 @@ import { anchorOnScreen, compactBounds, drawnTop, fitPosition, maxDrawnHeight, t
 import { isWebUrl } from './links';
 import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, resolveServers, type McpServer, type McpStatus } from './mcpConfig';
 import { MODES, type Mode } from './modes';
-import { APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
+import { APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, hookSettings, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
 import { parseToolsAction, toolsMenu, toolsState, type ToolsMenuState } from './toolsMenu';
 import { ApprovalPipe, Approvals } from './approvals';
 import { createPet, PET_SIZE, playRow, setPet, setPetEnabled, setPetTop } from './petWindow';
@@ -19,6 +19,7 @@ import { COLUMNS, sheetUrl, type Pet } from './petFormat';
 import { initPicker, openPicker, pickerChanged, pickerWindow, type PickerItem } from './pickerWindow';
 import { builtInPetsDir, ensurePetsDir, logPets, petsTmpDir, pickPet, scanPets, userPetsDir, type PetScan } from './pets';
 import { installPet, readPetZip } from './petZip';
+import { createHookListener, type HookListenerStatus } from './hookListener';
 import { createTray, destroyTray, notify, refreshTray } from './tray';
 import { migrateFromClaudePet } from './migrate';
 import { hotkeyAction } from './hotkey';
@@ -229,6 +230,40 @@ function logMcp(message: string): void {
   } catch {
     // a log that cannot be written must never break the reply
   }
+}
+
+function logHooks(message: string): void {
+  try {
+    fs.appendFileSync(path.join(app.getPath('userData'), 'bridge.log'), `${new Date().toISOString()} hooks ${message.replace(/\s+/g, ' ').trim().slice(0, 300)}\n`);
+  } catch {
+    // a log that cannot be written must never break anything
+  }
+}
+
+// The hooks listener (bullet 1 of M2.8). Fixed log messages only: nothing from a request is ever logged.
+let hookSeen = { received: 0, last: undefined as { event: string; session: string } | undefined };
+let hookLogged = '';
+const hookListener = createHookListener({
+  // Bullet 3 replaces this body with createOutside; hookStatus() stays for e2e.
+  onEvent: (e) => {
+    hookSeen = { received: hookSeen.received + 1, last: { event: e.event, session: e.session } };
+  },
+  onStatus: (s) => {
+    if (s.state === 'busy' || s.state === 'failed') {
+      const key = `${s.port} ${s.code}`;
+      if (key !== hookLogged) {
+        hookLogged = key;
+        logHooks(s.state === 'busy' ? `port ${s.port} is in use (EADDRINUSE): change hooks.port` : `could not listen on port ${s.port} (${s.code})`);
+      }
+    } else hookLogged = '';
+    refreshTray(); // the tray line itself is M2.8-2.3
+  },
+});
+export function applyHookSettings(): Promise<HookListenerStatus> {
+  return hookListener.apply(hookSettings(loadSettings()));
+}
+export function hookStatus() {
+  return { ...hookListener.status(), ...hookSeen };
 }
 
 // The latest status of each server, from the last reply's init line. Only names and statuses are kept (and read by e2e).
@@ -808,6 +843,7 @@ if (!app.requestSingleInstanceLock()) {
       toolsMenu: () => toolsMenu(toolsMenuState()),
       onToolsAction,
     });
+    void applyHookSettings();
     // The claude.ai connectors, so they can be turned off before the first message (which would carry their tools).
     void readClaudeAiList().then(() => {
       refreshTray();
@@ -831,6 +867,7 @@ if (!app.requestSingleInstanceLock()) {
     }
     inflight?.abort();
     approvalPipe.dispose();
+    void hookListener.close();
     destroyTray();
   });
   // Ctrl+C in the terminal or a closed console (npm run dev): quit the normal way. Without this Electron exits at once,
