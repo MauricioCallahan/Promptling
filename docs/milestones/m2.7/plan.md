@@ -2,7 +2,7 @@
 
 Covers all five bullets of `docs/milestones/milestone-2.7.md`. The tasks and "done when" checks are in that file; this file is the how. Each bullet still gets its own branch from an up-to-date `development` (`m2.7-1-stage-pill` … `m2.7-5-view-chat`), as CLAUDE.md says. Start after Milestone 2.6 is merged, because bullet 2 reuses its `toolLabel` and the tool events.
 
-**Per-bullet plans** (2026-12-18): `bullet-1-stage-pill.md`, `bullet-2-stages.md` and `bullet-5-view-chat.md` in this folder hold the tasks and worker manifests. Where they differ from this file (the Figma v2 board for the look, the pet standing just above the bar, "All chats" instead of "Chat history", `reply:stage`), they win.
+**Per-bullet plans** (2026-12-18): `bullet-1-stage-pill.md`, `bullet-2-stages.md`, `bullet-3-finished-card.md` (2026-12-20), `bullet-4-reply.md` (2026-12-20) and `bullet-5-view-chat.md` in this folder hold the tasks and worker manifests. Since 2026-12-20 all five bullets go on one branch, `m2.7-visuals`, not one branch per bullet. Where they differ from this file (the Figma v2 board for the look, the pet standing just above the bar, "All chats" instead of "Chat history", `reply:stage`), they win.
 
 **Goal:** in the compact box (`ui.compact` on), sending a prompt morphs the input into a small stage pill, the pill walks through the working stages, the reply ends on a small Finished card with only that reply, Reply continues the same chat, and the full transcript only shows in View chat. One `#bar` element morphs through every state, as in 2.5, and the pet never shows a bubble.
 

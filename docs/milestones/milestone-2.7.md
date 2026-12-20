@@ -81,9 +81,11 @@ Writing               reply text is streaming
 
 ## Bullet 3: Finished card with only the newest reply
 
-The reply shows on its own, small. Older messages stay saved but are not shown here. Branch: `m2.7-3-finished-card`.
+The reply shows on its own, small. Older messages stay saved but are not shown here. Branch: `m2.7-visuals` (one branch for all of M2.7 since 2026-12-20).
 
-- [ ] **M2.7-3.1 Finished mode.** Add `finished` to `Mode`. When a reply ends in compact mode, the pill morphs into a card (the `#bar` element grows to `360 x` content, 225ms) that shows only the last assistant message, rendered with the existing Markdown, link filter and code-block copy buttons (reuse, don't re-render differently). Your own prompt is not shown on the card.
+Plan: docs/milestones/m2.7/bullet-3-finished-card.md
+
+- [ ] **M2.7-3.1 Finished mode.** Add `finished` to `Mode`. When a reply ends in compact mode, the pill morphs into a card (the `#bar` element grows to `360 x` content, 225ms) that shows only the last assistant message, rendered with the existing Markdown, link filter and code-block copy buttons (reuse, don't re-render differently). Your own prompt is not shown on the card. The card's View chat button opens today's chat mode (bullet 5 restyles it); Reply comes in bullet 4.
   _Done when:_ after a two-turn chat the card shows only the second reply, with working code-block copy buttons.
 - [ ] **M2.7-3.2 Card size.** `box:fit('finished', height)` sizes the window to the card: `360` wide, height from the content, capped at `220`, then the reply scrolls inside the card (reuse the auto-scroll decision in `scroll.ts`, starting at the top of the reply, not the bottom). The card grows upward from the anchor like chat mode, and `roomForPet` keeps the pet on screen.
   _Done when:_ a one-line reply gives a small card, a long reply stops at 220 and scrolls, and the input position on screen never moves.
@@ -91,12 +93,14 @@ The reply shows on its own, small. Older messages stay saved but are not shown h
   _Done when:_ the `/fail`, `/limit` and `/signedout` fixtures each show their message on the card, and Retry still works.
 - [ ] **M2.7-3.4 Leaving the card.** Esc or a click outside collapses the card to the pill (the reverse morph); the card is kept, so the hotkey and the dot on the Chat history icon (bullet 5) bring back the same card until a new chat starts. New chat on the pill still starts a fresh chat. Hiding and showing reopens on the card.
   _Done when:_ Esc → pill → hotkey returns the same card, and New chat from there starts an empty compose.
-- [ ] **M2.7-3.5 Smoke test.** `e2e/finished-card.spec.ts`: send, wait for the card, check only the newest reply is visible and the card height is at most `220 + 24`; send a long `/long` reply (add it to the fixture) and check it scrolls; check Esc collapses and the hotkey brings the card back.
+- [ ] **M2.7-3.5 Smoke test.** `e2e/finished-card.spec.ts`: send, wait for the card, check only the newest reply is visible and the card height is at most `220 + 24`; send a long `/long` reply (add it to the fixture) and check it scrolls; check Esc collapses and the hotkey brings the card back. Also update the compact specs that expected the chat box after a reply (`stage-pill`, `compact`, and the compact `ask()` helpers in `tool-activity` and `approvals`).
   _Done when:_ the spec passes.
 
 ## Bullet 4: Reply continues the same chat
 
-Each Finished card has a Reply button, and the loop repeats in the same conversation. Branch: `m2.7-4-reply`.
+Each Finished card has a Reply button, and the loop repeats in the same conversation. Branch: `m2.7-visuals`.
+
+Plan: docs/milestones/m2.7/bullet-4-reply.md
 
 - [ ] **M2.7-4.1 Reply button.** The card footer has **View chat** and **Reply** (Reply is the primary button, mockup accent colour). Reply morphs the card back into the `360 x 52` input with the placeholder "Reply…" and focus in it. The chat id is kept, so this is not a new chat (unlike New chat on the pill, which still calls `resetChat`).
   _Done when:_ Reply shows the input with "Reply…" and the cursor in it, and the chat id is unchanged.
@@ -104,14 +108,14 @@ Each Finished card has a Reply button, and the loop repeats in the same conversa
   _Done when:_ two turns through Reply give one chat in the Chats list with all four messages, and the second reply knows the first ("what did I just ask?").
 - [ ] **M2.7-4.3 Esc from Reply.** Esc in the Reply input goes back to the card (not to the pill), keeping any text you typed; a second Esc collapses to the pill. A click outside collapses straight to the pill, also keeping the text.
   _Done when:_ type, Esc, Reply shows the typed text again; Esc twice ends on the pill.
-- [ ] **M2.7-4.4 Hotkey in the loop.** In compact mode, the hotkey on a visible, focused card opens Reply (like the hotkey opens compose on the collapsed pill in 2.5); on the Reply input it hides the box. Extend `onHotkey()` and its test.
+- [ ] **M2.7-4.4 Hotkey in the loop.** In compact mode, the hotkey on a visible, focused card opens Reply (like the hotkey opens compose on the collapsed pill in 2.5); on the Reply input it hides the box. The decision moves into a pure `hotkeyAction()` in a new `src/main/hotkey.ts` with `hotkey.test.ts` (`onHotkey()` itself has no unit test).
   _Done when:_ hotkey on the card opens Reply, and hotkey again hides the box.
 - [ ] **M2.7-4.5 Smoke test.** `e2e/reply-loop.spec.ts`: send, card, Reply, send, card; check the card shows only the second reply, the `/args` echo has `--resume` with the first session id, and the chat file holds both turns.
   _Done when:_ the spec passes.
 
 ## Bullet 5: View chat, All chats and a smaller chat bar
 
-The full transcript lives only in View chat, the right button on the pill opens the list of all chats, and the pill, input bar and chat box take the look of the Figma v2 board (Clay). Starts after bullets 3 and 4. Branch: `m2.7-5-view-chat`.
+The full transcript lives only in View chat, the right button on the pill opens the list of all chats, and the pill, input bar and chat box take the look of the Figma v2 board (Clay). Starts after bullets 3 and 4. Branch: `m2.7-visuals`.
 
 Plan: docs/milestones/m2.7/bullet-5-view-chat.md
 

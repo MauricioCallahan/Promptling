@@ -2,7 +2,7 @@
 
 Checklist and ticks: `docs/milestones/milestone-2.7.md`, bullet 5. The how for the whole milestone: `docs/milestones/m2.7/plan.md`.
 
-The full transcript lives only in View chat, the right button on the pill opens a list of all chats, and the pill, input bar and chat box take the look of the Figma v2 board. Branch: `m2.7-5-view-chat`, from `development` **after bullets 3 and 4 are merged**: View chat opens from the Finished card, goes back to it, and the reply-ready dot opens it.
+The full transcript lives only in View chat, the right button on the pill opens a list of all chats, and the pill, input bar and chat box take the look of the Figma v2 board. Branch: **`m2.7-visuals`** (one branch for all of M2.7 since 2026-12-20), **after bullets 3 and 4 are committed there**: View chat opens from the Finished card, goes back to it, and the reply-ready dot opens it.
 
 **Done when** in the compact box a three-turn chat done through Reply never shows an older message until View chat, which shows all six with a header (status dot, title, All chats, Collapse) and the Reply input at the bottom, capped at 400 tall; a reply sent from View chat streams there; Esc from View chat returns to the newest card; the right button on the pill opens the All chats list (search, Today / Yesterday / Earlier, a line of the last reply under each title, rename and delete), and picking a chat opens it in View chat with a way back to the list; a reply that ends while the box is collapsed or hidden puts a dot on that button, which opens the card; the pill, input bar and chat box match the v2 Clay row; with `ui.compact` off nothing changes; and `e2e/view-chat.spec.ts` passes.
 
@@ -17,8 +17,8 @@ The full transcript lives only in View chat, the right button on the pill opens 
 
 ## What will exist after bullets 3 and 4 (check before starting)
 
-- Modes (`src/main/modes.ts`): `collapsed`, `compose`, `working`, `finished`, `chat`. Main sizes `finished` up to 220 and `chat` up to `FULL.height` (480) through a per-mode max; `drawnTop()` puts the pet above the drawn part.
-- The Finished card (`#card`) with View chat and Reply buttons; the card is kept until a new chat starts; `compose` knows whether it is a Reply (Esc goes back to the card).
+- Modes (`src/main/modes.ts`): `collapsed`, `compose`, `working`, `finished`, `chat`. Main sizes `finished` up to 220 and `chat` up to 480 through `maxDrawnHeight(mode)` in `bounds.ts` (bullet 3.2; 5.4 changes the numbers there); `drawnTop()` puts the pet above the drawn part.
+- The Finished card (`#card` inside `#bar`: `#card-status`, `#card-time`, `#card-body`, `#card-view`, `#card-reply`), filled by `showDone()`; kept while `doneKept` until a new chat or the next send. Reply is `compose` with the renderer's `replying` flag (Esc goes back to the card). `collapse()` is now `leave(to)`. The hotkey decision is `hotkeyAction()` in `src/main/hotkey.ts` (names from the bullet 3 and 4 plans, 2026-12-20).
 - `box:restore` on hide (bullet 1.3) and the renderer's per-mode restore rules (plan.md decision 9).
 - Unchanged from 611de57: the chat list in `renderer.ts` (`showList()`, `renderList()`, the `chatList` click and keydown handlers, `openList()`, the `#view-chats` handler L615-620 that opens the loaded chat, else the latest, else the list), `#chats` / `#search` / `#chat-list` in `index.html`, `chats:list` in `main.ts` (L753-760, returns `{ id, title, updatedAt }`), `Chat` and `upsert()` / `recent()` / `matches()` in `src/main/chats.ts`, and `MAX_BOX = 480` in the renderer.
 
@@ -41,7 +41,7 @@ If bullet 3 or 4 landed differently (names of `#card`, the per-mode max, the Rep
   _Done when:_ `chats.test.ts` covers `withPreview` (cut at 80, Markdown left as plain text, old chats without it) and a new `groupChats(list, now)` (Today / Yesterday / Earlier across midnight); and by hand the list shows the chat under Today, search finds it, picking it opens View chat, and All chats goes back.
 - [ ] **M2.7-5.3 Pill buttons and the reply-ready dot.** The pill takes v2's icons: the pencil for New chat and a three-line list icon for All chats, 30px round buttons, `--bubble` on hover, and a custom tooltip "All chats" to the right of the pill on hover (shows at once, no `title`). A small dot (8px, `--accent`, 1.5px `--surface` ring, top-right of the icon) shows when a reply finished while the box was hidden or collapsed; clicking the icon with the dot opens that Finished card instead of the list, and seeing the card clears it. The card footer and the View chat header use the same labels ("View chat", "Reply", "New chat", "All chats", "Collapse") with `aria-label`s.
   _Done when:_ a reply that ends while collapsed shows the dot, clicking it opens the card and clears it, and without the dot the button opens the list.
-- [ ] **M2.7-5.4 Smaller sizes and the v2 bar.** Main's per-mode cap (decision 5): `chat` and `chats` 400, `finished` 220, in one constant, with the renderer's matching constant replacing `MAX_BOX`; `bounds.test.ts` covers the caps. Restyle the compact box to v2 Clay: the input bar (placeholder "Ask Promptling…" for a new chat, "Reply…" for a reply, a "↵ send" hint that hides once you type, 34px accent send), message text 13px, View chat radius 26 with 1px `--line` border and the v2 shadow, code blocks `--bubble` radius 10, user bubbles per decision 4, the pill radius 22. With `ui.compact` off nothing changes (all rules stay under `body[data-mode]`).
+- [ ] **M2.7-5.4 Smaller sizes and the v2 bar.** Main's per-mode cap (decision 5): `chat` and `chats` 400, `finished` 220, in one constant (bullet 3's `maxDrawnHeight()` in `bounds.ts`), with the renderer's matching constant replacing `MAX_BOX`; `bounds.test.ts` covers the caps. Restyle the compact box to v2 Clay: the input bar (placeholder "Ask Promptling…" for a new chat, "Reply…" for a reply, a "↵ send" hint that hides once you type, 34px accent send), message text 13px, View chat radius 26 with 1px `--line` border and the v2 shadow, code blocks `--bubble` radius 10, user bubbles per decision 4, the pill radius 22. With `ui.compact` off nothing changes (all rules stay under `body[data-mode]`).
   _Done when:_ View chat and the list stop growing at 400, the full box with compact off is still 360 x 480, `bounds` tests cover the caps, and side by side with the v2 Clay row the pill, bar and chat box match.
 - [ ] **M2.7-5.5 Smoke test.** `e2e/view-chat.spec.ts` (compact on, fake bridge, reduced motion): three turns through Reply; the card shows only the third reply; View chat shows all six messages and the window is at most `400 + 24` tall; a reply sent in View chat stays in `chat`; Esc returns to the card; the right button opens the list with the chat under Today and its preview; search narrows it; picking it opens View chat and All chats goes back; a reply that ends while collapsed shows the dot, and clicking it opens the card. Update `e2e/compact.spec.ts` tests that used `#view-chats` to open the loaded chat (L129), and add compact-on cases to `e2e/chats.spec.ts` only if a compact path there broke.
   _Done when:_ the spec passes, `npm run e2e` is green, and a hand check with `npm run dev` matches the v2 board and the draft flow.
@@ -55,9 +55,9 @@ If bullet 3 or 4 landed differently (names of `#card`, the per-mode max, the Rep
 ```json
 {
   "goal": "M2.7-5: View chat, All chats and a smaller chat bar",
-  "branch": "m2.7-5-view-chat",
-  "base": "development",
-  "based_on_commit": "set when bullet 4 is merged",
+  "branch": "m2.7-visuals",
+  "base": "m2.7-visuals",
+  "based_on_commit": "set when bullet 4 is committed",
   "note": "Written before bullets 3 and 4 landed: anchors are symbols, line numbers are from 611de57 and will have moved. Refresh this manifest's anchors after bullet 4 merges. Stop and report blocked if #card, the per-mode height max or the Reply flag differ from 'What will exist after bullets 3 and 4'.",
   "tasks": [
     {
