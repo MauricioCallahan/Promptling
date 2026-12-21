@@ -50,7 +50,8 @@ test.beforeAll(async () => {
   await new Promise((r) => s.close(r));
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-e2e-'));
   writeSettings(true);
-  const env = { ...process.env, PROMPTLING_BRIDGE: 'fake' };
+  // A temp Claude Code folder: startup repair writes settings.json there, never into the real ~/.claude.
+  const env = { ...process.env, PROMPTLING_BRIDGE: 'fake', CLAUDE_CONFIG_DIR: path.join(profile, 'claude') };
   delete (env as NodeJS.ProcessEnv).ELECTRON_RUN_AS_NODE;
   app = await _electron.launch({ args: ['.', `--user-data-dir=${profile}`], env });
   await app.firstWindow();
@@ -62,9 +63,13 @@ test.afterAll(async () => {
 });
 
 test('the listener comes up on the configured port', async () => {
-  // main applies the hook settings right after createTray; on Linux the .ico tray icon cannot load, createTray throws and
-  // that line never runs (a cloud-only quirk), so there the spec applies them itself. On Windows it must come up alone.
-  if (process.platform === 'linux') await call('applyHookSettings');
+  expect(await app!.evaluate(() => process.env.CLAUDE_CONFIG_DIR)).toBe(path.join(profile, 'claude'));
+  // main repairs the hooks and applies the hook settings right after createTray; on Linux the .ico tray icon cannot load,
+  // createTray throws and those lines never run (a cloud-only quirk), so there the spec runs them itself. On Windows it must come up alone.
+  if (process.platform === 'linux') {
+    await call('repairHooks');
+    await call('applyHookSettings');
+  }
   await expect.poll(async () => (await status()).state).toBe('listening');
   expect((await status()).port).toBe(port);
 });
