@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import net from 'node:net';
-import { createHookListener, type HookListenerStatus } from './hookListener';
+import { createHookListener, hookStatusLine, type HookListenerStatus } from './hookListener';
 import type { HookEvent } from './hookEvent';
 
 const TOKEN = 'a'.repeat(64);
@@ -144,4 +144,12 @@ test('a throwing onEvent leaves the listener answering', async () => {
   await until(() => n > 0);
   assert.equal(await post(port!), 204);
   await l.close();
+});
+
+test('hookStatusLine shows only a busy or failed port, and only while on', () => {
+  assert.equal(hookStatusLine({ state: 'off' }, true), undefined);
+  assert.equal(hookStatusLine({ state: 'listening', port: 5000 }, true), undefined);
+  assert.equal(hookStatusLine({ state: 'busy', port: 5000, code: 'EADDRINUSE' }, true), 'Port 5000 is in use: change hooks.port');
+  assert.equal(hookStatusLine({ state: 'failed', port: 5000, code: 'EACCES' }, true), 'Could not listen on port 5000');
+  assert.equal(hookStatusLine({ state: 'busy', port: 5000 }, false), undefined);
 });

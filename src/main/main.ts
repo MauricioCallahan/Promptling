@@ -19,7 +19,8 @@ import { COLUMNS, sheetUrl, type Pet } from './petFormat';
 import { initPicker, openPicker, pickerChanged, pickerWindow, type PickerItem } from './pickerWindow';
 import { builtInPetsDir, ensurePetsDir, logPets, petsTmpDir, pickPet, scanPets, userPetsDir, type PetScan } from './pets';
 import { installPet, readPetZip } from './petZip';
-import { createHookListener, type HookListenerStatus } from './hookListener';
+import { createHookListener, hookStatusLine, type HookListenerStatus } from './hookListener';
+import { claudeConfigDir, consentText, installHooks, newHookToken, removeHooks, type HooksWrite } from './claudeHooks';
 import { createTray, destroyTray, notify, refreshTray } from './tray';
 import { migrateFromClaudePet } from './migrate';
 import { hotkeyAction } from './hotkey';
@@ -256,7 +257,7 @@ const hookListener = createHookListener({
         logHooks(s.state === 'busy' ? `port ${s.port} is in use (EADDRINUSE): change hooks.port` : `could not listen on port ${s.port} (${s.code})`);
       }
     } else hookLogged = '';
-    refreshTray(); // the tray line itself is M2.8-2.3
+    refreshTray();
   },
 });
 export function applyHookSettings(): Promise<HookListenerStatus> {
@@ -264,6 +265,60 @@ export function applyHookSettings(): Promise<HookListenerStatus> {
 }
 export function hookStatus() {
   return { ...hookListener.status(), ...hookSeen };
+}
+
+// Turning on writes the hooks first and saves the setting only when that worked (a failed write saves nothing, not even a token).
+function installOurHooks(): HooksWrite {
+  const h = hookSettings(loadSettings());
+  const token = h.token ?? newHookToken();
+  const r = installHooks(claudeConfigDir(), h.port, token);
+  if (r.ok) saveSettings({ hooks: { enabled: true, port: h.port, token } });
+  return r;
+}
+function hooksProblem(r: Extract<HooksWrite, { ok: false }>, on: boolean): void {
+  logHooks(`could not ${on ? 'add' : 'remove'} the hooks in Claude Code settings.json (${r.reason}${r.code ? ' ' + r.code : ''})`);
+  notify(
+    'Promptling',
+    !on
+      ? "Could not remove Promptling's hooks from your Claude Code settings.json; remove them by hand"
+      : r.reason === 'write-failed'
+        ? 'Could not write your Claude Code settings.json'
+        : 'Promptling could not read your Claude Code settings.json, so it did not change it',
+  );
+}
+// No dialog here: e2e calls it. The tray's toggleFollowSessions() asks first.
+export async function setFollowSessions(on: unknown): Promise<HooksWrite | undefined> {
+  if (typeof on !== 'boolean') return undefined;
+  let r: HooksWrite;
+  if (on) {
+    r = installOurHooks();
+    if (!r.ok) hooksProblem(r, true);
+  } else {
+    r = removeHooks(claudeConfigDir());
+    saveSettings({ hooks: { ...hookSettings(loadSettings()), enabled: false } });
+    if (!r.ok) hooksProblem(r, false);
+  }
+  await applyHookSettings();
+  refreshTray();
+  return r;
+}
+let followBusy = false;
+async function toggleFollowSessions(): Promise<void> {
+  if (followBusy) return;
+  followBusy = true;
+  try {
+    const h = hookSettings(loadSettings());
+    if (h.enabled) {
+      await setFollowSessions(false);
+      return;
+    }
+    const { message, detail } = consentText(h.port, path.join(claudeConfigDir(), 'settings.json'));
+    const { response } = await dialog.showMessageBox({ type: 'question', buttons: ['Turn on', 'Cancel'], defaultId: 0, cancelId: 1, title: 'Follow Claude Code sessions', message, detail });
+    if (response === 0) await setFollowSessions(true);
+  } finally {
+    followBusy = false;
+    refreshTray();
+  }
 }
 
 // The latest status of each server, from the last reply's init line. Only names and statuses are kept (and read by e2e).
@@ -842,6 +897,11 @@ if (!app.requestSingleInstanceLock()) {
       togglePetHidden,
       toolsMenu: () => toolsMenu(toolsMenuState()),
       onToolsAction,
+      followSessions: () => {
+        const on = hookSettings(loadSettings()).enabled;
+        return { on, line: hookStatusLine(hookListener.status(), on) };
+      },
+      toggleFollowSessions: () => void toggleFollowSessions(),
     });
     void applyHookSettings();
     // The claude.ai connectors, so they can be turned off before the first message (which would carry their tools).
