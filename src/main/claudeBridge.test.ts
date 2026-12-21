@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
-import { allowedServers, buildArgs, chatTools, ClaudeBridge, command, findClaude, parseLine, PET_PROMPT, rewind, shellArgs, systemPrompt, writeRunConfig } from './claudeBridge';
+import { allowedServers, buildArgs, chatTools, childEnv, ClaudeBridge, command, findClaude, parseLine, PET_PROMPT, rewind, shellArgs, systemPrompt, writeRunConfig } from './claudeBridge';
 import { BridgeError } from './errors';
 
 test('buildArgs resumes only with a well-formed session id', () => {
@@ -18,6 +18,35 @@ test('buildArgs turns off tools and the user setup in chat mode (the default) on
   for (const flag of ['--strict-mcp-config', '--disable-slash-commands']) assert.ok(chat.includes(flag));
   assert.deepEqual(buildArgs({ mode: 'chat' }), chat);
   assert.ok(!buildArgs({ mode: 'code' }).includes('--tools'));
+});
+test('chat mode keeps --setting-sources "" with every option on, so your hooks never load', () => {
+  const id = '730602b1-d89c-41bf-9f2d-54bc04302aef';
+  const all = [
+    buildArgs({}),
+    buildArgs({ claudeAi: { enabled: ['claude.ai Gmail'], disallowed: [] } }),
+    buildArgs({ approvals: 'r.json', servers: ['a'], tools: { webSearch: true, webFetch: true } }),
+    buildArgs({ sessionId: id }),
+  ];
+  for (const a of all) {
+    assert.ok(a.indexOf('--setting-sources') >= 0);
+    assert.equal(a[a.indexOf('--setting-sources') + 1], '');
+  }
+  assert.ok(!buildArgs({ mode: 'code' }).includes('--setting-sources')); // why the self header is needed
+});
+test('childEnv marks every run as Promptling\'s own and adds the optional settings only when asked', () => {
+  const base = { PATH: 'p', KEEP: 'x', PROMPTLING_SELF: '' };
+  const none = childEnv(base, { session: false, connectors: false });
+  assert.equal(none.PROMPTLING_SELF, '1');
+  assert.equal(none.KEEP, 'x');
+  assert.equal(none.PATH, 'p');
+  assert.ok(!('MCP_TOOL_TIMEOUT' in none) && !('MCP_CONNECTION_NONBLOCKING' in none));
+  const s = childEnv(base, { session: true, connectors: false });
+  assert.ok(s.MCP_TOOL_TIMEOUT && !('MCP_CONNECTION_NONBLOCKING' in s));
+  const c = childEnv(base, { session: false, connectors: true });
+  assert.equal(c.MCP_CONNECTION_NONBLOCKING, '0');
+  assert.ok(!('MCP_TOOL_TIMEOUT' in c));
+  assert.equal(base.PROMPTLING_SELF, ''); // not mutated
+  assert.ok(!('MCP_TOOL_TIMEOUT' in base));
 });
 test('buildArgs passes only the web tools turned on, and allows them to run', () => {
   const flags = (webSearch: boolean, webFetch: boolean) => {

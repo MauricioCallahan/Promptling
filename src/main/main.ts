@@ -16,7 +16,7 @@ import { ApprovalPipe, Approvals } from './approvals';
 import { createPet, PET_SIZE, playRow, setPet, setPetEnabled, setPetTop } from './petWindow';
 import { createMood, STATE_ROW, type PetState } from './petState';
 import { hookState } from './hookEvent';
-import { createOutside, folderName, pickShown } from './outside';
+import { createOutside, folderName, fromPromptling, pickShown } from './outside';
 import { COLUMNS, sheetUrl, type Pet } from './petFormat';
 import { initPicker, openPicker, pickerChanged, pickerWindow, type PickerItem } from './pickerWindow';
 import { builtInPetsDir, ensurePetsDir, logPets, petsTmpDir, pickPet, scanPets, userPetsDir, type PetScan } from './pets';
@@ -265,6 +265,8 @@ const hookListener = createHookListener({
   // The body is reduced to event, folder name and state here; nothing from a request is logged.
   onEvent: (e) => {
     hookSeen = { received: hookSeen.received + 1, last: { event: e.event, session: e.session } };
+    // Layer 3 of 'Not reacting twice'; layers 1 and 2 are --setting-sources "" and the self header.
+    if (fromPromptling(e, chats.map((c) => c.sessionId), workspace)) return;
     const s = hookState(e);
     if (s === undefined) return;
     outside.event(e.session, s, e.cwd === undefined ? undefined : folderName(e.cwd));

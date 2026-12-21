@@ -1,6 +1,7 @@
 // What Claude Code sessions outside Promptling do to the pet. Electron-free, so node --test can load it.
 // Keeps only a state, a time and a folder name per session; no prompt, tool input or path is stored.
 import path from 'node:path';
+import type { HookEvent } from './hookEvent';
 import { SETTLE_MS, type PetState } from './petState';
 
 export const OUTSIDE_EXPIRE_MS = 10 * 60_000; // a session that never sends Stop or SessionEnd is dropped after this
@@ -16,6 +17,16 @@ export function folderName(cwd: string | undefined): string {
   let name = path.win32.basename(trimmed).replace(/[\u0000-\u001f\u007f]/g, '');
   if (name.length > 40) name = name.slice(0, 39) + '…';
   return name || 'session';
+}
+
+// Backstop for Promptling's own claude runs: a saved chat's session id, or a cwd inside the workspace folder.
+export function fromPromptling(e: Pick<HookEvent, 'session' | 'cwd'>, sessionIds: Iterable<string | undefined>, workspace: string, p: path.PlatformPath = path): boolean {
+  for (const id of sessionIds) if (id !== undefined && id === e.session) return true;
+  if (typeof e.cwd !== 'string') return false;
+  const win = p.sep === '\\';
+  const norm = (s: string) => (win ? s.toLowerCase() : s);
+  const rel = p.relative(norm(workspace), norm(e.cwd));
+  return rel === '' || (!p.isAbsolute(rel) && rel.split(p.sep)[0] !== '..');
 }
 
 type Entry = { state: PetState; at: number; folder: string };

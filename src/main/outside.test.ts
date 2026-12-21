@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOutside, folderName, OUTSIDE_EXPIRE_MS, pickShown } from './outside';
+import path from 'node:path';
+import { createOutside, folderName, fromPromptling, OUTSIDE_EXPIRE_MS, pickShown } from './outside';
 
 function make(extra: { maxSessions?: number } = {}) {
   let t = 0;
@@ -125,4 +126,25 @@ test('folderName of Windows and POSIX paths', () => {
   const long = folderName('/x/' + 'a'.repeat(60));
   assert.equal(long.length, 40);
   assert.ok(long.endsWith('…'));
+});
+
+test('fromPromptling drops a saved chat session id', () => {
+  assert.equal(fromPromptling({ session: 'a' }, ['x', undefined, 'a'], '/w', path.posix), true);
+  assert.equal(fromPromptling({ session: 'b' }, ['x', undefined, 'a'], '/w', path.posix), false);
+});
+test('fromPromptling matches the workspace folder on Windows, ignoring case, and not a sibling', () => {
+  const ws = 'C:\\Users\\Me\\AppData\\Roaming\\Promptling\\workspace';
+  const f = (cwd?: string) => fromPromptling({ session: 'z', cwd }, [], ws, path.win32);
+  assert.equal(f(ws.toLowerCase()), true);
+  assert.equal(f(ws + '\\sub'), true);
+  assert.equal(f(ws + '2'), false);
+  assert.equal(f('C:\\Users\\Me\\project'), false);
+  assert.equal(f('D:\\other'), false);
+});
+test('fromPromptling on POSIX paths, and a missing cwd', () => {
+  const ws = '/home/u/.config/Promptling/workspace';
+  assert.equal(fromPromptling({ session: 'z', cwd: ws + '/x' }, [], ws, path.posix), true);
+  assert.equal(fromPromptling({ session: 'z', cwd: '/home/u/project' }, [], ws, path.posix), false);
+  assert.equal(fromPromptling({ session: 'z', cwd: ws + '2' }, [], ws, path.posix), false);
+  assert.equal(fromPromptling({ session: 'z' }, ['a'], ws, path.posix), false);
 });
