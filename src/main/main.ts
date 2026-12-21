@@ -16,7 +16,7 @@ import { ApprovalPipe, Approvals } from './approvals';
 import { createPet, PET_SIZE, playRow, setPet, setPetEnabled, setPetTop } from './petWindow';
 import { createMood, STATE_ROW, type PetState } from './petState';
 import { hookState } from './hookEvent';
-import { createOutside, folderName, fromPromptling, pickShown } from './outside';
+import { createOutside, folderName, fromPromptling, pickShown, sessionLines } from './outside';
 import { COLUMNS, sheetUrl, type Pet } from './petFormat';
 import { initPicker, openPicker, pickerChanged, pickerWindow, type PickerItem } from './pickerWindow';
 import { builtInPetsDir, ensurePetsDir, logPets, petsTmpDir, pickPet, scanPets, userPetsDir, type PetScan } from './pets';
@@ -251,7 +251,13 @@ const outside = createOutside({ now: Date.now });
 let own: PetState = 'idle';
 let lastRow = -1;
 let outsideTimer: NodeJS.Timeout | undefined;
+let drawnLines = '';
 function showPet(force: boolean): void {
+  const lines = sessionLines(outside.sessions()).join('\n');
+  if (lines !== drawnLines) {
+    drawnLines = lines;
+    refreshTray();
+  }
   const row = STATE_ROW[pickShown(own, outside.current())];
   if (force || row !== lastRow) {
     lastRow = row;
@@ -300,7 +306,7 @@ export function hookStatus() {
 }
 export function outsideStatus() {
   const o = outside.current();
-  return { own, outside: o, shown: pickShown(own, o), lines: [] as string[] };
+  return { own, outside: o, shown: pickShown(own, o), lines: sessionLines(outside.sessions()) };
 }
 
 // Turning on writes the hooks first and saves the setting only when that worked (a failed write saves nothing, not even a
@@ -989,7 +995,7 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
       onToolsAction,
       followSessions: () => {
         const on = hooksNow().enabled;
-        return { on, line: hookStatusLine(hookListener.status(), on) };
+        return { on, line: hookStatusLine(hookListener.status(), on), sessions: on ? sessionLines(outside.sessions()) : [] };
       },
       toggleFollowSessions: () => void toggleFollowSessions(),
     });

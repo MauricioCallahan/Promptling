@@ -29,6 +29,15 @@ export function fromPromptling(e: Pick<HookEvent, 'session' | 'cwd'>, sessionIds
   return rel === '' || (!p.isAbsolute(rel) && rel.split(p.sep)[0] !== '..');
 }
 
+const LABEL: Record<PetState, string> = { thinking: 'thinking', working: 'working', waiting: 'waiting for you', replied: 'done', error: 'failed', idle: 'idle' };
+
+// Tray lines: folder name and state only. '&' is left for tray.ts to escape.
+export function sessionLines(list: { folder: string; state: PetState }[], max = 5): string[] {
+  const lines = list.slice(0, max).map((s) => `${s.folder}: ${LABEL[s.state]}`);
+  if (list.length > max) lines.push(`${list.length - max} more`);
+  return lines;
+}
+
 type Entry = { state: PetState; at: number; folder: string };
 
 export function createOutside(o: { now: () => number; settleMs?: number; expireMs?: number; maxSessions?: number }) {

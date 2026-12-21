@@ -17,7 +17,7 @@ export interface TrayActions {
   refreshPets(): void;
   toolsMenu(): ToolsMenuItem[];
   onToolsAction(id: string): void;
-  followSessions(): { on: boolean; line?: string };
+  followSessions(): { on: boolean; line?: string; sessions?: string[] };
   toggleFollowSessions(): void;
 }
 
@@ -67,6 +67,7 @@ export function refreshTray(): void {
       { label: 'Tools and connectors', submenu: toTemplate(actions.toolsMenu()) },
       { label: 'Follow Claude Code sessions', type: 'checkbox', checked: follow.on, click: actions.toggleFollowSessions },
       ...(follow.line ? [{ label: follow.line, enabled: false }] : []),
+      ...(follow.sessions ?? []).map((s) => ({ label: s.replace(/&/g, '&&'), enabled: false })),
       { type: 'separator' },
       { label: 'Quit', click: () => app.quit() },
     ]),
