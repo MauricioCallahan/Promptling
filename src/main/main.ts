@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, screen, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Notification, screen, shell } from 'electron';
 import path from 'node:path';
 import { deleteMessages, isChatId, loadChats, appendMessage, loadMessages, matches, readMessages, recent, rename, saveChats, setSession, transcriptPath, upsert, withPreview, type Chat, type SavedTool } from './chats';
 import fs from 'node:fs';
@@ -10,14 +10,14 @@ import { anchorOnScreen, compactBounds, drawnTop, fitPosition, maxDrawnHeight, t
 import { isWebUrl } from './links';
 import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, resolveServers, type McpServer, type McpStatus } from './mcpConfig';
 import { MODES, type Mode } from './modes';
-import { alertSettings, APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, hookSettings, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
+import { alertSettings, ALERT_LEVELS, type AlertLevel, APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, hookSettings, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
 import { parseToolsAction, toolsMenu, toolsState, type ToolsMenuState } from './toolsMenu';
 import { ApprovalPipe, Approvals } from './approvals';
 import { createPet, PET_SIZE, playRow, setPet, setPetEnabled, setPetTop } from './petWindow';
 import { createMood, STATE_ROW, type PetState } from './petState';
 import { hookState } from './hookEvent';
 import { createOutside, folderName, fromPromptling, OUTSIDE_EXPIRE_MS, pickShown, sessionLines } from './outside';
-import { createAlerts, isSnoozed, LABEL, outsideLabel, pillAlert } from './alerts';
+import { type AlertKind, type AlertSource, createAlerts, isSnoozed, LABEL, outsideLabel, pillAlert, shouldToast, SNOOZE_MS, toastText } from './alerts';
 import { COLUMNS, sheetUrl, type Pet } from './petFormat';
 import { initPicker, openPicker, pickerChanged, pickerWindow, type PickerItem } from './pickerWindow';
 import { builtInPetsDir, ensurePetsDir, logPets, petsTmpDir, pickPet, scanPets, userPetsDir, type PetScan } from './pets';
@@ -38,6 +38,7 @@ const migration = migrateFromClaudePet(
 if (migration.userData !== app.getPath('userData')) app.setPath('userData', migration.userData);
 if (migration.moved.length) console.log(`Moved ClaudePet data: ${migration.moved.join(', ')}`);
 if (migration.error) console.error(`ClaudePet data not moved, trying again next launch: ${migration.error}`);
+if (process.platform === 'win32') app.setAppUserModelId('Promptling'); // Windows shows toasts only for an app with an id (M3's installer must use the same)
 
 let win: BrowserWindow | null = null;
 let isQuitting = false;
@@ -210,6 +211,54 @@ function pushAlert(): void {
 function alertsChanged(): void {
   pushAlert();
 }
+// Toasts: recorded (last 20, for alertStatus) and shown by Electron unless PROMPTLING_TOASTS=off (e2e).
+const toastsShown = new Set<Notification>(); // kept until closed, so Windows keeps the click handler
+let toastLog: { kind: string; title: string; body: string }[] = [];
+function toast(kind: AlertKind, text: { title: string; body: string }): void {
+  toastLog = [...toastLog, { kind, ...text }].slice(-20);
+  if (process.env.PROMPTLING_TOASTS === 'off' || !Notification.isSupported()) return;
+  const n = new Notification(text);
+  toastsShown.add(n);
+  n.on('click', () => {
+    toastsShown.delete(n);
+    onToastClick();
+  });
+  n.on('close', () => toastsShown.delete(n));
+  n.show();
+}
+export function onToastClick(): void {
+  showWindow();
+  win?.webContents.send('alert:open');
+}
+// Raise an alert; a new one (or a changed kind) also toasts when the level, snooze and a hidden box say so.
+function raiseAlert(kind: AlertKind, source: AlertSource, id: string, label: string, folder?: string, until?: number): void {
+  if (alerts.raise(kind, source, id, label, until) && shouldToast(kind, { ...alertNow(), hidden: !win?.isVisible() })) toast(kind, toastText(kind, source, folder));
+  alertsChanged();
+}
+export function setAlertLevel(level: unknown): void {
+  if (!ALERT_LEVELS.includes(level as AlertLevel)) return;
+  saveSettings({ alerts: { ...alertSettings(loadSettings()), level } });
+  alertsChanged();
+  refreshTray();
+}
+let snoozeTimer: NodeJS.Timeout | undefined;
+function armSnooze(): void {
+  clearTimeout(snoozeTimer);
+  const { snoozeUntil } = alertSettings(loadSettings());
+  if (isSnoozed(snoozeUntil, Date.now())) {
+    snoozeTimer = setTimeout(() => {
+      alertsChanged();
+      refreshTray();
+    }, snoozeUntil! - Date.now() + 50);
+  }
+}
+export function snoozeAlerts(on: unknown): void {
+  if (typeof on !== 'boolean') return;
+  saveSettings({ alerts: { ...alertSettings(loadSettings()), snoozeUntil: on ? Date.now() + SNOOZE_MS : undefined } });
+  armSnooze();
+  alertsChanged();
+  refreshTray();
+}
 // A reply alert is for a reply the user has not seen: the box is hidden, or it is the collapsed pill.
 const unseen = () => !win?.isVisible() || (compact && mode === 'collapsed');
 function seenCheck(): void {
@@ -220,14 +269,12 @@ const approvals = new Approvals(
   { command: process.execPath, args: [path.join(__dirname, '../approval/server.js')] },
   (card) => {
     win?.webContents.send('approval:show', card ?? null);
-    if (card && card.id !== shownCard && !win?.isVisible()) notify('Claude is waiting', 'Claude wants to use a tool. Open Promptling to allow or deny it.');
     mood.event(card ? 'ask' : 'answer');
     if (!card) {
       if (alerts.clearSource('approval')) alertsChanged();
     } else if (card.id !== shownCard) {
       alerts.clearSource('approval');
-      alerts.raise('needs-you', 'approval', `approval:${card.id}`, LABEL.approval);
-      alertsChanged();
+      raiseAlert('needs-you', 'approval', `approval:${card.id}`, LABEL.approval);
     }
     shownCard = card?.id;
   },
@@ -307,11 +354,9 @@ const hookListener = createHookListener({
     outside.event(e.session, s, e.cwd === undefined ? undefined : folder);
     const id = `outside:${e.session}`;
     const until = Date.now() + OUTSIDE_EXPIRE_MS;
-    const changed =
-      s === 'waiting' ? alerts.raise('needs-you', 'outside', id, outsideLabel('needs-you', folder), until)
-      : s === 'error' ? alerts.raise('error', 'outside', id, outsideLabel('error', folder), until)
-      : alerts.clear(id);
-    if (changed) alertsChanged();
+    if (s === 'waiting') raiseAlert('needs-you', 'outside', id, outsideLabel('needs-you', folder), folder, until);
+    else if (s === 'error') raiseAlert('error', 'outside', id, outsideLabel('error', folder), folder, until);
+    else if (alerts.clear(id)) alertsChanged();
     showPet(false);
   },
   onStatus: (s) => {
@@ -345,7 +390,7 @@ export function alertStatus() {
   const a = alerts.current();
   const { level, snoozed } = alertNow();
   const view = (x: typeof a) => (x ? { kind: x.kind, source: x.source, label: x.label } : null);
-  return { current: view(a), pill: view(pillAlert(a, level, snoozed)), level, snoozed, toasts: [] as { kind: string; title: string; body: string }[] };
+  return { current: view(a), pill: view(pillAlert(a, level, snoozed)), level, snoozed, toasts: toastLog };
 }
 export function outsideStatus() {
   const o = outside.current();
@@ -686,8 +731,7 @@ async function runReply(id: string, text: string): Promise<void> {
     send('reply:end');
     mood.event('end');
     if ((reply.trim() || tools.size) && unseen()) {
-      alerts.raise('ready', 'reply', 'reply', LABEL.ready);
-      alertsChanged();
+      raiseAlert('ready', 'reply', 'reply', LABEL.ready);
     }
   } catch (err) {
     // Stop and New chat abort on purpose: that is an ordinary end, not an error.
@@ -699,8 +743,7 @@ async function runReply(id: string, text: string): Promise<void> {
       send('reply:error', e.info);
       mood.event('error');
       if (unseen()) {
-        alerts.raise('error', 'reply', 'reply', LABEL.error);
-        alertsChanged();
+        raiseAlert('error', 'reply', 'reply', LABEL.error);
       }
       logError(e);
     }
@@ -1033,6 +1076,7 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
     // Before the tray, so a tray that fails to load can't leave the listener off; notify() keeps a balloon until the tray exists.
     repairHooks();
     void applyHookSettings();
+    armSnooze();
     createTray({
       toggle: toggleWindow,
       isVisible: () => !!win?.isVisible(),
@@ -1060,6 +1104,12 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
         return { on, line: hookStatusLine(hookListener.status(), on), sessions: on ? sessionLines(outside.sessions()) : [] };
       },
       toggleFollowSessions: () => void toggleFollowSessions(),
+      alerts: () => {
+        const a = alertSettings(loadSettings());
+        return { level: a.level, ...(isSnoozed(a.snoozeUntil, Date.now()) ? { snoozedUntil: a.snoozeUntil } : {}) };
+      },
+      setAlertLevel,
+      snoozeAlerts,
     });
     // The claude.ai connectors, so they can be turned off before the first message (which would carry their tools).
     void readClaudeAiList().then(() => {

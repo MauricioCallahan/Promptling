@@ -18,6 +18,7 @@ When you use `claude` in a terminal, VS Code or JetBrains, the pet reacts:
 - Your Promptling chat comes first. While a reply in Promptling is running, outside sessions do not change the pet.
 - With several sessions, the pet shows the most urgent one. Waiting beats failed, failed beats working, and so on.
 - Promptling's own replies are never counted twice.
+- A permission prompt also shows the bell on the pill. While the box is hidden, Windows shows a notification that names the folder only.
 - The tray menu lists each session as `folder: state`. It shows five at most, then "N more".
 
 ## On by default
