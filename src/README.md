@@ -83,6 +83,7 @@ Everything Claude-specific sits behind the `Bridge` interface in `main/bridge.ts
 | `hookListener.ts` | The listener on 127.0.0.1 that receives those requests. |
 | `claudeHooks.ts` | Adds and removes Promptling's hooks in Claude Code's `settings.json`. |
 | `outside.ts` | Claude Code sessions outside Promptling: priority, merge with the in-app state, tray lines. |
+| `alerts.ts` | The bell alerts: which one is most urgent, when the pill shows it and when Windows gets a toast. |
 
 **Tools**
 

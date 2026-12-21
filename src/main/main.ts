@@ -10,13 +10,14 @@ import { anchorOnScreen, compactBounds, drawnTop, fitPosition, maxDrawnHeight, t
 import { isWebUrl } from './links';
 import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, resolveServers, type McpServer, type McpStatus } from './mcpConfig';
 import { MODES, type Mode } from './modes';
-import { APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, hookSettings, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
+import { alertSettings, APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, hookSettings, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
 import { parseToolsAction, toolsMenu, toolsState, type ToolsMenuState } from './toolsMenu';
 import { ApprovalPipe, Approvals } from './approvals';
 import { createPet, PET_SIZE, playRow, setPet, setPetEnabled, setPetTop } from './petWindow';
 import { createMood, STATE_ROW, type PetState } from './petState';
 import { hookState } from './hookEvent';
-import { createOutside, folderName, fromPromptling, pickShown, sessionLines } from './outside';
+import { createOutside, folderName, fromPromptling, OUTSIDE_EXPIRE_MS, pickShown, sessionLines } from './outside';
+import { createAlerts, isSnoozed, LABEL, outsideLabel, pillAlert } from './alerts';
 import { COLUMNS, sheetUrl, type Pet } from './petFormat';
 import { initPicker, openPicker, pickerChanged, pickerWindow, type PickerItem } from './pickerWindow';
 import { builtInPetsDir, ensurePetsDir, logPets, petsTmpDir, pickPet, scanPets, userPetsDir, type PetScan } from './pets';
@@ -161,6 +162,7 @@ function createWindow(): void {
   w.on('show', () => {
     refreshTray();
     mood.shown();
+    seenCheck();
   });
   w.on('hide', refreshTray);
   if (!compact) return;
@@ -194,6 +196,18 @@ const transcriptOf = (sessionId: string) => transcriptPath(process.env.CLAUDE_CO
 // Claude Code starts the approval server as this same executable in Node mode (no separate Node needed).
 const approvalPipe = new ApprovalPipe();
 let shownCard: string | undefined; // the card on screen, so a repeat of it does not balloon again
+const alerts = createAlerts({ now: Date.now });
+// 4.3 pushes the current alert to the box and 4.4 sends toasts from here.
+function alertsChanged(): void {}
+function alertNow() {
+  const s = alertSettings(loadSettings());
+  return { level: s.level, snoozed: isSnoozed(s.snoozeUntil, Date.now()) };
+}
+// A reply alert is for a reply the user has not seen: the box is hidden, or it is the collapsed pill.
+const unseen = () => !win?.isVisible() || (compact && mode === 'collapsed');
+function seenCheck(): void {
+  if (!unseen() && alerts.clear('reply')) alertsChanged();
+}
 const approvals = new Approvals(
   approvalPipe,
   { command: process.execPath, args: [path.join(__dirname, '../approval/server.js')] },
@@ -201,6 +215,13 @@ const approvals = new Approvals(
     win?.webContents.send('approval:show', card ?? null);
     if (card && card.id !== shownCard && !win?.isVisible()) notify('Claude is waiting', 'Claude wants to use a tool. Open Promptling to allow or deny it.');
     mood.event(card ? 'ask' : 'answer');
+    if (!card) {
+      if (alerts.clearSource('approval')) alertsChanged();
+    } else if (card.id !== shownCard) {
+      alerts.clearSource('approval');
+      alerts.raise('needs-you', 'approval', `approval:${card.id}`, LABEL.approval);
+      alertsChanged();
+    }
     shownCard = card?.id;
   },
   { rules: () => approvalRules(loadSettings()) },
@@ -275,12 +296,21 @@ const hookListener = createHookListener({
     if (fromPromptling(e, chats.map((c) => c.sessionId), workspace)) return;
     const s = hookState(e);
     if (s === undefined) return;
-    outside.event(e.session, s, e.cwd === undefined ? undefined : folderName(e.cwd));
+    const folder = folderName(e.cwd);
+    outside.event(e.session, s, e.cwd === undefined ? undefined : folder);
+    const id = `outside:${e.session}`;
+    const until = Date.now() + OUTSIDE_EXPIRE_MS;
+    const changed =
+      s === 'waiting' ? alerts.raise('needs-you', 'outside', id, outsideLabel('needs-you', folder), until)
+      : s === 'error' ? alerts.raise('error', 'outside', id, outsideLabel('error', folder), until)
+      : alerts.clear(id);
+    if (changed) alertsChanged();
     showPet(false);
   },
   onStatus: (s) => {
     if (s.state === 'off') {
       outside.clear();
+      if (alerts.clearSource('outside')) alertsChanged();
       showPet(false);
     }
     if (s.state === 'busy' || s.state === 'failed') {
@@ -303,6 +333,12 @@ export function applyHookSettings(): Promise<HookListenerStatus> {
 }
 export function hookStatus() {
   return { ...hookListener.status(), ...hookSeen };
+}
+export function alertStatus() {
+  const a = alerts.current();
+  const { level, snoozed } = alertNow();
+  const view = (x: typeof a) => (x ? { kind: x.kind, source: x.source, label: x.label } : null);
+  return { current: view(a), pill: view(pillAlert(a, level, snoozed)), level, snoozed, toasts: [] as { kind: string; title: string; body: string }[] };
 }
 export function outsideStatus() {
   const o = outside.current();
@@ -607,6 +643,7 @@ async function runReply(id: string, text: string): Promise<void> {
   const send = (channel: string, ...args: unknown[]) => win?.webContents.send(channel, ...args);
   send('reply:start');
   mood.event('send');
+  if (alerts.clear('reply')) alertsChanged();
   let reply = '';
   const tools = new Map<string, SavedTool>(); // by tool id, in the order they started
   const busy = new Set<string>(); // ids of the tools running now: the pet works until the last one is done
@@ -641,6 +678,10 @@ async function runReply(id: string, text: string): Promise<void> {
     }
     send('reply:end');
     mood.event('end');
+    if ((reply.trim() || tools.size) && unseen()) {
+      alerts.raise('ready', 'reply', 'reply', LABEL.ready);
+      alertsChanged();
+    }
   } catch (err) {
     // Stop and New chat abort on purpose: that is an ordinary end, not an error.
     if (ac.signal.aborted) {
@@ -650,6 +691,10 @@ async function runReply(id: string, text: string): Promise<void> {
       const e = err instanceof BridgeError ? err : new BridgeError({ case: 'unknown', message: err instanceof Error ? err.message : String(err) });
       send('reply:error', e.info);
       mood.event('error');
+      if (unseen()) {
+        alerts.raise('error', 'reply', 'reply', LABEL.error);
+        alertsChanged();
+      }
       logError(e);
     }
   } finally {
@@ -935,6 +980,7 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
       mode = m as Mode;
       drawnHeight = Math.min(Math.max(Math.round(height), BAR_HEIGHT), maxDrawnHeight(mode));
       fitBox();
+      seenCheck();
       if (firstFit) {
         firstFit = false;
         win!.show();

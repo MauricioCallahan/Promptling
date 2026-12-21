@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_HOOK_PORT, DEFAULT_PET_ID, hookSettings, parseSettings, petSettings, toolSettings, uiSettings, withConnector, withTool } from './settings';
+import { alertSettings, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_HOOK_PORT, DEFAULT_PET_ID, hookSettings, parseSettings, petSettings, toolSettings, uiSettings, withConnector, withTool } from './settings';
 
 test('returns a valid settings object', () => {
   assert.deepEqual(parseSettings('{"x":1,"y":2}'), { x: 1, y: 2 });
@@ -147,4 +147,12 @@ test('connectorApprovals gives ask when none or an unknown value is set', () => 
   const connectors = { a: { approval: 'auto' }, b: { approval: 'deny' }, c: {}, d: null, e: { approval: 'allow' } };
   assert.deepEqual(connectorApprovals({ connectors }), { a: 'auto', b: 'deny', c: 'ask', d: 'ask', e: 'ask' });
   assert.deepEqual(connectorApprovals({}), {});
+});
+test('alertSettings falls back to needs-you and no snooze', () => {
+  assert.deepEqual(alertSettings({}), { level: 'needs-you', snoozeUntil: undefined });
+  for (const level of ['all', 'needs-you', 'off']) assert.equal(alertSettings({ alerts: { level } }).level, level);
+  for (const level of ['Off', 'off ', 1, null, []]) assert.equal(alertSettings({ alerts: { level } }).level, 'needs-you');
+  for (const alerts of ['x', [], null, 5]) assert.deepEqual(alertSettings({ alerts }), { level: 'needs-you', snoozeUntil: undefined });
+  for (const snoozeUntil of ['123', -5, 0, NaN, Infinity]) assert.equal(alertSettings({ alerts: { snoozeUntil } }).snoozeUntil, undefined);
+  assert.equal(alertSettings({ alerts: { snoozeUntil: 1700000000000 } }).snoozeUntil, 1700000000000);
 });
