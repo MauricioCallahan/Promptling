@@ -35,6 +35,7 @@ const toTemplate = (items: ToolsMenuItem[]): Electron.MenuItemConstructorOptions
 
 // Rebuild whenever state the menu shows changes (window visibility, chat list).
 export function refreshTray(): void {
+  if (!actions) return; // the hooks listener can report before the tray exists
   const chats = actions.recent();
   const follow = actions.followSessions();
   // Hidden while a reply is running: the tooltip is the only sign that something is happening.
@@ -72,8 +73,11 @@ export function refreshTray(): void {
   );
 }
 
+// A balloon raised before the tray exists (startup hooks repair) is kept and shown once the tray is up.
+let pending: { title: string; content: string } | undefined;
 export function notify(title: string, content: string): void {
-  tray?.displayBalloon({ title, content });
+  if (tray) tray.displayBalloon({ title, content });
+  else pending = { title, content };
 }
 
 // Without this the icon can linger in the notification area after exit.
@@ -87,4 +91,8 @@ export function createTray(a: TrayActions): void {
   tray = new Tray(path.join(__dirname, '../../assets/tray.ico'));
   tray.on('click', a.toggle);
   refreshTray();
+  if (pending) {
+    tray.displayBalloon(pending);
+    pending = undefined;
+  }
 }

@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -142,6 +142,9 @@ test('hasPromptlingHooks', () => {
 });
 
 // ---- file tests (temp folders only) ----
+// The plain node:fs module (the `* as fs` import is a read-only copy of it): mocks go here, and claudeHooks sees them.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const nodeFs = require('node:fs') as typeof fs;
 function tmp(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-hooks-'));
 }
@@ -283,6 +286,129 @@ test('a dangling settings.json symlink is left alone', (t) => {
     assert.deepEqual(removeHooks(d), { ok: false, reason: 'unreadable', code: 'dangling-link' });
     assert.ok(fs.lstatSync(link).isSymbolicLink());
     assert.ok(!fs.existsSync(path.join(d, 'gone')));
+    noTmp(d);
+  } finally {
+    rm(d);
+  }
+});
+
+test('4-space and tab indentation is kept, so on then off gives back the bytes', () => {
+  for (const ind of ['    ', '\t']) {
+    const d = tmp();
+    try {
+      const f = path.join(d, 'settings.json');
+      const src = JSON.stringify({ model: 'x', hooks: { Stop: [{ hooks: [mine] }] } }, null, ind) + '\n';
+      fs.writeFileSync(f, src);
+      assert.equal(installHooks(d, P, T).ok, true);
+      assert.ok(fs.readFileSync(f, 'utf8').includes('\n' + ind + '"model"'));
+      assert.equal(removeHooks(d).ok, true);
+      assert.equal(fs.readFileSync(f, 'utf8'), src);
+    } finally {
+      rm(d);
+    }
+  }
+});
+
+test('a file changed between our read and our write is merged again, keeping the new key', () => {
+  const d = tmp();
+  try {
+    const f = path.join(d, 'settings.json');
+    fs.writeFileSync(f, orig2);
+    const real = fs.readFileSync;
+    let reads = 0;
+    // The second read (the re-read just before writing) sees what Claude Code wrote in between.
+    const m = mock.method(nodeFs, 'readFileSync', (file: fs.PathOrFileDescriptor, opts?: any) => {
+      if (file === fs.realpathSync(f) && ++reads === 2) fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(orig2), theme: 'dark' }, null, 2) + '\n');
+      return real(file, opts);
+    });
+    try {
+      assert.deepEqual(installHooks(d, P, T), { ok: true, changed: true });
+    } finally {
+      m.mock.restore();
+    }
+    const out = JSON.parse(fs.readFileSync(f, 'utf8'));
+    assert.equal(out.theme, 'dark');
+    assert.ok(hasPromptlingHooks(out, P, T));
+    noTmp(d);
+  } finally {
+    rm(d);
+  }
+});
+
+test('a failed swap leaves the original bytes and no temp file; a briefly locked file is retried', () => {
+  const d = tmp();
+  try {
+    const f = path.join(d, 'settings.json');
+    fs.writeFileSync(f, orig2);
+    const always = mock.method(nodeFs, 'renameSync', () => {
+      throw Object.assign(new Error('locked'), { code: 'EPERM' });
+    });
+    try {
+      assert.deepEqual(installHooks(d, P, T), { ok: false, reason: 'write-failed', code: 'EPERM' });
+      assert.equal(always.mock.callCount(), 4); // first try + 3 retries
+    } finally {
+      always.mock.restore();
+    }
+    assert.equal(fs.readFileSync(f, 'utf8'), orig2);
+    noTmp(d);
+    const real = fs.renameSync;
+    let n = 0;
+    const once = mock.method(nodeFs, 'renameSync', (a: fs.PathLike, b: fs.PathLike) => {
+      if (++n === 1) throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+      return real(a, b);
+    });
+    try {
+      assert.deepEqual(installHooks(d, P, T), { ok: true, changed: true });
+    } finally {
+      once.mock.restore();
+    }
+    assert.ok(hasPromptlingHooks(JSON.parse(fs.readFileSync(f, 'utf8')), P, T));
+    noTmp(d);
+  } finally {
+    rm(d);
+  }
+});
+
+test('a backup error other than EEXIST stops the write', () => {
+  const d = tmp();
+  try {
+    const f = path.join(d, 'settings.json');
+    fs.writeFileSync(f, orig2);
+    const m = mock.method(nodeFs, 'copyFileSync', () => {
+      throw Object.assign(new Error('nope'), { code: 'ENOSPC' });
+    });
+    try {
+      assert.deepEqual(installHooks(d, P, T), { ok: false, reason: 'write-failed', code: 'ENOSPC' });
+    } finally {
+      m.mock.restore();
+    }
+    assert.equal(fs.readFileSync(f, 'utf8'), orig2);
+    noTmp(d);
+  } finally {
+    rm(d);
+  }
+});
+
+test('a settings.json Claude Code creates while we create ours is kept and merged', () => {
+  const d = tmp();
+  try {
+    const f = path.join(d, 'settings.json');
+    const theirs = JSON.stringify({ model: 'theirs' }, null, 2) + '\n';
+    const real = fs.linkSync;
+    let n = 0;
+    const m = mock.method(nodeFs, 'linkSync', (a: fs.PathLike, b: fs.PathLike) => {
+      if (++n === 1) fs.writeFileSync(f, theirs); // appears just before our create
+      return real(a, b);
+    });
+    try {
+      assert.deepEqual(installHooks(d, P, T), { ok: true, changed: true });
+    } finally {
+      m.mock.restore();
+    }
+    const out = JSON.parse(fs.readFileSync(f, 'utf8'));
+    assert.equal(out.model, 'theirs');
+    assert.ok(hasPromptlingHooks(out, P, T));
+    assert.equal(fs.readFileSync(f + '.promptling-backup', 'utf8'), theirs);
     noTmp(d);
   } finally {
     rm(d);
