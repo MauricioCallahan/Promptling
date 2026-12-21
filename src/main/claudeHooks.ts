@@ -135,7 +135,16 @@ export function readClaudeSettings(dir: string): ClaudeSettingsRead {
   try {
     file = fs.realpathSync(file);
   } catch (e) {
-    if (codeOf(e, '') === 'ENOENT') return { kind: 'missing', file };
+    if (codeOf(e, '') === 'ENOENT') {
+      // A link whose target is gone (an unsynced OneDrive path, an unmounted
+      // dotfiles drive) must never be replaced by a plain file.
+      try {
+        fs.lstatSync(file);
+        return { kind: 'unreadable', code: 'dangling-link' };
+      } catch {
+        return { kind: 'missing', file };
+      }
+    }
     return { kind: 'unreadable', code: codeOf(e, 'read') };
   }
   let text: string;
