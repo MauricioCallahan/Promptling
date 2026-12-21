@@ -116,6 +116,7 @@ Each page gets only the calls it needs, never `ipcRenderer` itself. `preload.ts`
 | `suggestions.ts` | The starter prompts in an empty chat. |
 | `recent.ts` | The recent chats on the home screen and their short times. |
 | `sprite.ts` | Steps through a sprite sheet row frame by frame. |
+| `icons.ts` | The bell icons (Lucide, ISC) as fixed SVG data, built without HTML. |
 
 `pet.ts` and `picker.ts` drive the pet and picker pages. The `.html` and `.css` files sit next to them.
 

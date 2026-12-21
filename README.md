@@ -87,4 +87,6 @@ Promptling is built in milestones; [ROADMAP.md](ROADMAP.md) has the overview. Ne
 
 [MIT](LICENSE) © 2026 Mauricio Callahan
 
+Icons from [Lucide](https://lucide.dev) (ISC) and Feather (MIT); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
 Promptling is an independent project and is not affiliated with or endorsed by Anthropic. Claude and Claude Code are trademarks of Anthropic. Use of Claude through Promptling is subject to Anthropic's terms.
