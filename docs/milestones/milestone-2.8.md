@@ -156,7 +156,7 @@ Plan: docs/milestones/m2.8/bullet-2-install-hooks.md
   _Done when:_ on/off by hand leaves `~/.claude/settings.json` exactly as it was before (diff the file against the backup).
 - [x] **M2.8-2.4 Repair and `--remove-hooks`.** At startup with the setting on, `hasPromptlingHooks` false puts them back. `Promptling.exe --remove-hooks` removes them and exits without opening a window (single-instance lock: if Promptling is running, the second instance tells the first to turn the setting off). `e2e/hooks-listener.spec.ts` gets a temp `CLAUDE_CONFIG_DIR`. Add a line to the M3-1.2 task so the uninstaller runs it.
   _Done when:_ deleting our entries by hand and restarting brings them back, and `--remove-hooks` removes them with the app closed and with it running.
-- [ ] **M2.8-2.5 Smoke test.** `e2e/install-hooks.spec.ts` with `CLAUDE_CONFIG_DIR` set to a temp folder holding a settings.json with an unrelated hook: turn the setting on through the exported function (skip the dialog in e2e), check our entries and the unrelated hook, turn it off, and check the file equals the original; also a broken file, repair, and `--remove-hooks` with the app running and closed.
+- [x] **M2.8-2.5 Smoke test.** `e2e/install-hooks.spec.ts` with `CLAUDE_CONFIG_DIR` set to a temp folder holding a settings.json with an unrelated hook: turn the setting on through the exported function (skip the dialog in e2e), check our entries and the unrelated hook, turn it off, and check the file equals the original; also a broken file, repair, and `--remove-hooks` with the app running and closed.
   _Done when:_ the spec passes and the real `~/.claude/settings.json` is unchanged by the run.
 
 ## Bullet 3: the pet reacts
