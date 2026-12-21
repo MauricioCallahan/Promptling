@@ -29,14 +29,7 @@ The first part of "the pet follows your Claude Code sessions": a small HTTP list
 
 ## Spike results (M2.8-1.1)
 
-_Not run yet: by hand on Windows with the Pro login. Fill in here._
-
-- (a) events from a terminal `claude` and from the VS Code extension: _
-- (b) with the listener stopped, what the terminal shows: _
-- (c) `Notification` `permission_prompt` arrives on a permission prompt: _
-- (d) `--setting-sources ""` still skips user hooks (Claude Code version: _): _
-- Content-Type and any extra headers Claude Code sends: _
-- Recorded bodies saved over `src/main/fixtures/hooks/*.json` (prompt text and tool input replaced by placeholders): _
+Done by hand on Windows before this bullet was built; Mauricio reported on 2026-12-21 that it "was good" (all four checks passed, no blocker, no fallback from Risks needed). The detailed notes were not copied here. The fixtures in `src/main/fixtures/hooks/` are still the hand-written ones; swap in recorded bodies if a later run shows a different shape.
 
 ## Tasks
 
