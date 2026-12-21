@@ -161,17 +161,21 @@ Plan: docs/milestones/m2.8/bullet-2-install-hooks.md
 
 ## Bullet 3: the pet reacts
 
-Branch: `m2.8-3-pet-reacts`.
+Turns the hook events from bullets 1 and 2 into pet rows through a pure merge with the in-app state (`createOutside`, `pickShown`), keeps Promptling's own runs out, lists followed sessions in the tray (folder name and state only) and documents it, including how to turn the default-on setting off and remove the hooks. Branch: `m2.8-hooks` (one branch for all of M2.8).
 
-- [ ] **M2.8-3.1 Event to state.** In `hookEvent.ts`, `hookState(event, matcher)` returns the outside state from the table, or `undefined` for ignored events. Unit tested.
-  _Done when:_ every row of the table has a test.
-- [ ] **M2.8-3.2 Sessions and merge.** Electron-free `createOutside({ now, settleMs, expireMs })` keeps a map of session to `{ state, at, cwd }`, settles `replied`/`error` to idle, drops expired sessions, and gives `current()` by the priority order. `pickShown(own, outside)` gives the row to play. Wire it in main next to `mood`, so `playRow` gets `pickShown(...)`, and replay it when the in-app chat goes idle. Unit tested with a fake clock.
-  _Done when:_ tests cover two sessions (waiting wins), a session that never sends `Stop` (expires), and an in-app reply that hides an outside `working` until it ends.
-- [ ] **M2.8-3.3 Self filter.** Add `PROMPTLING_SELF: '1'` to the env in `claudeBridge.ts` for every spawn, a `buildArgs` test that chat mode still has `--setting-sources ""`, and the backstop (saved chat session ids, the workspace `cwd`) in main before events reach `createOutside`.
-  _Done when:_ with the hooks installed and Code-mode-like settings (no `--setting-sources ""`, by hand), a Promptling chat moves the pet once, not twice.
-- [ ] **M2.8-3.4 Tray lines and docs.** Active sessions listed in the tray (folder name only, from `cwd`, and state). New `docs/claude-code-sessions.md`: what it does, the consent and what is written, privacy (event names only, the prompt is dropped), the port setting, removing by hand, and the limits (`disableAllHooks`, `allowedHttpHookUrls`, managed hooks). One line in the README.
-  _Done when:_ someone can turn it on, check what was added and remove it from the doc alone.
-- [ ] **M2.8-3.5 Smoke test.** `e2e/claude-code-sessions.spec.ts`: POST a full sequence for one session (prompt, tool start, tool end, permission prompt, stop) and check the pet rows; a second session's `waiting` wins over the first's `working`; a self request changes nothing; a running in-app FakeBridge reply hides outside events until it ends.
+**Done when** a terminal `claude` session moves the pet through thinking, running, waiting, waving and idle (failed on an API error); the most urgent of several sessions shows; a running Promptling chat hides outside sessions until it is idle; Promptling's own runs never move the pet twice; the tray lists sessions by folder name and state only; and `e2e/claude-code-sessions.spec.ts` passes.
+
+Plan: docs/milestones/m2.8/bullet-3-pet-reacts.md
+
+- [ ] **M2.8-3.1 Event to state.** In `hookEvent.ts`, `hookState(e)` returns the outside state from the table, `'ended'` for `SessionEnd`, or `undefined` for ignored events (`idle_prompt` included). Unit tested.
+  _Done when:_ every row of the table has a test, including `idle_prompt` and a `Notification` with no type giving `undefined`.
+- [ ] **M2.8-3.2 Sessions and merge.** Electron-free `src/main/outside.ts`: `createOutside({ now, settleMs, expireMs })` keeps session to `{ state, at, folder }`, settles `replied`/`error` to idle, drops expired sessions, and gives `current()` by the priority order; `pickShown(own, outside)` gives the row to play. Wired in main next to `mood`, so `playRow` gets `STATE_ROW[pickShown(...)]`, replayed when the in-app chat goes idle; turning following off clears the sessions; exported `outsideStatus()` for e2e. Unit tested with a fake clock.
+  _Done when:_ tests cover two sessions (waiting wins), a session that never sends `Stop` (expires), a `Stop` that settles, an in-app reply that hides an outside `working` until it ends, and `folderName` of Windows and POSIX paths.
+- [ ] **M2.8-3.3 Self filter.** `childEnv()` in `claudeBridge.ts` adds `PROMPTLING_SELF: '1'` to every reply spawn, a `buildArgs` test that chat mode keeps `--setting-sources ""` with every option on, and the backstop `fromPromptling()` (saved chat session ids, the workspace `cwd`) in main before events reach `createOutside`.
+  _Done when:_ unit tests pass for `childEnv`, the `buildArgs` check and `fromPromptling`; by hand, with the hooks installed and a chat set to `"mode": "code"` in `chats.json`, a Promptling reply moves the pet once, not twice.
+- [ ] **M2.8-3.4 Tray lines and docs.** Followed sessions listed in the tray (`sessionLines()`: folder name only, from `cwd`, and state; at most 5). New `docs/claude-code-sessions.md`: what it does, on by default and how to turn it off, the consent and what is written, privacy (event names only, the prompt is dropped), the port setting, removing by hand and with `--remove-hooks`, and the limits (`disableAllHooks`, `allowedHttpHookUrls`, managed hooks). A short README section and `hooks` settings row; the hook modules in `src/README.md`.
+  _Done when:_ `sessionLines` tests pass (no path, no session id), and someone can turn it off, check what was added and remove it from the doc alone.
+- [ ] **M2.8-3.5 Smoke test.** `e2e/claude-code-sessions.spec.ts`: POST a full sequence for one session (prompt, tool start, tool end, permission prompt, stop) and check the pet rows and `outsideStatus()`; a second session's `waiting` wins over the first's `working`; a self request, a workspace `cwd`, a saved chat's session id and an `idle_prompt` change nothing; a running in-app FakeBridge reply hides outside events until it ends; turning it off clears the sessions; nothing from the bodies is logged or returned.
   _Done when:_ the spec passes. By hand: a real terminal session moves the pet through every row.
 
 ---
