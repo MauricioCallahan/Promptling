@@ -269,6 +269,26 @@ test('a symlinked settings.json stays a symlink and its target is written', (t) 
   }
 });
 
+test('a dangling settings.json symlink is left alone', (t) => {
+  const d = tmp();
+  try {
+    const link = path.join(d, 'settings.json');
+    try {
+      fs.symlinkSync(path.join(d, 'gone', 'real.json'), link);
+    } catch {
+      t.skip('cannot create symlinks');
+      return;
+    }
+    assert.deepEqual(installHooks(d, P, T), { ok: false, reason: 'unreadable', code: 'dangling-link' });
+    assert.deepEqual(removeHooks(d), { ok: false, reason: 'unreadable', code: 'dangling-link' });
+    assert.ok(fs.lstatSync(link).isSymbolicLink());
+    assert.ok(!fs.existsSync(path.join(d, 'gone')));
+    noTmp(d);
+  } finally {
+    rm(d);
+  }
+});
+
 test('results never carry the file content', () => {
   const d = tmp();
   try {
