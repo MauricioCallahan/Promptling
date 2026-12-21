@@ -149,6 +149,40 @@ Plan: docs/milestones/m2.7/bullet-6-ui-tweaks.md
 
 ---
 
+## Bullet 7: resize the chat box
+
+_Added 2026-12-20, planning only. Bullets 1-6 are built; this one comes after the UI tweaks._
+
+You can pull the chat box taller (a vertical box) or wider (a rectangular box) by its edges, and it keeps that size next time.
+
+Why it is custom: the compact box is one transparent, non-resizable window, and Windows can't resize transparent windows natively (see the comment in `petWindow.ts`). So the renderer draws its own grips and main sets the bounds, the same way the drag already works (`dragBox` start/move/end).
+
+Rules:
+
+- **Which modes:** `chat` (View chat) and `chats` (All chats) only. The pill, compose, the stage pill and the Finished card keep their sizes (the card keeps the chosen width but its 220 cap).
+- **Grips:** the top edge (taller), the left and right edges (wider), and the two top corners (both). No bottom grip: the box stays anchored bottom-center (2.5 decision 7), so it grows up and out to both sides evenly, and the pet rides on top of it as `drawnTop` already does.
+- **Limits:** width `360` to `720`, height `220` to the work area's height minus the pet and margins (about `80%` of the screen). The min is today's size, so nothing gets smaller than now.
+- **Shapes:** free drag, plus a snap at two shapes when you get within 16px: **Tall** `360 x 640` (vertical) and **Wide** `640 x 400` (rectangular). Double-click a grip to go back to the default `360 x 400`.
+- **Saved:** `ui.chatSize` `{ width, height }` in `settings.json`, read by `chatSize(s)` with the limits above (anything else falls back to `360 x 400`). Clamped again when the box opens on a smaller screen.
+- **Compact off:** the full box is a normal framed window; make it `resizable` with the same min and max, nothing else.
+
+Tasks:
+
+- [ ] **M2.7-7.1 Size setting and limits.** `ui.chatSize` in `Settings`, a pure `chatSize(s)` and `clampChatSize(size, workArea, petHeight)` in `bounds.ts`, and `snapChatSize(size)` for the Tall/Wide snap. Replace the per-mode max `{ chat: 400, chats: 400 }` and the fixed `COMPACT_WIDTH` in main with the saved size for those two modes.
+  _Done when:_ `bounds.test.ts` and `settings.test.ts` cover a missing, bad, too small, too big and on-a-small-screen size, and the snap near and far from each shape.
+- [ ] **M2.7-7.2 Resize in main.** A new `box:resize` channel (`start`, `move`, `end`, plus the edge: `top`, `left`, `right`, `top-left`, `top-right`), handled like `dragBox`: main reads the cursor, keeps the anchor's bottom-center, clamps, snaps on `end`, and `setBounds` at most once per frame. The size is saved on `end` only. The pet's top follows at once (no 250ms wait while resizing).
+  _Done when:_ a unit test of the pure size-from-cursor math covers each edge, and by hand dragging the top edge grows the box upward with the pet riding on top.
+- [ ] **M2.7-7.3 Grips in the renderer.** Five invisible hit strips on `#bar` in `chat` and `chats` (8px edges, 16px corners) with the right `cursor` (`ns-resize`, `ew-resize`, `nesw-resize`, `nwse-resize`), added to the click-through hit area. A small grab bar (32 x 4, `--border`) shows at the top center on hover. The bar's content reflows to the new size (messages, code blocks, the list), with no morph while dragging. Double-click on a grip resets to `360 x 400`.
+  _Done when:_ by hand all five grips resize the box, clicks next to the box still pass through, and the transcript reflows without a jump.
+- [ ] **M2.7-7.4 Keyboard and opening at the saved size.** View chat and All chats open at the saved size (the 225/250ms morph ends at that size, not 400). `Ctrl+Alt+Up/Down/Left/Right` change the size by 40px and `Ctrl+Alt+0` resets it, for people who can't drag. Compact off: the full box gets `resizable: true` with the same min and max.
+  _Done when:_ closing and reopening View chat keeps the size after a restart, and the keys resize it.
+- [ ] **M2.7-7.5 Smoke test.** `e2e/resize.spec.ts` with compact on: open View chat, resize through the exported main function (as the tools-menu spec does) to Tall and to Wide, check the window bounds, the bottom-center staying put, the pet's bottom at the drawn top, and the size surviving a relaunch; a size bigger than the screen is clamped.
+  _Done when:_ the spec passes and `npm run e2e` is green.
+
+Open points (suggested defaults): the two snap shapes and their sizes; whether the Finished card should also take the chosen height (default no, it stays a short card).
+
+---
+
 ## Risks and open points
 
 - **Thinking blocks only show when the model thinks.** If Claude Code streams no thinking block, the pill stays on Thinking until text or a tool arrives, which is still true.
