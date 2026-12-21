@@ -114,6 +114,7 @@ Each page gets only the calls it needs, never `ipcRenderer` itself. `preload.ts`
 | `scroll.ts` | Decides whether to keep following a growing reply. |
 | `toolLabel.ts` | The text of a tool activity line and of the approval card. |
 | `sprite.ts` | Steps through a sprite sheet row frame by frame. |
+| `icons.ts` | The bell icons (Lucide, ISC) as fixed SVG data, built without HTML. |
 
 `pet.ts` and `picker.ts` drive the pet and picker pages. The `.html` and `.css` files sit next to them.
 
