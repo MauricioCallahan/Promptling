@@ -18,6 +18,7 @@ test.beforeAll(async () => {
   page = await app.firstWindow();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(() => mode()).toBe('collapsed');
+  await expect.poll(async () => (await windows()).pet).toBeTruthy(); // the pet window has loaded pet.html (CI race)
 });
 test.afterAll(async () => {
   await app?.close();
