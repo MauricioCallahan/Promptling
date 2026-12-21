@@ -148,7 +148,7 @@ Writes Promptling's http hooks into Claude Code's user `settings.json` and takes
 
 Plan: docs/milestones/m2.8/bullet-2-install-hooks.md
 
-- [ ] **M2.8-2.1 Merge functions.** Electron-free `src/main/claudeHooks.ts`: `withPromptlingHooks(json, port, token)`, `withoutPromptlingHooks(json)` and `hasPromptlingHooks(json, port, token)`, with the rules from "Installing". Unit tested.
+- [x] **M2.8-2.1 Merge functions.** Electron-free `src/main/claudeHooks.ts`: `withPromptlingHooks(json, port, token)`, `withoutPromptlingHooks(json)` and `hasPromptlingHooks(json, port, token)`, with the rules from "Installing". Unit tested.
   _Done when:_ tests cover an empty object, a file with your own hooks on the same events (kept, order unchanged), an old Promptling entry with another port (replaced), a remove that leaves your hooks alone, a remove-after-add that gives back the original object, and a `hooks` value that is not an object (refused).
 - [ ] **M2.8-2.2 Safe file write.** `claudeConfigDir()`, `readClaudeSettings()` and `installHooks()` / `removeHooks()` in the same module, given the folder: the `CLAUDE_CONFIG_DIR` lookup, the one-time backup, re-read before writing, temp-file-then-rename, refusing a file that doesn't parse, and 2-space output. Tests use a temp folder.
   _Done when:_ a broken file is left byte-for-byte unchanged, the backup is written once only, an already-right file is not written, and install-then-remove gives back the original bytes.
