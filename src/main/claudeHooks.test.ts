@@ -1,8 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { HOOK_EVENTS } from './hookEvent';
 import {
   NOTIFICATION_MATCHER,
+  claudeConfigDir,
+  installHooks,
+  readClaudeSettings,
+  removeHooks,
   hasPromptlingHooks,
   isPromptlingHook,
   promptlingHook,
@@ -129,4 +136,144 @@ test('hasPromptlingHooks', () => {
   const noMatcher = structuredClone(ok);
   delete noMatcher.hooks.Notification[0].matcher;
   assert.equal(hasPromptlingHooks(noMatcher, P, T), false);
+});
+
+// ---- file tests (temp folders only) ----
+function tmp(): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-hooks-'));
+}
+const rm = (d: string) => fs.rmSync(d, { recursive: true, force: true });
+const noTmp = (d: string) => assert.deepEqual(fs.readdirSync(d).filter((f) => f.endsWith('.tmp')), []);
+const orig2 = JSON.stringify({ model: 'x', env: { SECRET: 's3' }, hooks: { PreToolUse: [{ hooks: [mine] }] } }, null, 2) + '\n';
+
+test('claudeConfigDir: env, empty env and unset', () => {
+  assert.equal(claudeConfigDir({ CLAUDE_CONFIG_DIR: '/a/b' }, '/home/u'), '/a/b');
+  assert.equal(claudeConfigDir({ CLAUDE_CONFIG_DIR: '' }, '/home/u'), path.join('/home/u', '.claude'));
+  assert.equal(claudeConfigDir({}, '/home/u'), path.join('/home/u', '.claude'));
+});
+
+test('missing folder: install creates it with only our hooks, no backup; remove does nothing', () => {
+  const d = tmp();
+  try {
+    const dir = path.join(d, 'nope', '.claude');
+    assert.deepEqual(removeHooks(dir), { ok: true, changed: false });
+    assert.equal(fs.existsSync(dir), false);
+    assert.deepEqual(installHooks(dir, P, T), { ok: true, changed: true });
+    const r = readClaudeSettings(dir);
+    assert.equal(r.kind, 'ok');
+    if (r.kind === 'ok') assert.equal(hasPromptlingHooks(r.json, P, T), true);
+    assert.deepEqual(fs.readdirSync(dir), ['settings.json']);
+    noTmp(dir);
+  } finally {
+    rm(d);
+  }
+});
+
+test('broken files are never changed', () => {
+  for (const text of ['{ "a": ', '', '[]', 'null', '"x"']) {
+    const d = tmp();
+    try {
+      fs.writeFileSync(path.join(d, 'settings.json'), text);
+      const before = fs.readFileSync(path.join(d, 'settings.json'));
+      for (const res of [installHooks(d, P, T), removeHooks(d)]) {
+        assert.equal(res.ok, false);
+        if (!res.ok) assert.equal(res.reason, 'unreadable');
+      }
+      assert.ok(fs.readFileSync(path.join(d, 'settings.json')).equals(before));
+      assert.deepEqual(fs.readdirSync(d), ['settings.json']);
+    } finally {
+      rm(d);
+    }
+  }
+});
+
+test('unsupported hooks shape is left unchanged', () => {
+  const d = tmp();
+  try {
+    fs.writeFileSync(path.join(d, 'settings.json'), '{"hooks": []}');
+    const before = fs.readFileSync(path.join(d, 'settings.json'));
+    assert.deepEqual(installHooks(d, P, T), { ok: false, reason: 'unsupported' });
+    assert.ok(fs.readFileSync(path.join(d, 'settings.json')).equals(before));
+    assert.deepEqual(fs.readdirSync(d), ['settings.json']);
+  } finally {
+    rm(d);
+  }
+});
+
+test('backup is made once; already-right file is not rewritten; add then remove restores bytes', () => {
+  const d = tmp();
+  try {
+    const f = path.join(d, 'settings.json');
+    fs.writeFileSync(f, orig2);
+    assert.deepEqual(installHooks(d, P, T), { ok: true, changed: true });
+    assert.equal(fs.readFileSync(f + '.promptling-backup', 'utf8'), orig2);
+    const after = fs.readFileSync(f);
+    const mt = fs.statSync(f).mtimeMs;
+    assert.deepEqual(installHooks(d, P, T), { ok: true, changed: false });
+    assert.ok(fs.readFileSync(f).equals(after));
+    assert.equal(fs.statSync(f).mtimeMs, mt);
+    assert.deepEqual(installHooks(d, P + 1, T), { ok: true, changed: true });
+    assert.equal(fs.readFileSync(f + '.promptling-backup', 'utf8'), orig2);
+    assert.deepEqual(removeHooks(d), { ok: true, changed: true });
+    assert.equal(fs.readFileSync(f, 'utf8'), orig2);
+    assert.deepEqual(removeHooks(d), { ok: true, changed: false });
+    noTmp(d);
+  } finally {
+    rm(d);
+  }
+});
+
+test('BOM and CRLF are kept; no trailing newline is kept', () => {
+  const d = tmp();
+  try {
+    const f = path.join(d, 'settings.json');
+    const crlf = '\uFEFF' + JSON.stringify({ a: 1, b: { c: 2 } }, null, 2).replace(/\n/g, '\r\n') + '\r\n';
+    fs.writeFileSync(f, crlf);
+    installHooks(d, P, T);
+    const mid = fs.readFileSync(f, 'utf8');
+    assert.ok(mid.startsWith('\uFEFF') && mid.includes('\r\n') && !/[^\r]\n/.test(mid));
+    removeHooks(d);
+    assert.equal(fs.readFileSync(f, 'utf8'), crlf);
+    const bare = '{"a":1}';
+    fs.rmSync(f + '.promptling-backup');
+    fs.writeFileSync(f, bare);
+    installHooks(d, P, T);
+    assert.ok(!fs.readFileSync(f, 'utf8').endsWith('\n'));
+  } finally {
+    rm(d);
+  }
+});
+
+test('a symlinked settings.json stays a symlink and its target is written', (t) => {
+  const d = tmp();
+  try {
+    const target = path.join(d, 'real.json');
+    const dir = path.join(d, 'cfg');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(target, orig2);
+    try {
+      fs.symlinkSync(target, path.join(dir, 'settings.json'));
+    } catch {
+      t.skip('cannot create symlinks');
+      return;
+    }
+    assert.equal(installHooks(dir, P, T).ok, true);
+    assert.ok(fs.lstatSync(path.join(dir, 'settings.json')).isSymbolicLink());
+    assert.ok(fs.readFileSync(target, 'utf8').includes('X-Promptling-Token'));
+    noTmp(d);
+  } finally {
+    rm(d);
+  }
+});
+
+test('results never carry the file content', () => {
+  const d = tmp();
+  try {
+    fs.writeFileSync(path.join(d, 'settings.json'), '{ "SECRET": ');
+    assert.ok(!JSON.stringify(installHooks(d, P, T)).includes('SECRET'));
+    fs.writeFileSync(path.join(d, 'settings.json'), orig2);
+    assert.ok(!JSON.stringify(installHooks(d, P, T)).includes('s3'));
+  } finally {
+    rm(d);
+  }
 });
