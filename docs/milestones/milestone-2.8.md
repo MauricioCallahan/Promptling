@@ -142,18 +142,22 @@ Plan: docs/milestones/m2.8/bullet-1-hooks-listener.md
 
 ## Bullet 2: install and remove the hooks
 
-Branch: `m2.8-2-install-hooks`.
+Writes Promptling's http hooks into Claude Code's user `settings.json` and takes them out again, touching nothing else in the file; reuses `hookSettings()`/`applyHookSettings()` from bullet 1 and the temp-file-then-rename write of `saveSettings()`. Branch: `m2.8-hooks` (one branch for all of M2.8).
+
+**Done when** turning on "Follow Claude Code sessions" shows the consent dialog, adds one Promptling hook per event (one backup first), saves the setting and starts the listener; turning it off leaves the file as it was; a file that doesn't parse is never changed; a busy port shows in the tray; startup puts missing entries back; `--remove-hooks` works with the app closed or running; and `e2e/install-hooks.spec.ts` passes without touching the real `~/.claude`.
+
+Plan: docs/milestones/m2.8/bullet-2-install-hooks.md
 
 - [ ] **M2.8-2.1 Merge functions.** Electron-free `src/main/claudeHooks.ts`: `withPromptlingHooks(json, port, token)`, `withoutPromptlingHooks(json)` and `hasPromptlingHooks(json, port, token)`, with the rules from "Installing". Unit tested.
-  _Done when:_ tests cover an empty object, a file with your own hooks on the same events (kept, order unchanged), an old Promptling entry with another port (replaced), a remove that leaves your hooks alone, and a remove-after-add that gives back the original object.
-- [ ] **M2.8-2.2 Safe file write.** `readClaudeSettings()` / `writeClaudeSettings()` in the same module, given the folder: the `CLAUDE_CONFIG_DIR` lookup, the one-time backup, temp-file-then-rename, refusing a file that doesn't parse, and 2-space output. Tests use a temp folder.
-  _Done when:_ a broken file is left byte-for-byte unchanged, and the backup is written once only.
-- [ ] **M2.8-2.3 Tray toggle with consent.** "Follow Claude Code sessions" checkbox: on shows the consent dialog, makes a token if there is none, writes the hooks, saves `hooks.enabled`, starts the listener. Off removes the hooks and stops it. A failed write shows a balloon and leaves the setting off.
+  _Done when:_ tests cover an empty object, a file with your own hooks on the same events (kept, order unchanged), an old Promptling entry with another port (replaced), a remove that leaves your hooks alone, a remove-after-add that gives back the original object, and a `hooks` value that is not an object (refused).
+- [ ] **M2.8-2.2 Safe file write.** `claudeConfigDir()`, `readClaudeSettings()` and `installHooks()` / `removeHooks()` in the same module, given the folder: the `CLAUDE_CONFIG_DIR` lookup, the one-time backup, re-read before writing, temp-file-then-rename, refusing a file that doesn't parse, and 2-space output. Tests use a temp folder.
+  _Done when:_ a broken file is left byte-for-byte unchanged, the backup is written once only, an already-right file is not written, and install-then-remove gives back the original bytes.
+- [ ] **M2.8-2.3 Tray toggle with consent.** "Follow Claude Code sessions" checkbox (plus a line when the port is busy): on shows the consent dialog, makes a token if there is none, writes the hooks, saves `hooks.enabled`, starts the listener. Off removes the hooks and stops it. A failed write shows a balloon and leaves the setting off. Exported `setFollowSessions(on)` skips the dialog for e2e.
   _Done when:_ on/off by hand leaves `~/.claude/settings.json` exactly as it was before (diff the file against the backup).
-- [ ] **M2.8-2.4 Repair and `--remove-hooks`.** At startup with the setting on, `hasPromptlingHooks` false puts them back. `Promptling.exe --remove-hooks` removes them and exits without opening a window (single-instance lock: if Promptling is running, the second instance tells the first to turn the setting off). Add a line to the M3-1.2 task so the uninstaller runs it.
+- [ ] **M2.8-2.4 Repair and `--remove-hooks`.** At startup with the setting on, `hasPromptlingHooks` false puts them back. `Promptling.exe --remove-hooks` removes them and exits without opening a window (single-instance lock: if Promptling is running, the second instance tells the first to turn the setting off). `e2e/hooks-listener.spec.ts` gets a temp `CLAUDE_CONFIG_DIR`. Add a line to the M3-1.2 task so the uninstaller runs it.
   _Done when:_ deleting our entries by hand and restarting brings them back, and `--remove-hooks` removes them with the app closed and with it running.
-- [ ] **M2.8-2.5 Smoke test.** `e2e/install-hooks.spec.ts` with `CLAUDE_CONFIG_DIR` set to a temp folder holding a settings.json with an unrelated hook: turn the setting on through the exported function (skip the dialog in e2e), check our entries and the unrelated hook, turn it off, and check the file equals the original.
-  _Done when:_ the spec passes.
+- [ ] **M2.8-2.5 Smoke test.** `e2e/install-hooks.spec.ts` with `CLAUDE_CONFIG_DIR` set to a temp folder holding a settings.json with an unrelated hook: turn the setting on through the exported function (skip the dialog in e2e), check our entries and the unrelated hook, turn it off, and check the file equals the original; also a broken file, repair, and `--remove-hooks` with the app running and closed.
+  _Done when:_ the spec passes and the real `~/.claude/settings.json` is unchanged by the run.
 
 ## Bullet 3: the pet reacts
 
