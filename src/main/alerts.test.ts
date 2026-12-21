@@ -93,3 +93,20 @@ test('labels and toast texts carry the folder and no path', () => {
   assert.match(toastText('needs-you', 'outside', 'proj').body, /proj/);
   assert.equal(toastText('needs-you', 'approval').title, 'Claude is waiting');
 });
+
+test('nextExpiry gives the earliest until still held, and nothing once it is dropped', () => {
+  let t = 1000;
+  const a = createAlerts({ now: () => t });
+  assert.equal(a.nextExpiry(), undefined);
+  a.raise('ready', 'reply', 'r', 'ready');
+  assert.equal(a.nextExpiry(), undefined);
+  a.raise('error', 'outside', 'o1', 'err', 5000);
+  a.raise('needs-you', 'outside', 'o2', 'wait', 3000);
+  assert.equal(a.nextExpiry(), 3000);
+  t = 3000;
+  assert.equal(a.current()?.id, 'o1');
+  assert.equal(a.nextExpiry(), 5000);
+  t = 5000;
+  assert.equal(a.current()?.id, 'r');
+  assert.equal(a.nextExpiry(), undefined);
+});

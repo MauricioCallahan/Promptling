@@ -73,6 +73,12 @@ export function createAlerts(o: { now: () => number }) {
       }
       return best;
     },
+    // The earliest until still ahead, so main can redraw the pill when an alert runs out (nothing else would).
+    nextExpiry(): number | undefined {
+      let at: number | undefined;
+      for (const a of map.values()) if (a.until !== undefined && (at === undefined || a.until < at)) at = a.until;
+      return at;
+    },
   };
 }
 
