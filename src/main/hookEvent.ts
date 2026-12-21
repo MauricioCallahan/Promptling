@@ -2,6 +2,7 @@
 // Electron-free. The result keeps only a few small fields; the prompt, tool
 // input and assistant text are never copied.
 import { timingSafeEqual } from 'node:crypto';
+import type { PetState } from './petState';
 
 export const HOOK_EVENTS = [
   'UserPromptSubmit',
@@ -90,4 +91,28 @@ export function parseHookRequest(
   token: string | undefined,
 ): HookEvent | null {
   return checkHookRequest(req, token) === 'accept' ? parseHookBody(req.body) : null;
+}
+
+// Absolute per-session states, because hook events can arrive out of order or get lost.
+export function hookState(e: Pick<HookEvent, 'event' | 'notification'>): PetState | 'ended' | undefined {
+  switch (e.event) {
+    case 'UserPromptSubmit':
+    case 'PostToolUse':
+    case 'PostToolUseFailure':
+      return 'thinking';
+    case 'PreToolUse':
+      return 'working';
+    case 'Notification':
+      return e.notification === 'permission_prompt' ? 'waiting' : undefined;
+    case 'Stop':
+      return 'replied';
+    case 'StopFailure':
+      return 'error';
+    case 'Interrupt':
+      return 'idle';
+    case 'SessionEnd':
+      return 'ended';
+    default:
+      return undefined;
+  }
 }
