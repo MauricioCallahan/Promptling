@@ -79,6 +79,10 @@ Everything Claude-specific sits behind the `Bridge` interface in `main/bridge.ts
 | `petFormat.ts` | Validates `pet.json` and the sprite sheet ([docs/pet-format.md](../docs/pet-format.md)). |
 | `petZip.ts` | Checks a pet zip without unpacking it, then installs it. |
 | `petState.ts` | The pet's mood machine (idle, thinking, working, waiting, replied, error) and which sprite row each one plays. |
+| `hookEvent.ts` | Checks and parses a hook request from Claude Code, and maps each event to a pet state. |
+| `hookListener.ts` | The listener on 127.0.0.1 that receives those requests. |
+| `claudeHooks.ts` | Adds and removes Promptling's hooks in Claude Code's `settings.json`. |
+| `outside.ts` | Claude Code sessions outside Promptling: priority, merge with the in-app state, tray lines. |
 
 **Tools**
 

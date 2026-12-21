@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { createOutside, folderName, fromPromptling, OUTSIDE_EXPIRE_MS, pickShown } from './outside';
+import { createOutside, folderName, fromPromptling, OUTSIDE_EXPIRE_MS, pickShown, sessionLines } from './outside';
 
 function make(extra: { maxSessions?: number } = {}) {
   let t = 0;
@@ -147,4 +147,33 @@ test('fromPromptling on POSIX paths, and a missing cwd', () => {
   assert.equal(fromPromptling({ session: 'z', cwd: '/home/u/project' }, [], ws, path.posix), false);
   assert.equal(fromPromptling({ session: 'z', cwd: ws + '2' }, [], ws, path.posix), false);
   assert.equal(fromPromptling({ session: 'z' }, ['a'], ws, path.posix), false);
+});
+
+test('sessionLines: order kept, labels, empty', () => {
+  assert.deepEqual(sessionLines([]), []);
+  assert.deepEqual(
+    sessionLines([
+      { folder: 'beta', state: 'waiting' },
+      { folder: 'alpha', state: 'working' },
+    ]),
+    ['beta: waiting for you', 'alpha: working'],
+  );
+});
+test('sessionLines caps at 5 and counts the rest', () => {
+  const list = Array.from({ length: 7 }, (_, i) => ({ folder: `f${i}`, state: 'idle' as const }));
+  const lines = sessionLines(list);
+  assert.equal(lines.length, 6);
+  assert.equal(lines[5], '2 more');
+  assert.equal(sessionLines(list.slice(0, 5)).length, 5);
+});
+test('sessionLines keeps &, shows no path or session id, strips control characters', () => {
+  assert.equal(sessionLines([{ folder: 'R&D', state: 'replied' }])[0], 'R&D: done');
+  const { o } = make();
+  const id = '11111111-2222-3333-4444-555555555555';
+  o.event(id, 'working', folderName('/home/u/secret-project/alpha'));
+  o.event('b', 'thinking', folderName('/x/a\nb'));
+  const text = sessionLines(o.sessions()).join('\n');
+  assert.ok(text.includes('alpha: working'));
+  assert.ok(text.includes('ab: thinking'));
+  assert.ok(!text.includes('/home') && !text.includes(id) && !/[\u0000-\u001f]/.test(text.replace(/\n/g, '')));
 });
