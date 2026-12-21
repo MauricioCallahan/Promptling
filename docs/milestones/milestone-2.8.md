@@ -182,11 +182,11 @@ Plan: docs/milestones/m2.8/bullet-3-pet-reacts.md
 
 ## Bullet 4: bell alerts
 
-_Added 2026-12-20, planning only._
+_Added 2026-12-20; planned in detail 2026-12-21._
 
-When something needs you or is ready, Promptling rings a small bell instead of only changing the pet's row or showing a plain tray balloon. Look: outline bell and alarm icons in the style of the Dribbble shot "Alarm icons for FactoryUI" (bell, bell off, bell with a mark, info, alert circle, warning triangle; thin round strokes on a 24px grid). Branch: `m2.8-4-bell-alerts`.
+When something needs you or is ready, Promptling rings a small bell instead of only changing the pet's row or showing a plain tray balloon. Look: outline bell and alarm icons in the style of the Dribbble shot "Alarm icons for FactoryUI" (bell, bell off, bell with a mark, info, alert circle, warning triangle; thin round strokes on a 24px grid). Branch: `m2.8-hooks` (one branch for all of M2.8).
 
-This bullet does not need bullets 1-3: its in-app sources (tool approval, a waiting Finished card, errors) exist today, so it can be built first. Outside sessions from bullet 3 just become one more source.
+Its in-app sources (tool approval, a Finished card you have not seen, a failed reply) exist today; bullet 3's outside `waiting` and `error` sessions are one more source.
 
 ### The icons and their license
 
@@ -211,18 +211,22 @@ Snoozed or off: the tray shows `bell-off`. The pet keeps its own rows (2.6 state
 
 ### Tasks
 
-- [ ] **M2.8-4.1 Icon set.** Add the Lucide icons as SVG files under `assets/icons/` with Lucide's ISC license file next to them (`assets/icons/LICENSE`) and a line in the README credits; a small `icons.ts` in the renderer returns them as inline SVG using `currentColor`, never built from user text. Add a Figma frame showing the bell states on the Clay pill.
-  _Done when:_ the icons render on the pill in the Clay colours (and in the issue #34 themes once those exist), and the license file is in the packaged app.
-- [ ] **M2.8-4.2 Alert model.** Electron-free `src/main/alerts.ts`: `createAlerts({ now })` with `raise(kind, source, id)`, `clear(id)`, `clearKind(kind)`, `current()` returning the most urgent (`needs-you` > `error` > `ready`), deduped by id. Wire the sources: the approval card (replaces the "Claude is waiting" balloon in `main.ts`), the Finished card waiting, a failed hidden reply, and bullet 3's outside `waiting`/`error` when it exists. Opening the thing clears its alert.
-  _Done when:_ `alerts.test.ts` covers priority, dedupe, clear on open, and two sources at once.
-- [ ] **M2.8-4.3 Bell on the pill.** A bell slot on the collapsed pill that appears only when `current()` is set (the pill grows by one icon with the 2.5 morph). It replaces M2.7's reply-ready dot (`ready` is now `bell-dot`). `needs-you` rings: a 12-degree swing, twice, 600ms, then still; no ring with reduced motion. Clicking it opens what raised it (the approval card, the Finished card, or the tray's session line). `aria-label` names the alert ("Claude needs you: allow a tool").
-  _Done when:_ by hand each kind shows its icon, the ring plays once per new alert, and a click opens the right place.
-- [ ] **M2.8-4.4 Windows toasts, levels and snooze.** Use Electron `Notification` with the bell icon for `needs-you` (and `ready`/`error` with "All alerts") when the box is hidden; clicking the toast shows the box on the right card. Call `app.setAppUserModelId('Promptling')` so toasts show on Windows. Tray **Alerts** submenu: All alerts / Only when Claude needs me (default) / Off, plus **Snooze 1 hour** (bell-off on the tray icon while snoozed). Saved as `alerts.level` and `alerts.snoozeUntil`; `info` notices keep using `notify()`.
-  _Done when:_ `settings.test.ts` covers `alertSettings(s)` (bad values fall back to the default), and by hand a hidden approval request shows a toast that opens the card, and snooze silences it.
-- [ ] **M2.8-4.5 Smoke test.** `e2e/bell-alerts.spec.ts` with the fake bridge: a tool approval while collapsed shows the ringing bell; Allow clears it; a reply that ends while hidden shows `bell-dot`, and clicking it opens the Finished card; with level Off no bell shows. Toasts are checked through an exported main function (no real OS toast in e2e).
-  _Done when:_ the spec passes and `npm run e2e` is green.
+**Done when** with the default level (Only when Claude needs me), an outside session's permission prompt rings `bell-ring` on the collapsed pill (no ring with reduced motion) and, with the box hidden, shows a Windows toast; a hidden tool approval shows a toast instead of the old balloon; a reply that ends or fails unseen shows `bell-dot` or `triangle-alert` in place of the old dot and a click opens the Finished card; the tray's **Alerts** submenu sets the level and snoozes for an hour (`alerts.level`, `alerts.snoozeUntil`); `info` notices still use `notify()`; the Lucide and Feather notices ship with the icons; and `e2e/bell-alerts.spec.ts` passes.
 
-Open points (suggested defaults): default level (Only when Claude needs me); whether `ready` also rings softly once (default no).
+Plan: docs/milestones/m2.8/bullet-4-bell-alerts.md
+
+- [ ] **M2.8-4.1 Icon set.** The Lucide SVGs (`bell`, `bell-ring`, `bell-dot`, `bell-off`, `triangle-alert`, `info`, `circle-alert`, from `lucide-static` 1.94.0, never retyped) in `assets/icons/` with Lucide's whole `LICENSE` (ISC, plus the Feather MIT notice for `info`, `circle-alert`, `triangle-alert`); the Lucide section of `THIRD_PARTY_NOTICES.md` extended and a README credits line; `src/renderer/icons.ts` builds the pill's three icons with `createElementNS` and `currentColor`. The Figma frame of the bell states on the Clay pill is a by-hand follow-up.
+  _Done when:_ `icons.test.ts` shows each icon matches its file in `assets/icons/`, builds with `currentColor`, and the license file holds the ISC and MIT text.
+- [ ] **M2.8-4.2 Alert model and sources.** Electron-free `src/main/alerts.ts`: `createAlerts({ now })` with `raise`, `clear`, `clearSource`, `current()` (`needs-you` > `error` > `ready`, deduped by id), plus `pillAlert`, `shouldToast`, `isSnoozed` and fixed labels; `alertSettings(s)` in `settings.ts`. Wired in `main.ts`: the approval card, a reply that ends or fails unseen, and bullet 3's outside `waiting`/`error` (folder name only). Seeing the box or the next event clears them. Exported `alertStatus()`.
+  _Done when:_ `alerts.test.ts` covers priority, dedupe, clear, two sources at once, expiry, levels and snooze, and labels without paths; `settings.test.ts` covers `alertSettings` fallbacks.
+- [ ] **M2.8-4.3 Bell on the pill.** `#alert-bell` on the collapsed pill, shown only when main pushes an alert, the pill growing by one button through the width morph. It replaces M2.7's reply-ready dot. `needs-you` rings (12 degrees, twice, 600ms) once per new alert, never with reduced motion. `aria-label` names the alert. A click opens the approval card or the Finished card, or dismisses an outside alert and pops up the tray menu. `view-chat.spec`'s dot test moves to the bell.
+  _Done when:_ by hand each kind shows its icon, the ring plays once per new alert, and a click opens the right place.
+- [ ] **M2.8-4.4 Windows toasts, levels and snooze.** `app.setAppUserModelId('Promptling')`; Electron `Notification` for a new `needs-you` (and `ready`/`error` with All alerts) while the box is hidden, replacing the "Claude is waiting" balloon; clicking it shows the box on the right card. Tray **Alerts** submenu: All alerts / Only when Claude needs me (default) / Off, and **Snooze 1 hour**. README, `docs/tools.md` and `docs/claude-code-sessions.md` updated; `info` notices keep `notify()`.
+  _Done when:_ by hand a hidden approval request and an outside permission prompt each show a toast that opens the box, and snooze and Off silence them.
+- [ ] **M2.8-4.5 Smoke test.** `e2e/bell-alerts.spec.ts` (FakeBridge, compact, hooks on in a temp `CLAUDE_CONFIG_DIR`): an outside permission prompt rings the bell and a click clears it; hidden, it records a toast; a reply ending on the pill shows `bell-dot` and opens the Finished card; `/fail` shows `triangle-alert`; Off and snooze silence it; nothing private reaches `alertStatus()`. A Windows-only test checks a hidden approval toast. The bullet 4 hand checks go in `docs/milestones/m2.8/pre-pr-checklist.md`.
+  _Done when:_ the spec passes and `npm run e2e` has no new failures.
+
+Open points: decided (default level Only when Claude needs me; `ready` does not ring). Open questions on the tray `bell-off` icon, the toast icon and the installer's AppUserModelId are in the plan.
 
 ---
 
