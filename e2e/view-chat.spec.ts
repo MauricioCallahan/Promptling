@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 // View chat and All chats in the compact box, with the fake claude CLI: three turns through Reply, the whole chat in
-// View chat (at most 400 + 24 tall), replies sent from there, the list with previews and search, and the reply-ready dot.
+// View chat (at most 400 + 24 tall), replies sent from there, the list with previews and search, and the ready bell.
 // Reduced motion is on, so modes switch at once.
 test.describe.configure({ mode: 'serial' });
 
@@ -107,16 +107,16 @@ test('the list button opens All chats with the chat under Today and its preview;
   expect(await mode()).toBe('chats');
 });
 
-test('a reply that ends while collapsed shows the dot on All chats, and clicking it opens the card', async () => {
+test('a reply that ends while collapsed shows bell-dot on the pill, and clicking it opens the card', async () => {
   await page.click('#chat-list li[data-id] button.open'); // the list from the last test: reopening a saved chat has no card yet
   await expect.poll(mode).toBe('chat');
   await send('/tool dot');
   await expect(page.locator('#send')).toHaveText('Stop');
   await page.keyboard.press('Escape'); // no card to go back to: the pill, while the reply runs on
   await expect.poll(mode).toBe('collapsed');
-  await expect(page.locator('#ready-dot')).toBeVisible({ timeout: 30_000 });
-  await page.click('#view-chats');
+  await expect(page.locator('#alert-bell[data-kind="ready"]')).toBeVisible({ timeout: 30_000 });
+  await page.click('#alert-bell');
   await expect.poll(mode).toBe('finished');
   await expect(body()).toContainText('Sunny');
-  await expect(page.locator('#ready-dot')).toBeHidden();
+  await expect(page.locator('#alert-bell')).toBeHidden();
 });

@@ -24,7 +24,7 @@ import { builtInPetsDir, ensurePetsDir, logPets, petsTmpDir, pickPet, scanPets, 
 import { installPet, readPetZip } from './petZip';
 import { createHookListener, hookStatusLine, type HookListenerStatus } from './hookListener';
 import { claudeConfigDir, consentText, installHooks, newHookToken, removeHooks, type HooksWrite } from './claudeHooks';
-import { createTray, destroyTray, notify, refreshTray } from './tray';
+import { createTray, destroyTray, notify, popUpTray, refreshTray } from './tray';
 import { migrateFromClaudePet } from './migrate';
 import { hotkeyAction } from './hotkey';
 
@@ -197,11 +197,18 @@ const transcriptOf = (sessionId: string) => transcriptPath(process.env.CLAUDE_CO
 const approvalPipe = new ApprovalPipe();
 let shownCard: string | undefined; // the card on screen, so a repeat of it does not balloon again
 const alerts = createAlerts({ now: Date.now });
-// 4.3 pushes the current alert to the box and 4.4 sends toasts from here.
-function alertsChanged(): void {}
 function alertNow() {
   const s = alertSettings(loadSettings());
   return { level: s.level, snoozed: isSnoozed(s.snoozeUntil, Date.now()) };
+}
+// Push the pill's alert to the box (no id, only kind, source, fixed label and the raise counter). 4.4 sends toasts from alertsChanged.
+function pushAlert(): void {
+  const { level, snoozed } = alertNow();
+  const p = pillAlert(alerts.current(), level, snoozed);
+  win?.webContents.send('alert:show', p ? { kind: p.kind, source: p.source, label: p.label, n: p.n } : null);
+}
+function alertsChanged(): void {
+  pushAlert();
 }
 // A reply alert is for a reply the user has not seen: the box is hidden, or it is the collapsed pill.
 const unseen = () => !win?.isVisible() || (compact && mode === 'collapsed');
@@ -986,6 +993,14 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
         win!.show();
       }
     });
+    ipcMain.on('alert:dismiss', (e) => {
+      if (!win || e.sender !== win.webContents) return;
+      const a = alerts.current();
+      if (a?.source !== 'outside') return;
+      alerts.clear(a.id);
+      alertsChanged();
+      popUpTray();
+    });
     ipcMain.on('box:mouse', (e, inside: unknown) => {
       if (fromBox(e) && typeof inside === 'boolean') win!.setIgnoreMouseEvents(!inside, { forward: true });
     });
@@ -1012,6 +1027,7 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
     petSetting = petSettings(loadSettings());
     showChosenPet();
     win?.webContents.on('did-finish-load', pushToolsState);
+    win?.webContents.on('did-finish-load', pushAlert);
     win?.webContents.once('did-finish-load', () => win && createPet(win, shownPet, petSetting.enabled, (p) => void installPetFromZip(p), (phase) => compact && dragBox(phase)));
     initPicker({ list: pickerItems, choose: choosePetById, done: keepChosenPet, closed: dropPetPreview, install: () => void installPetDialog(), drop: (p) => void installPetFromZip(p) });
     // Before the tray, so a tray that fails to load can't leave the listener off; notify() keeps a balloon until the tray exists.

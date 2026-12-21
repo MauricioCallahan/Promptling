@@ -94,9 +94,15 @@ body[data-mode] #bar { position: relative; flex: none; margin-top: auto; align-s
 body[data-mode] .pill { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px; }
 .pill button { position: relative; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: #333; cursor: pointer; }
 .pill button:hover { background: var(--clay-bubble); }
-/* The reply-ready dot: a reply ended while the box was collapsed; the button opens that card. */
-#ready-dot { position: absolute; top: 1px; right: 1px; width: 8px; height: 8px; border-radius: 50%; background: var(--clay-accent); box-shadow: 0 0 0 1.5px var(--surface, #fff); }
-#ready-dot[hidden] { display: none; }
+/* The alert bell (main pushes it): after All chats, the pill grows by one button. Colour by kind; needs-you rings once per new alert. */
+#alert-bell[hidden] { display: none; }
+#alert-bell svg { stroke-width: 1.5; }
+#alert-bell[data-kind="needs-you"] { color: var(--clay-accent); }
+#alert-bell[data-kind="ready"] { color: var(--clay-muted); }
+#alert-bell[data-kind="error"] { color: #b3412a; }
+body[data-alert] { --pill-w: 119px; } /* 83 + one 30px button + the 6px gap */
+@keyframes bell-ring { 0%, 100% { transform: rotate(0); } 16% { transform: rotate(12deg); } 33% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } 66% { transform: rotate(-12deg); } 83% { transform: rotate(0); } }
+#alert-bell[data-ring] svg { transform-origin: 50% 2px; animation: bell-ring 600ms ease-in-out 1; }
 /* The tooltip sits outside #bar (which clips), to the right of the pill, and shows at once. */
 body[data-mode] #all-chats-tip { display: none; position: absolute; bottom: calc((var(--pill-h) - 22px) / 2); left: calc(50% + var(--pill-w) / 2 + 6px); padding: 3px 8px; border-radius: 6px; background: var(--clay-ink); color: #fff; font-size: 11px; line-height: 16px; white-space: nowrap; pointer-events: none; z-index: 6; }
 body[data-mode="collapsed"] #box:has(#view-chats:hover, #view-chats:focus-visible) #all-chats-tip { display: block; }
@@ -169,6 +175,7 @@ body[data-mode]:not([data-mode="finished"]) #card { opacity: 0; visibility: hidd
 #stop:hover { background: var(--clay-line); }
 @media (prefers-reduced-motion: reduce) {
   body[data-mode] * { transition: none !important; animation: none !important; }
+  #alert-bell[data-ring] svg { animation: none; }
 }
 body.instant * { transition: none !important; } /* collapsing while hidden: nothing to watch */
 
