@@ -14,7 +14,9 @@ import { APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, c
 import { parseToolsAction, toolsMenu, toolsState, type ToolsMenuState } from './toolsMenu';
 import { ApprovalPipe, Approvals } from './approvals';
 import { createPet, PET_SIZE, playRow, setPet, setPetEnabled, setPetTop } from './petWindow';
-import { createMood, STATE_ROW } from './petState';
+import { createMood, STATE_ROW, type PetState } from './petState';
+import { hookState } from './hookEvent';
+import { createOutside, folderName, pickShown } from './outside';
 import { COLUMNS, sheetUrl, type Pet } from './petFormat';
 import { initPicker, openPicker, pickerChanged, pickerWindow, type PickerItem } from './pickerWindow';
 import { builtInPetsDir, ensurePetsDir, logPets, petsTmpDir, pickPet, scanPets, userPetsDir, type PetScan } from './pets';
@@ -244,12 +246,35 @@ function logHooks(message: string): void {
 // The hooks listener (bullet 1 of M2.8). Fixed log messages only: nothing from a request is ever logged.
 let hookSeen = { received: 0, last: undefined as { event: string; session: string } | undefined };
 let hookLogged = '';
+// What the pet shows: the in-app reply (own) wins while it is not idle, else the busiest outside session.
+const outside = createOutside({ now: Date.now });
+let own: PetState = 'idle';
+let lastRow = -1;
+let outsideTimer: NodeJS.Timeout | undefined;
+function showPet(force: boolean): void {
+  const row = STATE_ROW[pickShown(own, outside.current())];
+  if (force || row !== lastRow) {
+    lastRow = row;
+    playRow(row); // restarts the row, so only call it when the row changed (or the in-app mood asks)
+  }
+  clearTimeout(outsideTimer);
+  const at = outside.nextAt();
+  if (at !== undefined) outsideTimer = setTimeout(() => showPet(false), Math.min(Math.max(at - Date.now(), 0) + 50, 2 ** 31 - 1));
+}
 const hookListener = createHookListener({
-  // Bullet 3 replaces this body with createOutside; hookStatus() stays for e2e.
+  // The body is reduced to event, folder name and state here; nothing from a request is logged.
   onEvent: (e) => {
     hookSeen = { received: hookSeen.received + 1, last: { event: e.event, session: e.session } };
+    const s = hookState(e);
+    if (s === undefined) return;
+    outside.event(e.session, s, e.cwd === undefined ? undefined : folderName(e.cwd));
+    showPet(false);
   },
   onStatus: (s) => {
+    if (s.state === 'off') {
+      outside.clear();
+      showPet(false);
+    }
     if (s.state === 'busy' || s.state === 'failed') {
       const key = `${s.port} ${s.code}`;
       if (key !== hookLogged) {
@@ -270,6 +295,10 @@ export function applyHookSettings(): Promise<HookListenerStatus> {
 }
 export function hookStatus() {
   return { ...hookListener.status(), ...hookSeen };
+}
+export function outsideStatus() {
+  const o = outside.current();
+  return { own, outside: o, shown: pickShown(own, o), lines: [] as string[] };
 }
 
 // Turning on writes the hooks first and saves the setting only when that worked (a failed write saves nothing, not even a
@@ -548,7 +577,7 @@ const bridge: Bridge =
 let inflight: AbortController | null = null;
 let replyChat = ''; // the chat the running reply belongs to
 let running: Promise<void> = Promise.resolve(); // the current runReply, so a reopen can wait for its save
-const mood = createMood({ play: (s) => playRow(STATE_ROW[s]), visible: () => !!win?.isVisible() }); // what the pet shows about the reply
+const mood = createMood({ play: (s) => { own = s; showPet(true); }, visible: () => !!win?.isVisible() }); // what the pet shows about the reply
 
 // shortcut: bridge.log grows without limit (errors only, so slowly); rotate it if it ever gets big
 function logError(e: BridgeError): void {
