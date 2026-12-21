@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 // The chat box and All chats in compact mode, with the fake claude CLI: three turns through Reply, the whole chat in
-// the chat box (at most 400 tall), replies that end there, the list with previews and search, and the reply-ready dot.
+// the chat box (at most 400 tall), replies that end there, the list with previews and search, and the ready bell.
 // Reduced motion is on, so modes switch at once.
 test.describe.configure({ mode: 'serial' });
 
@@ -77,7 +77,7 @@ test('a reply sent in the chat box stays there and fills no card; Esc then shows
   expect(await mode()).toBe('chat');
   await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
-  await expect(page.locator('#ready-dot')).toBeHidden();
+  await expect(page.locator('#alert-bell')).toBeHidden();
 });
 
 test('Esc during a streaming reply shows the stage pill; the reply ends on the card with Reply ready', async () => {
@@ -120,7 +120,7 @@ test('the list button opens All chats with the chat under Today and its preview;
   expect(await mode()).toBe('chats');
 });
 
-test('a reply that ends while collapsed shows the dot on the Ask pill, and clicking it opens the card', async () => {
+test('a reply that ends while collapsed shows bell-dot on the pill, and clicking it opens the card', async () => {
   await page.click('#chat-list li[data-id] button.open'); // the list from the last test: a saved chat opens in the chat box
   await expect.poll(mode).toBe('chat');
   await send('/tool dot');
@@ -128,9 +128,9 @@ test('a reply that ends while collapsed shows the dot on the Ask pill, and click
   await page.click('#head-chats'); // Esc in the chat box would show the stage pill; from the list it goes to the pill
   await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
-  await expect(page.locator('#ready-dot')).toBeVisible({ timeout: 30_000 });
-  await page.click('#ask');
+  await expect(page.locator('#alert-bell[data-kind="ready"]')).toBeVisible({ timeout: 30_000 });
+  await page.click('#alert-bell');
   await expect.poll(mode).toBe('finished');
   await expect(body()).toContainText('Sunny');
-  await expect(page.locator('#ready-dot')).toBeHidden();
+  await expect(page.locator('#alert-bell')).toBeHidden();
 });

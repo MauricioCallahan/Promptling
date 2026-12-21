@@ -9,6 +9,7 @@ import { groupChats, rowTime } from './groups.js';
 import { ago, recentChats } from './recent.js';
 import { morphMs, pillToList, surfaceTop, drawnRect, union, slide, type Layout, type Rect } from './morph.js';
 import { STARTERS } from './suggestions.js';
+import { iconSvg } from './icons.js';
 
 const purify = DOMPurify(window);
 
@@ -265,6 +266,9 @@ declare const pet: {
   onReply(cb: () => void): void;
   onCollapse(cb: (instant: boolean) => void): void;
   onRestore(cb: () => void): void;
+  onAlert(cb: (a: unknown) => void): void;
+  onAlertOpen(cb: () => void): void;
+  dismissAlert(): void;
   onToolsState(cb: (state: ToolsState) => void): void;
   setToolOn(key: string, on: boolean): void;
 };
@@ -448,10 +452,49 @@ let replyEl: HTMLElement | null = null; // the bubble of the reply that just end
 const doneBody = document.getElementById('card-body')!;
 const doneStatus_ = document.getElementById('card-status')!;
 const doneTime_ = document.getElementById('card-time')!;
-// The reply-ready dot on the Ask pill: a reply ended while the box was collapsed (hidden counts: the pill is what shows).
-const readyDot = document.getElementById('ready-dot')!;
-function setReady(on: boolean): void {
-  readyDot.hidden = !on;
+// The alert bell on the Ask pill: main decides which alert shows (a reply that ended unseen, an approval, an outside session).
+type AlertView = { kind: 'needs-you' | 'error' | 'ready'; source: 'approval' | 'reply' | 'outside'; label: string; n: number };
+const alertBell = document.getElementById('alert-bell')!;
+let shownAlert: AlertView | null = null;
+let rung = 0; // the last alert that rang, so each new one rings once
+function ringBell(): void {
+  if (!shownAlert || shownAlert.kind !== 'needs-you' || shownAlert.n === rung || mode !== 'collapsed' || reducedMotion()) return;
+  rung = shownAlert.n;
+  alertBell.removeAttribute('data-ring');
+  void alertBell.offsetWidth; // restart the animation
+  alertBell.setAttribute('data-ring', '');
+}
+alertBell.addEventListener('animationend', () => alertBell.removeAttribute('data-ring'));
+function showAlert(a: unknown): void {
+  const o = a as Partial<AlertView> | null;
+  const ok =
+    !!o && typeof o === 'object' &&
+    (o.kind === 'needs-you' || o.kind === 'error' || o.kind === 'ready') &&
+    (o.source === 'approval' || o.source === 'reply' || o.source === 'outside') &&
+    typeof o.label === 'string' && typeof o.n === 'number';
+  shownAlert = ok ? { kind: o.kind!, source: o.source!, label: o.label!.slice(0, 120), n: o.n! } : null;
+  alertBell.hidden = !shownAlert;
+  if (!shownAlert) {
+    delete document.body.dataset.alert;
+    alertBell.removeAttribute('data-ring');
+    alertBell.replaceChildren();
+    return;
+  }
+  alertBell.dataset.kind = shownAlert.kind;
+  alertBell.setAttribute('aria-label', shownAlert.label);
+  alertBell.title = shownAlert.label;
+  alertBell.replaceChildren(iconSvg(shownAlert.kind === 'needs-you' ? 'bell-ring' : shownAlert.kind === 'ready' ? 'bell-dot' : 'triangle-alert', document));
+  document.body.dataset.alert = '';
+  ringBell();
+}
+function openAlert(): void {
+  if (!shownAlert) return;
+  if (shownAlert.source === 'approval') expand('chat');
+  else if (shownAlert.source === 'reply') {
+    if (ending && !doneKept && replyEl?.isConnected) fillDone(replyEl); // the bell can beat the stage pill's last 600ms: build the card now
+    doneKept ? setMode('finished') : openList();
+  }
+  else pet.dismissAlert();
 }
 function fillDone(el: HTMLElement): void {
   const copy = el.cloneNode(true) as HTMLElement; // the rendered Markdown, tool lines and Copy buttons come along
@@ -481,7 +524,6 @@ function endWorking(): void {
     else openReply(); // nothing to show: the input opens in the same chat
   } else if (shown && (mode === 'finished' || mode === 'collapsed' || mode === 'chats')) { // a reply that ends in the chat box fills no card
     fillDone(replyEl!);
-    if (mode === 'collapsed') setReady(true);
   }
 }
 doneBody.addEventListener('click', onMessageClick); // Copy and Retry work on the card too
@@ -930,13 +972,13 @@ function setMode(m: Mode): void {
     document.body.style.setProperty('--from-h', `${before.h}px`);
   } else delete document.body.dataset.slide;
   mode = m;
-  if (m !== 'collapsed') setReady(false); // seeing the card (or anything but the pill) clears the dot
   document.body.dataset.mode = m;
   input.placeholder = placeholder(m);
   if (m === 'chat') refreshTitle();
   if (m === 'collapsed' || m === 'working' || m === 'finished') input.blur(); // keys must not type into the hidden input
   fit(from);
   checkInside();
+  if (m === 'collapsed') ringBell(); // an alert that came while the box was open rings when the pill is back
 }
 // Chat mode: the box is as tall as its messages, up to CHAT_MAX (then #messages scrolls). Measured from the
 // bottom of the last message, not scrollHeight, which never drops below the box's current height.
@@ -1086,12 +1128,14 @@ function openList(): void {
 }
 document.getElementById('plus')!.addEventListener('click', openList);
 document.getElementById('head-chats')!.addEventListener('click', openList); // the way to the list from View chat
-// The Ask pill opens the empty chat; with the reply-ready dot showing it opens the kept card instead.
+// The Ask pill opens the empty chat; the bell beside it opens what raised the alert.
 document.getElementById('ask')!.addEventListener('click', () => {
   if (askHeld) return void (askHeld = false); // the press was a hold or a drag: it moved the box instead
-  if (!readyDot.hidden && doneKept) setMode('finished');
-  else compose();
+  compose();
 });
+alertBell.addEventListener('click', openAlert);
+pet.onAlert(showAlert);
+pet.onAlertOpen(openAlert);
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !compact || mode === 'collapsed' || mode === 'working') return;
   if (mode === 'chat') return leaveChat();

@@ -87,6 +87,11 @@ export function destroyTray(): void {
   tray = null;
 }
 
+// The tray menu under the cursor (Windows and macOS; a no-op where there is no tray).
+export function popUpTray(): void {
+  tray?.popUpContextMenu();
+}
+
 export function createTray(a: TrayActions): void {
   actions = a;
   tray = new Tray(path.join(__dirname, '../../assets/tray.ico'));
