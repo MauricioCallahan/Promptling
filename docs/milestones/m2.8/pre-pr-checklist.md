@@ -4,6 +4,15 @@ Run these with `npm run dev` and a real `claude` (Pro login) before the M2.8 PR 
 
 Back up `%USERPROFILE%\.claude\settings.json` first (Promptling also makes `settings.json.promptling-backup` on its first change).
 
+## Bullet 4: bell alerts
+
+- [ ] **Outside permission prompt rings the bell.** In a terminal `claude`, trigger a permission prompt while Promptling shows the collapsed pill: a bell rings once on the pill (and grows it by one button), the label names the folder, and clicking it dismisses it. With the box hidden, a Windows toast names the folder. If no toast shows in `npm run dev`, note it: the AppUserModelId needs a Start menu shortcut (see the bullet 4 plan, Open question 3), so check again in the installed build.
+- [ ] **Hidden tool approval.** Hide the box, run a chat tool that asks for approval: a toast shows (no old "Claude is waiting" balloon), and clicking it opens the box with the card.
+- [ ] **Reply ready.** Let a reply end while the box is the collapsed pill: `bell-dot` shows, and clicking it opens the Finished card. A failed reply shows `triangle-alert` instead.
+- [ ] **Tray Alerts submenu.** Off hides the bell and silences toasts. Snooze 1 hour silences them and the tooltip says snoozed. Resume alerts brings them back. All alerts also toasts a reply that ends while hidden.
+- [ ] **Reduced motion.** With Windows animation effects off, the ring does not play.
+- [ ] **Nothing on the pet.** The bell never shows on or next to the pet.
+
 ## Bullet 3: the pet reacts
 
 - [ ] **Esc goes idle.** In a terminal `claude`, start a turn that runs a tool, press Esc mid-turn. The pet goes back to idle within a second or two (needs Claude Code to send the `Interrupt` hook). If it stays thinking/running, note it: the fallback is to treat the next `UserPromptSubmit`/`Stop` as the reset and fix the doc row "You pressed Esc to stop it → Idle".
