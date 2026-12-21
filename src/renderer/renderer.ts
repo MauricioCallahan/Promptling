@@ -411,6 +411,8 @@ function showAlert(a: unknown): void {
 }
 function openAlert(): void {
   if (!shownAlert) return;
+  // The full box has no modes: showing the window (main already did) is enough, and setMode would apply compact styling.
+  if (!compact && shownAlert.source !== 'outside') return;
   if (shownAlert.source === 'approval') expand('chat');
   else if (shownAlert.source === 'reply') {
     if (ending && !doneKept && replyEl?.isConnected) fillDone(replyEl); // the bell can beat the stage pill's last 600ms: build the card now

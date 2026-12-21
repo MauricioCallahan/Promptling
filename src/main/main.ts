@@ -203,10 +203,15 @@ function alertNow() {
   return { level: s.level, snoozed: isSnoozed(s.snoozeUntil, Date.now()) };
 }
 // Push the pill's alert to the box (no id, only kind, source, fixed label and the raise counter). 4.4 sends toasts from alertsChanged.
+let alertExpiryTimer: NodeJS.Timeout | undefined;
 function pushAlert(): void {
   const { level, snoozed } = alertNow();
   const p = pillAlert(alerts.current(), level, snoozed);
   win?.webContents.send('alert:show', p ? { kind: p.kind, source: p.source, label: p.label, n: p.n } : null);
+  // An outside alert that expires (often a StopFailure with no later event) must leave the pill too.
+  clearTimeout(alertExpiryTimer);
+  const at = alerts.nextExpiry();
+  if (at !== undefined) alertExpiryTimer = setTimeout(pushAlert, Math.min(Math.max(at - Date.now(), 0) + 50, 2 ** 31 - 1));
 }
 function alertsChanged(): void {
   pushAlert();
@@ -1039,7 +1044,10 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
     ipcMain.on('alert:dismiss', (e) => {
       if (!win || e.sender !== win.webContents) return;
       const a = alerts.current();
-      if (a?.source !== 'outside') return;
+      if (a?.source !== 'outside') {
+        pushAlert(); // the bell was stale (its alert expired or changed): redraw it
+        return;
+      }
       alerts.clear(a.id);
       alertsChanged();
       popUpTray();
