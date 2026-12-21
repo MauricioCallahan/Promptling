@@ -1,0 +1,77 @@
+// What Claude Code sessions outside Promptling do to the pet. Electron-free, so node --test can load it.
+// Keeps only a state, a time and a folder name per session; no prompt, tool input or path is stored.
+import path from 'node:path';
+import { SETTLE_MS, type PetState } from './petState';
+
+export const OUTSIDE_EXPIRE_MS = 10 * 60_000; // a session that never sends Stop or SessionEnd is dropped after this
+const RANK: Record<PetState, number> = { waiting: 5, error: 4, working: 3, thinking: 2, replied: 1, idle: 0 };
+
+// The in-app reply wins while it is not idle, so an outside event never interrupts it.
+export function pickShown(own: PetState, outside: PetState): PetState {
+  return own !== 'idle' ? own : outside;
+}
+
+export function folderName(cwd: string | undefined): string {
+  const trimmed = (cwd ?? '').replace(/[\\/]+$/, '');
+  let name = path.win32.basename(trimmed).replace(/[\u0000-\u001f\u007f]/g, '');
+  if (name.length > 40) name = name.slice(0, 39) + '…';
+  return name || 'session';
+}
+
+type Entry = { state: PetState; at: number; folder: string };
+
+export function createOutside(o: { now: () => number; settleMs?: number; expireMs?: number; maxSessions?: number }) {
+  const settleMs = o.settleMs ?? SETTLE_MS;
+  const expireMs = o.expireMs ?? OUTSIDE_EXPIRE_MS;
+  const maxSessions = o.maxSessions ?? 32;
+  const map = new Map<string, Entry>();
+  const settling = (e: Entry) => e.state === 'replied' || e.state === 'error';
+
+  function prune(): void {
+    const t = o.now();
+    for (const [k, e] of map) if (t - e.at >= expireMs) map.delete(k);
+  }
+  function stateOf(e: Entry): PetState {
+    return settling(e) && o.now() - e.at >= settleMs ? 'idle' : e.state;
+  }
+
+  return {
+    event(session: string, state: PetState | 'ended', folder?: string): void {
+      const old = map.get(session);
+      map.delete(session);
+      if (state === 'ended') return;
+      map.set(session, { state, at: o.now(), folder: folder ?? old?.folder ?? 'session' });
+      while (map.size > maxSessions) map.delete(map.keys().next().value as string);
+    },
+    current(): PetState {
+      prune();
+      let best: PetState = 'idle';
+      for (const e of map.values()) {
+        const s = stateOf(e);
+        if (RANK[s] > RANK[best]) best = s;
+      }
+      return best;
+    },
+    sessions(): { folder: string; state: PetState }[] {
+      prune();
+      return [...map.values()]
+        .map((e) => ({ folder: e.folder, state: stateOf(e), at: e.at }))
+        .sort((a, b) => RANK[b.state] - RANK[a.state] || b.at - a.at)
+        .map(({ folder, state }) => ({ folder, state }));
+    },
+    nextAt(): number | undefined {
+      prune();
+      let min: number | undefined;
+      const t = o.now();
+      for (const e of map.values()) {
+        const times = [e.at + expireMs];
+        if (settling(e) && t - e.at < settleMs) times.push(e.at + settleMs);
+        for (const x of times) if (min === undefined || x < min) min = x;
+      }
+      return min;
+    },
+    clear(): void {
+      map.clear();
+    },
+  };
+}
