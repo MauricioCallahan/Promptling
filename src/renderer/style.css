@@ -178,6 +178,7 @@ body[data-mode="chat"] #box #bar { box-shadow: none; border-radius: 0; border-to
 body[data-mode] #messages { position: relative; } /* chatHeight() measures message offsets from it */
 /* New messages fade in, so the instant window resize reads as content appearing above a bar that stays put. */
 body[data-mode="chat"] .msg { animation: msg-in 150ms ease-out; }
+body[data-mode="chat"] #messages pre .copy { display: none; } /* View chat has no Copy on code blocks (Mauricio); the card and the full box keep it */
 @keyframes msg-in { from { opacity: 0; } }
 /* Chat → collapsed: the messages and the box fade out first (renderer.ts collapse()), then the bar morphs back. */
 body:is([data-mode="chat"], [data-mode="chats"]) #box { transition: background-color 150ms, box-shadow 150ms; }

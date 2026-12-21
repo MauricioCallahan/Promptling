@@ -142,3 +142,15 @@ test('New chat drops the kept card: the hotkey on the pill then opens the input,
   await main('onHotkey');
   await expect.poll(mode).toBe('compose');
 });
+
+test('View chat shows code blocks without their Copy button; the card keeps it', async () => {
+  await send('/md');
+  await expect.poll(mode, { timeout: 30_000 }).toBe('finished');
+  await expect(body().locator('button.copy')).toBeVisible();
+  await page.click('#card-view');
+  await expect.poll(mode).toBe('chat');
+  const copies = page.locator('#messages pre button.copy');
+  expect(await copies.count()).toBeGreaterThan(0);
+  for (const c of await copies.all()) await expect(c).toBeHidden();
+  await page.keyboard.press('Escape');
+});
