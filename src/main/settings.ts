@@ -12,6 +12,7 @@ export interface Settings {
   ui?: { compact?: unknown }; // read through uiSettings, once at startup
   tools?: unknown; // read through toolSettings on every send; saveSettings merges shallowly, so save the whole object
   hooks?: unknown; // { enabled, port, token }, read through hookSettings; save the whole object (bullet 2 writes it)
+  alerts?: unknown; // { level, snoozeUntil }, read through alertSettings; save the whole object
   connectors?: unknown; // { "<server in mcp.json or claude.ai <Name>>": { enabled, approval } }, read through connectorSettings / connectorsOff / approvalRules on every send; save the whole object
 }
 
@@ -51,6 +52,18 @@ export function hookSettings(s: Settings, defaultOn = true): HookSettings {
     enabled: typeof h.enabled === 'boolean' ? h.enabled : defaultOn,
     port: typeof h.port === 'number' && Number.isInteger(h.port) && h.port >= 1024 && h.port <= 65535 ? h.port : DEFAULT_HOOK_PORT,
     token: typeof h.token === 'string' && /^[0-9a-f]{64}$/i.test(h.token) ? h.token : undefined,
+  };
+}
+
+export const ALERT_LEVELS = ['all', 'needs-you', 'off'] as const;
+export type AlertLevel = (typeof ALERT_LEVELS)[number];
+
+// The file is hand-editable: a bad level means 'needs-you', and snoozeUntil is only ever a finite epoch-ms number > 0.
+export function alertSettings(s: Settings): { level: AlertLevel; snoozeUntil: number | undefined } {
+  const a: { level?: unknown; snoozeUntil?: unknown } = isPlain(s.alerts) ? s.alerts : {};
+  return {
+    level: (ALERT_LEVELS as readonly unknown[]).includes(a.level) ? (a.level as AlertLevel) : 'needs-you',
+    snoozeUntil: typeof a.snoozeUntil === 'number' && Number.isFinite(a.snoozeUntil) && a.snoozeUntil > 0 ? a.snoozeUntil : undefined,
   };
 }
 
