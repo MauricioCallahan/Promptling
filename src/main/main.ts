@@ -302,6 +302,15 @@ export async function setFollowSessions(on: unknown): Promise<HooksWrite | undef
   refreshTray();
   return r;
 }
+// Startup repair: puts missing or stale entries back (writes nothing when they are right). On Linux createTray throws in the
+// cloud, so e2e calls repairHooks() itself.
+export function repairHooks(): HooksWrite | 'off' {
+  if (!hookSettings(loadSettings()).enabled) return 'off';
+  const r = installOurHooks();
+  if (!r.ok) hooksProblem(r, true); // the setting stays on
+  else if (r.changed) logHooks('put the hooks back in Claude Code settings.json');
+  return r;
+}
 let followBusy = false;
 async function toggleFollowSessions(): Promise<void> {
   if (followBusy) return;
@@ -773,11 +782,30 @@ export function registerHotkey(accel: string): boolean {
   return ok;
 }
 
-// Only one pet at a time: a second launch focuses the first.
-if (!app.requestSingleInstanceLock()) {
+// Only one pet at a time: a second launch focuses the first. --remove-hooks is for the M3 uninstaller: it removes our hooks
+// and never opens a window (exit code 0); a running instance is told through the lock's additionalData to turn the setting off.
+const removeHooksOnly = process.argv.includes('--remove-hooks');
+if (removeHooksOnly) {
+  const r = removeHooks(claudeConfigDir());
+  logHooks(
+    r.ok
+      ? r.changed
+        ? 'removed the hooks (--remove-hooks)'
+        : 'no hooks to remove (--remove-hooks)'
+      : `--remove-hooks could not change Claude Code settings.json (${r.reason}${r.code ? ' ' + r.code : ''})`,
+  );
+}
+if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : undefined)) {
+  app.quit();
+} else if (removeHooksOnly) {
+  saveSettings({ hooks: { ...hookSettings(loadSettings()), enabled: false } });
   app.quit();
 } else {
-  app.on('second-instance', showWindow);
+  // The second instance already removed the entries; this turns the setting off and stops the listener.
+  app.on('second-instance', (_e, _argv, _cwd, data: unknown) => {
+    if (data && typeof data === 'object' && (data as { removeHooks?: unknown }).removeHooks === true) void setFollowSessions(false);
+    else showWindow();
+  });
   app.whenReady().then(() => {
     const claude = claudePath();
     if (!claude) console.log('Claude Code: not installed');
@@ -903,6 +931,7 @@ if (!app.requestSingleInstanceLock()) {
       },
       toggleFollowSessions: () => void toggleFollowSessions(),
     });
+    repairHooks(); // after createTray: its balloon needs the tray
     void applyHookSettings();
     // The claude.ai connectors, so they can be turned off before the first message (which would carry their tools).
     void readClaudeAiList().then(() => {

@@ -12,7 +12,7 @@ Task IDs follow `M3-<bullet>.<task>`. One commit per task. Run the reviewer agen
 
 - [ ] **M3-1.1 electron-builder.** Add electron-builder with an NSIS target, app id, product name and icon.
   _Done when:_ `npm run dist` produces an installer `.exe`.
-- [ ] **M3-1.2 Installer options.** Per-user install (no admin), Start menu shortcut, uninstaller that offers to keep or remove saved chats.
+- [ ] **M3-1.2 Installer options.** Per-user install (no admin), Start menu shortcut, uninstaller that offers to keep or remove saved chats. The uninstaller runs `Promptling.exe --remove-hooks` first, so Claude Code keeps no Promptling hooks (M2.8-2.4).
   _Done when:_ install and uninstall work on a clean user account.
 - [ ] **M3-1.3 Start with Windows.** A tray menu toggle using `app.setLoginItemSettings`, starting hidden in the tray.
   _Done when:_ after a reboot the pet is in the tray, and the toggle turns it off.
