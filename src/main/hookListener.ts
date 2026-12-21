@@ -3,7 +3,7 @@
 import http from 'node:http';
 import { checkHookRequest, MAX_HOOK_BODY, parseHookBody, type HookEvent } from './hookEvent';
 
-export type HookListenerStatus = { state: 'off' | 'listening' | 'busy' | 'failed'; port?: number; code?: string };
+export type HookListenerStatus = { state: 'off' | 'listening' | 'busy' | 'failed'; port?: number; code?: string; address?: string };
 export function hookStatusLine(s: HookListenerStatus, enabled: boolean): string | undefined {
   if (!enabled) return undefined;
   if (s.state === 'busy') return `Port ${s.port} is in use: change hooks.port`;
@@ -86,17 +86,25 @@ export function createHookListener(o: { onEvent: (e: HookEvent) => void; onStatu
       const s = http.createServer(handler);
       s.headersTimeout = 5000;
       s.requestTimeout = 5000;
-      s.once('error', (err: NodeJS.ErrnoException) => {
-        if (server === s) server = undefined;
-        wantPort = undefined;
-        setStatus(err.code === 'EADDRINUSE' ? { state: 'busy', port, code: 'EADDRINUSE' } : { state: 'failed', port, code: err.code });
+      const failed = (err: NodeJS.ErrnoException): void => {
+        if (server === s) {
+          server = undefined;
+          wantPort = undefined;
+        }
+        s.close();
+        setStatus(err.code === 'EADDRINUSE' ? { state: 'busy', port, code: 'EADDRINUSE' } : { state: 'failed', port, code: err.code ?? 'listen' });
         resolve();
-      });
+      };
+      s.once('error', failed);
       server = s;
       wantPort = port;
       s.listen(port, '127.0.0.1', () => {
+        // Once listening, a later error (e.g. EMFILE on accept) must neither crash main nor orphan the port: keep a
+        // permanent handler and leave the server running; Node keeps accepting once handles free up.
+        s.off('error', failed);
+        s.on('error', () => {});
         const a = s.address();
-        setStatus({ state: 'listening', port: typeof a === 'object' && a ? a.port : port });
+        setStatus({ state: 'listening', port: typeof a === 'object' && a ? a.port : port, address: typeof a === 'object' && a ? a.address : undefined });
         resolve();
       });
     });

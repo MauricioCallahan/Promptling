@@ -167,16 +167,55 @@ export type HooksWrite =
   | { ok: true; changed: boolean }
   | { ok: false; reason: 'unreadable' | 'unsupported' | 'write-failed'; code?: string };
 
+// Keeps the file's own indentation (2 spaces for a new file, as Claude Code writes it).
+function indentOf(original: string | undefined): string | number {
+  const m = original ? /\n([ \t]+)"/.exec(original) : null;
+  return m ? m[1] : 2;
+}
+// Antivirus or an editor can hold the file for a moment on Windows: retry those few codes briefly.
+const BUSY = new Set(['EPERM', 'EBUSY', 'EACCES']);
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+function retry<T>(fn: () => T): T {
+  for (let i = 0; ; i++) {
+    try {
+      return fn();
+    } catch (e) {
+      if (i >= 3 || !BUSY.has(codeOf(e, ''))) throw e;
+      sleepSync(50);
+    }
+  }
+}
+
+// original undefined = the file does not exist yet: then it is created only if it still doesn't exist (a link of the temp
+// file, which fails with EEXIST), so a settings.json Claude Code writes at the same moment is never overwritten.
 function writeAtomic(file: string, next: Obj, original: string | undefined, mode: number): HooksWrite {
   const bom = original?.charCodeAt(0) === 0xfeff;
-  let body = JSON.stringify(next, null, 2);
+  let body = JSON.stringify(next, null, indentOf(original));
   if (original?.includes('\r\n')) body = body.replace(/\n/g, '\r\n');
   const eol = original === undefined ? '\n' : /\r?\n$/.test(original) ? (original.includes('\r\n') ? '\r\n' : '\n') : '';
   const out = (bom ? '\uFEFF' : '') + body + eol;
   const tmp = path.join(path.dirname(file), `${SETTINGS_FILE}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`);
   try {
-    fs.writeFileSync(tmp, out, { flag: 'wx', mode });
-    fs.renameSync(tmp, file);
+    // Flushed to disk before the swap, so a power cut can't leave an empty settings.json behind the rename.
+    const fd = fs.openSync(tmp, 'wx', mode);
+    try {
+      fs.writeSync(fd, out);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    if (original === undefined) {
+      try {
+        fs.linkSync(tmp, file);
+      } catch (e) {
+        if (codeOf(e, '') === 'EEXIST') throw e;
+        // No hard links on this drive: create it exclusively instead (still never over an existing file).
+        fs.writeFileSync(file, out, { flag: 'wx', mode });
+      }
+      fs.rmSync(tmp, { force: true });
+    } else retry(() => fs.renameSync(tmp, file));
     return { ok: true, changed: true };
   } catch (e) {
     try {
@@ -192,7 +231,7 @@ function update(
   dir: string,
   change: (json: Obj) => Obj | undefined,
   skip: (json: Obj) => boolean,
-  createIfMissing: boolean,
+  createIfMissing: boolean | 'retried',
 ): HooksWrite {
   let r = readClaudeSettings(dir);
   if (r.kind === 'unreadable') return { ok: false, reason: 'unreadable', code: r.code };
@@ -205,7 +244,10 @@ function update(
     } catch (e) {
       return { ok: false, reason: 'write-failed', code: codeOf(e, 'write') };
     }
-    return writeAtomic(r.file, next, undefined, 0o600);
+    const made = writeAtomic(r.file, next, undefined, 0o600);
+    // Claude Code created the file between our read and our write: start over with its file (once).
+    if (!made.ok && made.code === 'EEXIST' && createIfMissing !== 'retried') return update(dir, change, skip, 'retried');
+    return made;
   }
   if (skip(r.json)) return { ok: true, changed: false };
   let next = change(r.json);

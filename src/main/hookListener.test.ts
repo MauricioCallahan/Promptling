@@ -85,6 +85,39 @@ test('a body over 64 KB is dropped', async () => {
   await l.close();
 });
 
+test('a chunked body that grows past 64 KB after the 204 is dropped, and the listener keeps answering', async () => {
+  const { l, events } = make();
+  const { port } = await l.apply({ enabled: true, port: 0, token: TOKEN });
+  const status = await new Promise<number | 'refused'>((resolve) => {
+    const req = http.request(
+      { host: '127.0.0.1', port, method: 'POST', path: '/hook', headers: { 'Content-Type': 'application/json', 'X-Promptling-Token': TOKEN, 'Transfer-Encoding': 'chunked' } },
+      (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      },
+    );
+    req.on('error', () => {});
+    const pad = 'x'.repeat(10 * 1024);
+    req.write('{"hook_event_name":"PreToolUse","session_id":"sess-1","pad":"');
+    for (let i = 0; i < 10; i++) req.write(pad);
+    req.end('"}');
+  });
+  assert.equal(status, 204);
+  await wait(50);
+  assert.equal(events.length, 0);
+  assert.equal(await post(port!), 204);
+  await until(() => events.length > 0);
+  assert.equal(events.length, 1);
+  await l.close();
+});
+
+test('it binds 127.0.0.1 only', async () => {
+  const { l } = make();
+  const s = await l.apply({ enabled: true, port: 0, token: TOKEN });
+  assert.equal(s.address, '127.0.0.1');
+  await l.close();
+});
+
 test('off when disabled or without a token', async () => {
   const { l } = make();
   const { port } = await l.apply({ enabled: true, port: 0, token: TOKEN });

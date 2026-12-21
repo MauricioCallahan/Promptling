@@ -93,7 +93,7 @@ Three layers, cheapest first:
 
 ### Installing into `~/.claude/settings.json` safely
 
-Opt-in only, off by default: `settings.json` gets `hooks: { enabled, port, token }` (read through a `hookSettings(s)` helper like `petSettings`).
+**On by default** (Mauricio, 2026-12-21; it was opt-in until then): the first launch adds the hooks and shows a balloon saying how to turn it off, and only `hooks.enabled: false` turns it off. The tray's turn-on still shows the consent dialog. e2e runs with `PROMPTLING_HOOKS_DEFAULT=off` (playwright.config.ts) so no spec touches the real `~/.claude`. `settings.json` gets `hooks: { enabled, port, token }` (read through a `hookSettings(s)` helper like `petSettings`).
 
 - **Where:** `%CLAUDE_CONFIG_DIR%\settings.json`, else `%USERPROFILE%\.claude\settings.json` (main.ts already resolves this for transcripts). User scope, so it covers every project.
 - **What:** for each of `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Notification` (matcher `permission_prompt`), `Stop`, `StopFailure`, `Interrupt`, `SessionEnd`, one matcher group holding one http hook:

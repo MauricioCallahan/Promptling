@@ -260,32 +260,46 @@ const hookListener = createHookListener({
     refreshTray();
   },
 });
+// On by default; e2e sets PROMPTLING_HOOKS_DEFAULT=off (playwright.config.ts) so no spec writes the real ~/.claude.
+const hooksDefaultOn = process.env.PROMPTLING_HOOKS_DEFAULT !== 'off';
+function hooksNow() {
+  return hookSettings(loadSettings(), hooksDefaultOn);
+}
 export function applyHookSettings(): Promise<HookListenerStatus> {
-  return hookListener.apply(hookSettings(loadSettings()));
+  return hookListener.apply(hooksNow());
 }
 export function hookStatus() {
   return { ...hookListener.status(), ...hookSeen };
 }
 
-// Turning on writes the hooks first and saves the setting only when that worked (a failed write saves nothing, not even a token).
+// Turning on writes the hooks first and saves the setting only when that worked (a failed write saves nothing, not even a
+// token). If the save then fails, the hooks are taken out again, so Claude Code's file and our setting never disagree.
 function installOurHooks(): HooksWrite {
-  const h = hookSettings(loadSettings());
+  const h = hooksNow();
   const token = h.token ?? newHookToken();
   const r = installHooks(claudeConfigDir(), h.port, token);
-  if (r.ok) saveSettings({ hooks: { enabled: true, port: h.port, token } });
+  if (!r.ok) return r;
+  if (!saveSettings({ hooks: { enabled: true, port: h.port, token } })) {
+    if (r.changed) removeHooks(claudeConfigDir());
+    return { ok: false, reason: 'write-failed', code: 'save' };
+  }
   return r;
 }
 function hooksProblem(r: Extract<HooksWrite, { ok: false }>, on: boolean): void {
   logHooks(`could not ${on ? 'add' : 'remove'} the hooks in Claude Code settings.json (${r.reason}${r.code ? ' ' + r.code : ''})`);
   notify(
     'Promptling',
-    !on
-      ? "Could not remove Promptling's hooks from your Claude Code settings.json; remove them by hand"
-      : r.reason === 'write-failed'
-        ? 'Could not write your Claude Code settings.json'
-        : 'Promptling could not read your Claude Code settings.json, so it did not change it',
+    r.code === 'save'
+      ? 'Could not save the Follow Claude Code sessions setting, so nothing was changed'
+      : !on
+        ? "Could not remove Promptling's hooks from your Claude Code settings.json; remove them by hand"
+        : r.reason === 'write-failed'
+          ? 'Could not write your Claude Code settings.json'
+          : 'Promptling could not read your Claude Code settings.json, so it did not change it',
   );
 }
+// Bumped by every turn-off, so a "Turn on" answered after an uninstaller's --remove-hooks arrived does nothing.
+let followEpoch = 0;
 // No dialog here: e2e calls it. The tray's toggleFollowSessions() asks first.
 export async function setFollowSessions(on: unknown): Promise<HooksWrite | undefined> {
   if (typeof on !== 'boolean') return undefined;
@@ -294,36 +308,50 @@ export async function setFollowSessions(on: unknown): Promise<HooksWrite | undef
     r = installOurHooks();
     if (!r.ok) hooksProblem(r, true);
   } else {
+    followEpoch++;
+    const h = hooksNow();
     r = removeHooks(claudeConfigDir());
-    saveSettings({ hooks: { ...hookSettings(loadSettings()), enabled: false } });
+    if (!saveSettings({ hooks: { ...h, enabled: false } })) {
+      // Still on in our settings: put the hooks back, or the next start's repair would re-add them without a word.
+      if (r.ok && r.changed && h.token) installHooks(claudeConfigDir(), h.port, h.token);
+      r = { ok: false, reason: 'write-failed', code: 'save' };
+    }
     if (!r.ok) hooksProblem(r, false);
   }
   await applyHookSettings();
   refreshTray();
   return r;
 }
-// Startup repair: puts missing or stale entries back (writes nothing when they are right). On Linux createTray throws in the
-// cloud, so e2e calls repairHooks() itself.
+// Startup: puts missing or stale entries back (writes nothing when they are right). On a first run (no hooks setting yet)
+// this is what turns the default on, and a balloon says so once.
 export function repairHooks(): HooksWrite | 'off' {
-  if (!hookSettings(loadSettings()).enabled) return 'off';
+  if (!hooksNow().enabled) return 'off';
+  const firstRun = loadSettings().hooks === undefined;
   const r = installOurHooks();
-  if (!r.ok) hooksProblem(r, true); // the setting stays on
-  else if (r.changed) logHooks('put the hooks back in Claude Code settings.json');
+  if (!r.ok) hooksProblem(r, true); // the setting stays as it was
+  else if (firstRun) {
+    logHooks('following Claude Code sessions (on by default): added the hooks to Claude Code settings.json');
+    notify('Promptling', 'Promptling now follows your Claude Code sessions. Untick "Follow Claude Code sessions" in the tray to turn it off.');
+  } else if (r.changed) logHooks('put the hooks back in Claude Code settings.json');
   return r;
 }
 let followBusy = false;
 async function toggleFollowSessions(): Promise<void> {
-  if (followBusy) return;
+  if (followBusy) {
+    refreshTray(); // Electron already flipped the tick: put it back
+    return;
+  }
   followBusy = true;
   try {
-    const h = hookSettings(loadSettings());
+    const h = hooksNow();
     if (h.enabled) {
       await setFollowSessions(false);
       return;
     }
+    const epoch = followEpoch;
     const { message, detail } = consentText(h.port, path.join(claudeConfigDir(), 'settings.json'));
     const { response } = await dialog.showMessageBox({ type: 'question', buttons: ['Turn on', 'Cancel'], defaultId: 0, cancelId: 1, title: 'Follow Claude Code sessions', message, detail });
-    if (response === 0) await setFollowSessions(true);
+    if (response === 0 && epoch === followEpoch) await setFollowSessions(true);
   } finally {
     followBusy = false;
     refreshTray();
@@ -798,7 +826,7 @@ if (removeHooksOnly) {
 if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : undefined)) {
   app.quit();
 } else if (removeHooksOnly) {
-  saveSettings({ hooks: { ...hookSettings(loadSettings()), enabled: false } });
+  saveSettings({ hooks: { ...hooksNow(), enabled: false } });
   app.quit();
 } else {
   // The second instance already removed the entries; this turns the setting off and stops the listener.
@@ -903,6 +931,9 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
     win?.webContents.on('did-finish-load', pushToolsState);
     win?.webContents.once('did-finish-load', () => win && createPet(win, shownPet, petSetting.enabled, (p) => void installPetFromZip(p), (phase) => compact && dragBox(phase)));
     initPicker({ list: pickerItems, choose: choosePetById, done: keepChosenPet, closed: dropPetPreview, install: () => void installPetDialog(), drop: (p) => void installPetFromZip(p) });
+    // Before the tray, so a tray that fails to load can't leave the listener off; notify() keeps a balloon until the tray exists.
+    repairHooks();
+    void applyHookSettings();
     createTray({
       toggle: toggleWindow,
       isVisible: () => !!win?.isVisible(),
@@ -926,13 +957,11 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
       toolsMenu: () => toolsMenu(toolsMenuState()),
       onToolsAction,
       followSessions: () => {
-        const on = hookSettings(loadSettings()).enabled;
+        const on = hooksNow().enabled;
         return { on, line: hookStatusLine(hookListener.status(), on) };
       },
       toggleFollowSessions: () => void toggleFollowSessions(),
     });
-    repairHooks(); // after createTray: its balloon needs the tray
-    void applyHookSettings();
     // The claude.ai connectors, so they can be turned off before the first message (which would carry their tools).
     void readClaudeAiList().then(() => {
       refreshTray();

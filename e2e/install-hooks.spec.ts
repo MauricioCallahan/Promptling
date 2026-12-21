@@ -70,7 +70,7 @@ test.beforeAll(async () => {
   fs.mkdirSync(claudeDir);
   fs.writeFileSync(claudeFile(), ORIGINAL);
   fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { compact: false }, hooks: { port } }));
-  real = path.join(os.homedir(), '.claude', 'settings.json');
+  real = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'settings.json'); // where the runner's own Claude Code looks
   realBefore = fs.existsSync(real) ? { size: stat(real).size, mtimeMs: stat(real).mtimeMs } : undefined;
   env = { ...process.env, PROMPTLING_BRIDGE: 'fake', CLAUDE_CONFIG_DIR: claudeDir };
   delete env.ELECTRON_RUN_AS_NODE;
@@ -165,4 +165,25 @@ test('--remove-hooks with Promptling closed', async () => {
   expect(log).toContain('hooks removed the hooks (--remove-hooks)');
   expect(log).not.toContain('echo mine');
   expect(log).not.toContain(token);
+});
+
+test('on by default: a first launch with no enabled setting adds the hooks and listens', async () => {
+  // Every other spec runs with PROMPTLING_HOOKS_DEFAULT=off (playwright.config.ts); this one turns the real default back on.
+  fs.writeFileSync(claudeFile(), ORIGINAL);
+  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { compact: false }, hooks: { port } }));
+  const before = env;
+  env = { ...env };
+  delete env.PROMPTLING_HOOKS_DEFAULT;
+  try {
+    await launch();
+    // Linux CI: the tray can fail to load, but the hooks are set up before it.
+    await expect.poll(() => mine()?.enabled).toBe(true);
+    expectOurHooks();
+    await expect.poll(async () => (await status()).state).toBe('listening');
+    expect(fs.readFileSync(claudeFile() + '.promptling-backup', 'utf8')).toBe(ORIGINAL);
+  } finally {
+    await app?.close().catch(() => undefined);
+    app = undefined;
+    env = before;
+  }
 });

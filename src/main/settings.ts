@@ -42,12 +42,13 @@ export function uiSettings(s: Settings): { compact: boolean } {
 export const DEFAULT_HOOK_PORT = 47811;
 export type HookSettings = { enabled: boolean; port: number; token: string | undefined };
 
-// The file is hand-editable: the hooks listener is off unless enabled is a real true, a bad port falls back to the default,
-// and a token is only ever read here, never invented (no valid token means no listener).
-export function hookSettings(s: Settings): HookSettings {
+// The file is hand-editable. Following Claude Code sessions is on by default (Mauricio, 2026-12-21): only a real false
+// turns it off, and a missing or bad value means defaultOn (e2e passes false, see playwright.config.ts). A bad port falls
+// back to the default, and a token is only ever read here, never invented (no valid token means no listener).
+export function hookSettings(s: Settings, defaultOn = true): HookSettings {
   const h: { enabled?: unknown; port?: unknown; token?: unknown } = isPlain(s.hooks) ? s.hooks : {};
   return {
-    enabled: h.enabled === true,
+    enabled: typeof h.enabled === 'boolean' ? h.enabled : defaultOn,
     port: typeof h.port === 'number' && Number.isInteger(h.port) && h.port >= 1024 && h.port <= 65535 ? h.port : DEFAULT_HOOK_PORT,
     token: typeof h.token === 'string' && /^[0-9a-f]{64}$/i.test(h.token) ? h.token : undefined,
   };
@@ -148,13 +149,16 @@ export function loadSettings(): Settings {
 
 // Merge so keys added later (e.g. the hotkey) are not overwritten.
 // Write to a temp file, then rename over the real one, so a crash can't leave half a file.
-export function saveSettings(patch: Settings): void {
+// Returns false when the save failed: most callers ignore it (a lost window position is harmless), the hooks setting
+// checks it because it must match what is in Claude Code's settings.json.
+export function saveSettings(patch: Settings): boolean {
   try {
     fs.mkdirSync(app.getPath('userData'), { recursive: true });
     const tmp = file() + '.tmp';
     fs.writeFileSync(tmp, JSON.stringify({ ...loadSettings(), ...patch }, null, 2));
     fs.renameSync(tmp, file());
+    return true;
   } catch {
-    // shortcut: save errors are silent (a lost window position is harmless), revisit when settings hold anything the user must not lose
+    return false;
   }
 }
