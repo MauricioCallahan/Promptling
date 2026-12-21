@@ -7,6 +7,8 @@ export const REAL_MODELS = ['haiku', 'sonnet', 'opus'];
 // Following Claude Code sessions is on by default in the app; every e2e launch inherits this so no spec writes hooks into
 // the runner's real ~/.claude (install-hooks.spec.ts turns it back on in a temp CLAUDE_CONFIG_DIR to test the default).
 process.env.PROMPTLING_HOOKS_DEFAULT = 'off';
+// Alert toasts are recorded in alertStatus() instead of shown, so no spec pops a real notification.
+process.env.PROMPTLING_TOASTS = 'off';
 
 export default defineConfig({
   testDir: 'e2e',
