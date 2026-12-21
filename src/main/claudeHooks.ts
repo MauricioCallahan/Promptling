@@ -1,6 +1,11 @@
-// Merges Promptling's http hooks into Claude Code's settings.json object.
-// Electron-free and pure: every function returns a new object and never
-// mutates its input. Only Promptling-tagged http hooks are ever touched.
+// Merges Promptling's http hooks into Claude Code's settings.json object and
+// writes it safely. Electron-free. The merge functions are pure: they return a
+// new object and never mutate their input. Only Promptling-tagged http hooks
+// are ever touched, and file contents are never logged or returned.
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { HOOK_EVENTS } from './hookEvent';
 
@@ -106,4 +111,135 @@ export function hasPromptlingHooks(json: unknown, port: number, token: string): 
     if (!isOurs && found > 0) return false;
   }
   return (HOOK_EVENTS as readonly string[]).every((ev) => ev in (json.hooks as Obj));
+}
+
+export const SETTINGS_FILE = 'settings.json';
+export const BACKUP_SUFFIX = '.promptling-backup';
+
+export function claudeConfigDir(env: NodeJS.ProcessEnv = process.env, home: string = os.homedir()): string {
+  return env.CLAUDE_CONFIG_DIR || path.join(home, '.claude');
+}
+
+export type ClaudeSettingsRead =
+  | { kind: 'missing'; file: string }
+  | { kind: 'ok'; file: string; text: string; json: Obj }
+  | { kind: 'unreadable'; code: string };
+
+const codeOf = (e: unknown, fallback: string): string => {
+  const c = (e as { code?: unknown } | null)?.code;
+  return typeof c === 'string' ? c : fallback;
+};
+
+export function readClaudeSettings(dir: string): ClaudeSettingsRead {
+  let file = path.join(dir, SETTINGS_FILE);
+  try {
+    file = fs.realpathSync(file);
+  } catch (e) {
+    if (codeOf(e, '') === 'ENOENT') return { kind: 'missing', file };
+    return { kind: 'unreadable', code: codeOf(e, 'read') };
+  }
+  let text: string;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    return { kind: 'unreadable', code: codeOf(e, 'read') };
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(text.charCodeAt(0) === 0xfeff ? text.slice(1) : text);
+  } catch {
+    return { kind: 'unreadable', code: 'parse' };
+  }
+  if (!isPlain(json)) return { kind: 'unreadable', code: 'not-object' };
+  return { kind: 'ok', file, text, json };
+}
+
+export type HooksWrite =
+  | { ok: true; changed: boolean }
+  | { ok: false; reason: 'unreadable' | 'unsupported' | 'write-failed'; code?: string };
+
+function writeAtomic(file: string, next: Obj, original: string | undefined, mode: number): HooksWrite {
+  const bom = original?.charCodeAt(0) === 0xfeff;
+  let body = JSON.stringify(next, null, 2);
+  if (original?.includes('\r\n')) body = body.replace(/\n/g, '\r\n');
+  const eol = original === undefined ? '\n' : /\r?\n$/.test(original) ? (original.includes('\r\n') ? '\r\n' : '\n') : '';
+  const out = (bom ? '\uFEFF' : '') + body + eol;
+  const tmp = path.join(path.dirname(file), `${SETTINGS_FILE}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`);
+  try {
+    fs.writeFileSync(tmp, out, { flag: 'wx', mode });
+    fs.renameSync(tmp, file);
+    return { ok: true, changed: true };
+  } catch (e) {
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {
+      /* ignore */
+    }
+    return { ok: false, reason: 'write-failed', code: codeOf(e, 'write') };
+  }
+}
+
+function update(
+  dir: string,
+  change: (json: Obj) => Obj | undefined,
+  skip: (json: Obj) => boolean,
+  createIfMissing: boolean,
+): HooksWrite {
+  let r = readClaudeSettings(dir);
+  if (r.kind === 'unreadable') return { ok: false, reason: 'unreadable', code: r.code };
+  if (r.kind === 'missing') {
+    if (!createIfMissing) return { ok: true, changed: false };
+    const next = change({});
+    if (!next) return { ok: false, reason: 'unsupported' };
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+    } catch (e) {
+      return { ok: false, reason: 'write-failed', code: codeOf(e, 'write') };
+    }
+    return writeAtomic(r.file, next, undefined, 0o600);
+  }
+  if (skip(r.json)) return { ok: true, changed: false };
+  let next = change(r.json);
+  if (!next) return { ok: false, reason: 'unsupported' };
+  try {
+    fs.copyFileSync(r.file, r.file + BACKUP_SUFFIX, fs.constants.COPYFILE_EXCL);
+  } catch (e) {
+    if (codeOf(e, '') !== 'EEXIST') return { ok: false, reason: 'write-failed', code: codeOf(e, 'backup') };
+  }
+  const first = r;
+  const again = readClaudeSettings(dir);
+  if (again.kind === 'unreadable') return { ok: false, reason: 'unreadable', code: again.code };
+  if (again.kind === 'missing') return { ok: false, reason: 'write-failed', code: 'ENOENT' };
+  if (again.text !== first.text) {
+    r = again;
+    if (skip(r.json)) return { ok: true, changed: false };
+    next = change(r.json);
+    if (!next) return { ok: false, reason: 'unsupported' };
+  }
+  let mode = 0o600;
+  try {
+    mode = fs.statSync(r.file).mode & 0o777 || 0o600;
+  } catch {
+    /* keep default */
+  }
+  return writeAtomic(r.file, next, r.text, mode);
+}
+
+function hasAnyPromptlingHook(json: Obj): boolean {
+  if (!isPlain(json.hooks)) return false;
+  for (const groups of Object.values(json.hooks)) {
+    if (!Array.isArray(groups)) continue;
+    for (const g of groups) {
+      if (isPlain(g) && Array.isArray(g.hooks) && g.hooks.some(isPromptlingHook)) return true;
+    }
+  }
+  return false;
+}
+
+export function installHooks(dir: string, port: number, token: string): HooksWrite {
+  return update(dir, (j) => withPromptlingHooks(j, port, token), (j) => hasPromptlingHooks(j, port, token), true);
+}
+
+export function removeHooks(dir: string): HooksWrite {
+  return update(dir, (j) => withoutPromptlingHooks(j), (j) => !hasAnyPromptlingHook(j), false);
 }
