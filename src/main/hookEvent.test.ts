@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { checkHookRequest, parseHookBody, parseHookRequest, MAX_HOOK_BODY } from './hookEvent';
+import { checkHookRequest, parseHookBody, parseHookRequest, hookState, MAX_HOOK_BODY } from './hookEvent';
 
 // NOTE: the fixtures are hand-written in the documented shapes; replace them
 // with bodies recorded in M2.8-1.1. Read from the src path (not copied to dist).
@@ -108,4 +108,31 @@ test('odd cwd, notification and error values are left out', () => {
   const mk = (o: object) => JSON.stringify({ hook_event_name: 'Stop', session_id: 's1', ...o });
   const r = parseHookBody(mk({ cwd: 'x'.repeat(1025), notification_type: 'Bad Value', error: 7 }));
   assert.deepEqual(r, { event: 'Stop', session: 's1' });
+});
+
+test('hookState maps every event to a pet state', () => {
+  const s = (event: string, notification?: string) =>
+    hookState({ event: event as never, ...(notification ? { notification } : {}) });
+  assert.equal(s('UserPromptSubmit'), 'thinking');
+  assert.equal(s('PreToolUse'), 'working');
+  assert.equal(s('PostToolUse'), 'thinking');
+  assert.equal(s('PostToolUseFailure'), 'thinking');
+  assert.equal(s('Stop'), 'replied');
+  assert.equal(s('StopFailure'), 'error');
+  assert.equal(s('Interrupt'), 'idle');
+  assert.equal(s('SessionEnd'), 'ended');
+  assert.equal(s('SomethingElse'), undefined);
+});
+
+test('hookState: only a permission_prompt Notification waits', () => {
+  assert.equal(hookState({ event: 'Notification', notification: 'permission_prompt' }), 'waiting');
+  assert.equal(hookState({ event: 'Notification', notification: 'idle_prompt' }), undefined);
+  assert.equal(hookState({ event: 'Notification' }), undefined);
+});
+
+test('hookState on the parsed fixtures', () => {
+  const st = (n: string) => hookState(parseHookBody(fixture(n))!);
+  assert.equal(st('notification-permission'), 'waiting');
+  assert.equal(st('stop-failure'), 'error');
+  assert.equal(st('pre-tool-use'), 'working');
 });

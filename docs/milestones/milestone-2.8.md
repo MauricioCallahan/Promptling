@@ -167,7 +167,7 @@ Turns the hook events from bullets 1 and 2 into pet rows through a pure merge wi
 
 Plan: docs/milestones/m2.8/bullet-3-pet-reacts.md
 
-- [ ] **M2.8-3.1 Event to state.** In `hookEvent.ts`, `hookState(e)` returns the outside state from the table, `'ended'` for `SessionEnd`, or `undefined` for ignored events (`idle_prompt` included). Unit tested.
+- [x] **M2.8-3.1 Event to state.** In `hookEvent.ts`, `hookState(e)` returns the outside state from the table, `'ended'` for `SessionEnd`, or `undefined` for ignored events (`idle_prompt` included). Unit tested.
   _Done when:_ every row of the table has a test, including `idle_prompt` and a `Notification` with no type giving `undefined`.
 - [ ] **M2.8-3.2 Sessions and merge.** Electron-free `src/main/outside.ts`: `createOutside({ now, settleMs, expireMs })` keeps session to `{ state, at, folder }`, settles `replied`/`error` to idle, drops expired sessions, and gives `current()` by the priority order; `pickShown(own, outside)` gives the row to play. Wired in main next to `mood`, so `playRow` gets `STATE_ROW[pickShown(...)]`, replayed when the in-app chat goes idle; turning following off clears the sessions; exported `outsideStatus()` for e2e. Unit tested with a fake clock.
   _Done when:_ tests cover two sessions (waiting wins), a session that never sends `Stop` (expires), a `Stop` that settles, an in-app reply that hides an outside `working` until it ends, and `folderName` of Windows and POSIX paths.
