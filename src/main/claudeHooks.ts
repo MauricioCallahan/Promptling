@@ -243,3 +243,20 @@ export function installHooks(dir: string, port: number, token: string): HooksWri
 export function removeHooks(dir: string): HooksWrite {
   return update(dir, (j) => withoutPromptlingHooks(j), (j) => !hasAnyPromptlingHook(j), false);
 }
+
+export const newHookToken = (): string => randomBytes(32).toString('hex');
+
+// The text of the consent dialog. It takes no token: the token is never shown.
+export function consentText(port: number, file: string): { message: string; detail: string } {
+  return {
+    message: 'Follow your Claude Code sessions?',
+    detail: [
+      `Promptling will add one hook for each of these events to ${file}:`,
+      HOOK_EVENTS.join(', '),
+      `The URL is http://127.0.0.1:${port}/hook`,
+      'Claude Code will send each event to Promptling on this PC only. Promptling reads the event name, session id and folder, and drops the rest, including your prompt; nothing is stored or sent anywhere else.',
+      'A backup is kept as settings.json.promptling-backup.',
+      'Turn this off to remove them.',
+    ].join('\n\n'),
+  };
+}

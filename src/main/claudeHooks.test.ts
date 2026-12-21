@@ -4,9 +4,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { HOOK_EVENTS } from './hookEvent';
+import { hookSettings } from './settings';
 import {
   NOTIFICATION_MATCHER,
   claudeConfigDir,
+  consentText,
+  newHookToken,
   installHooks,
   readClaudeSettings,
   removeHooks,
@@ -276,4 +279,22 @@ test('results never carry the file content', () => {
   } finally {
     rm(d);
   }
+});
+
+test('newHookToken is 64 hex, differs per call and passes hookSettings', () => {
+  const t = newHookToken();
+  assert.match(t, /^[0-9a-f]{64}$/);
+  assert.notEqual(t, newHookToken());
+  assert.equal(hookSettings({ hooks: { enabled: true, token: t } }).token, t);
+});
+
+test('consentText names the file, URL, all events and the prompt, never a token', () => {
+  const f = path.join('x', 'settings.json');
+  const { message, detail } = consentText(47811, f);
+  assert.ok(message.length > 0);
+  assert.ok(detail.includes(f));
+  assert.ok(detail.includes('http://127.0.0.1:47811/hook'));
+  for (const e of HOOK_EVENTS) assert.ok(detail.includes(e), e);
+  assert.ok(detail.includes('prompt'));
+  assert.ok(!/[0-9a-f]{64}/i.test(message + detail));
 });

@@ -17,6 +17,8 @@ export interface TrayActions {
   refreshPets(): void;
   toolsMenu(): ToolsMenuItem[];
   onToolsAction(id: string): void;
+  followSessions(): { on: boolean; line?: string };
+  toggleFollowSessions(): void;
 }
 
 // Module-level so the Tray is not garbage-collected (the icon would vanish).
@@ -34,6 +36,7 @@ const toTemplate = (items: ToolsMenuItem[]): Electron.MenuItemConstructorOptions
 // Rebuild whenever state the menu shows changes (window visibility, chat list).
 export function refreshTray(): void {
   const chats = actions.recent();
+  const follow = actions.followSessions();
   // Hidden while a reply is running: the tooltip is the only sign that something is happening.
   tray?.setToolTip(actions.isThinking() && !actions.isVisible() ? 'Chats: thinking…' : 'Chats');
   tray?.setContextMenu(
@@ -61,6 +64,8 @@ export function refreshTray(): void {
         ],
       },
       { label: 'Tools and connectors', submenu: toTemplate(actions.toolsMenu()) },
+      { label: 'Follow Claude Code sessions', type: 'checkbox', checked: follow.on, click: actions.toggleFollowSessions },
+      ...(follow.line ? [{ label: follow.line, enabled: false }] : []),
       { type: 'separator' },
       { label: 'Quit', click: () => app.quit() },
     ]),

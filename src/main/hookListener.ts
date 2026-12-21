@@ -4,6 +4,12 @@ import http from 'node:http';
 import { checkHookRequest, MAX_HOOK_BODY, parseHookBody, type HookEvent } from './hookEvent';
 
 export type HookListenerStatus = { state: 'off' | 'listening' | 'busy' | 'failed'; port?: number; code?: string };
+export function hookStatusLine(s: HookListenerStatus, enabled: boolean): string | undefined {
+  if (!enabled) return undefined;
+  if (s.state === 'busy') return `Port ${s.port} is in use: change hooks.port`;
+  if (s.state === 'failed') return `Could not listen on port ${s.port}`;
+  return undefined;
+}
 export type HookListenerSettings = { enabled: boolean; port: number; token: string | undefined };
 
 export function createHookListener(o: { onEvent: (e: HookEvent) => void; onStatus?: (s: HookListenerStatus) => void }) {
