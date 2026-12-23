@@ -42,7 +42,7 @@ const MAX_MESSAGE_LENGTH = 10_000;
 // around it for the shadow (the top margin is also the gap under the pet). The renderer owns the mode, main the bounds.
 const FULL = { width: 360, height: 480 }; // the full box; settings.x/y is its top-left in both modes
 const MARGIN = 12;
-const BAR_HEIGHT = 52; // the compose bar; the collapsed pill sits at the bottom of the same window
+const BAR_HEIGHT = 52; // the chat box's input bar; the collapsed pill sits at the bottom of the same window
 const COMPACT_WIDTH = FULL.width + 2 * MARGIN;
 let compact = false; // read once at startup, like the hotkey
 let mode: Mode = 'collapsed'; // from the renderer's last box:fit

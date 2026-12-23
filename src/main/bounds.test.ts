@@ -97,15 +97,14 @@ test('an anchor left on an unplugged monitor moves onto the nearest screen', () 
 test('drawnTop: 24 for the pill, 20 for the stage pill, 12 for the others, 0 with compact off', () => {
   assert.equal(drawnTop('collapsed', true), 24);
   assert.equal(drawnTop('working', true), 20);
-  assert.equal(drawnTop('compose', true), 12);
   assert.equal(drawnTop('chat', true), 12);
-  for (const m of ['collapsed', 'working', 'compose', 'chat']) assert.equal(drawnTop(m, false), 0);
+  for (const m of ['collapsed', 'working', 'chat']) assert.equal(drawnTop(m, false), 0);
 });
 test('maxDrawnHeight: finished 220, chat and chats 400, the rest one bar', () => {
   assert.equal(maxDrawnHeight('finished'), 220);
   assert.equal(maxDrawnHeight('chat'), 400);
   assert.equal(maxDrawnHeight('chats'), 400);
-  for (const m of ['collapsed', 'working', 'compose', 'nope']) assert.equal(maxDrawnHeight(m), 52);
+  for (const m of ['collapsed', 'working', 'nope']) assert.equal(maxDrawnHeight(m), 52);
 });
 test('the pet bottom stands on the drawn top', () => {
   assert.deepEqual(petPosition({ x: 500, y: 300, ...size }, pet, main, 20), { x: 632, y: 216 });

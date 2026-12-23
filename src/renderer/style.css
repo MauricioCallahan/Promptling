@@ -69,7 +69,6 @@ form button { padding: 0 12px; cursor: pointer; }
   --pill-h: 40px;
   --stage-h: 44px; /* the working stage pill stays taller than the collapsed pill */
   --bar-w: 360px;
-  --compose-w: 270px; /* the New chat / Reply bar; the card, View chat and the list stay --bar-w */
   --bar-h: 52px;
   --surface: #fff;
   /* The v2 Clay swatches (Figma ChatBars v2), named so themes (#34) can swap them. Only the stage pill uses them so far. */
@@ -86,7 +85,6 @@ body[data-mode] { background: transparent; border: 0; }
 body[data-mode] #box { position: absolute; inset: var(--margin); height: auto; }
 body[data-mode] header { display: none; }
 body[data-mode="collapsed"] :is(#messages, #chats, #thinking, #approval),
-body[data-mode="compose"] :is(#messages, #chats, #thinking, #approval),
 body[data-mode="working"] :is(#messages, #chats, #thinking, #approval),
 body[data-mode="finished"] :is(#messages, #chats, #thinking, #approval) { display: none; }
 /* One element is both the pill and the input bar; it sits at the bottom center, so it grows sideways and upward. */
@@ -103,7 +101,7 @@ body[data-mode="collapsed"] #box:has(#view-chats:hover, #view-chats:focus-visibl
 .pill svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pill .divider { width: 1px; height: 20px; background: #ddd; }
 /* The input bar keeps its full width inside the pill, centered, so growing the pill reveals it from the middle. */
-body[data-mode] #form { position: absolute; left: 50%; bottom: 0; width: var(--compose-w); height: var(--bar-h); transform: translateX(-50%); box-sizing: border-box; padding: 0 10px; border-top: 0; align-items: center; }
+body[data-mode] #form { position: absolute; left: 50%; bottom: 0; width: var(--bar-w); height: var(--bar-h); transform: translateX(-50%); box-sizing: border-box; padding: 0 10px; border-top: 0; align-items: center; }
 body[data-mode] #plus { display: grid; }
 #plus { flex: none; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: #333; font-size: 22px; line-height: 1; cursor: pointer; }
 #plus:hover { background: #f0f0f0; }
@@ -121,8 +119,6 @@ body[data-mode] #send .label { position: absolute; width: 1px; height: 1px; over
 :root { --morph: 250ms; --ease: cubic-bezier(0.2, 0, 0, 1); }
 body[data-mode] #bar { transition: width var(--morph) var(--ease), height var(--morph) var(--ease), border-radius var(--morph) var(--ease); }
 body[data-mode]:not([data-mode="collapsed"]) #bar { width: var(--bar-w); height: var(--bar-h); border-radius: calc(var(--bar-h) / 2); }
-body[data-mode="compose"]:not([data-mode="collapsed"]) #bar { width: var(--compose-w); }
-body[data-mode="chat"] #form { width: var(--bar-w); }
 body[data-mode] .pill, body[data-mode] #form, body[data-mode] #stage, body[data-mode] #card { transition: opacity 150ms linear 100ms, visibility 0s 100ms; }
 body[data-mode="collapsed"] #form,
 body[data-mode="working"] #form,
@@ -242,8 +238,7 @@ body[data-mode="chats"] #chat-list li.empty { display: flex; flex-direction: col
 body[data-mode="chats"] #chat-list li.empty .start { height: 32px; padding: 0 15px; border: 0; border-radius: 16px; background: var(--clay-accent); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
 
 /* v2 Clay (M2.7-5.4): the bar, messages and View chat box. Every rule is under body[data-mode], so ui.compact off is unchanged. */
-body[data-mode]:is([data-mode="compose"], [data-mode="chat"]) #bar { background: var(--clay-surface); }
-body[data-mode="compose"] #bar { box-shadow: 0 8px 24px rgb(0 0 0 / 10%), 0 0 0 1px var(--clay-line); }
+body[data-mode="chat"] #bar { background: var(--clay-surface); }
 body[data-mode] #input { color: var(--clay-ink); font-size: 14px; }
 body[data-mode] #input::placeholder { color: var(--clay-muted); }
 body[data-mode] #plus { color: var(--clay-muted); }

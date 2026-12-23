@@ -1,7 +1,7 @@
-export type Mode = 'collapsed' | 'compose' | 'working' | 'finished' | 'chat' | 'chats';
+export type Mode = 'collapsed' | 'working' | 'finished' | 'chat' | 'chats';
 
-// View chat opens in 225ms from the pill or the card (the Figma prototype), and so does the stage pill turning into
-// the card; every other morph takes 250ms, including the pill growing into All chats (the same speed as New chat).
+// The chat box opens in 225ms from the pill or the card (the Figma prototype), and so does the stage pill turning into
+// the card; every other morph takes 250ms, including the pill growing into All chats (like every other morph).
 export function morphMs(from: Mode, to: Mode): 225 | 250 {
   return ((from === 'collapsed' || from === 'finished') && to === 'chat') || (from === 'working' && to === 'finished') ? 225 : 250;
 }
