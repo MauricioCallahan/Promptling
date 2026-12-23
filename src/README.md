@@ -101,7 +101,7 @@ Each page gets only the calls it needs, never `ipcRenderer` itself. `preload.ts`
 
 ## `renderer/`: the pages
 
-`renderer.ts` only wires the chat box to the DOM. The logic lives in small pure modules, each with a test next to it:
+`renderer.ts` only wires the chat box to the DOM. In compact mode (`ui.compact`) the box is in one of five modes: `collapsed` (the pill), `chat` (the chat box, which starts as an empty chat with suggestions), `working` (the stage pill), `finished` (the reply card) and `chats` (All chats). The logic lives in small pure modules, each with a test next to it:
 
 | File | What it does |
 |---|---|
@@ -109,6 +109,7 @@ Each page gets only the calls it needs, never `ipcRenderer` itself. `preload.ts`
 | `codeBlocks.ts` | Adds the Copy button to code blocks. |
 | `scroll.ts` | Decides whether to keep following a growing reply. |
 | `toolLabel.ts` | The text of a tool activity line and of the approval card. |
+| `suggestions.ts` | The starter prompts in an empty chat. |
 | `sprite.ts` | Steps through a sprite sheet row frame by frame. |
 
 `pet.ts` and `picker.ts` drive the pet and picker pages. The `.html` and `.css` files sit next to them.

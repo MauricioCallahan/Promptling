@@ -59,7 +59,7 @@ Settings live in `%APPDATA%\Promptling\settings.json`, which you can edit by han
 | Setting | Default | What it does |
 |---|---|---|
 | `hotkey` | `"CommandOrControl+,"` | The shortcut that shows and hides the chat box, as an [Electron accelerator](https://www.electronjs.org/docs/latest/api/accelerator) (e.g. `"Alt+Space"`). Promptling claims it while it runs, so apps that use **Ctrl+,** for their own settings (for example VS Code) lose it; pick another key if that gets in the way. |
-| `ui.compact` | `true` | The chat box opens as a small bar under the pet and grows into the chat as you talk. Set `"ui": { "compact": false }` for the full-size box. |
+| `ui.compact` | `true` | Promptling waits as a small pill under the pet. **New chat** on it opens the chat box with a few starter suggestions, and replies stream there; close the box while Claude works and it shrinks to a pill that names what Claude is doing, then shows the reply on a card. Set `"ui": { "compact": false }` for the full-size box. |
 | `model` | `"sonnet"` | The Claude Code model alias or full model id. |
 | `pet.enabled` / `pet.id` | `true` / `"pip"` | Show the pet, and which one. Usually set from **Pet → Choose pet…**. |
 | `tools.webSearch` / `tools.webFetch` | `true` | Let Claude search and read the web. The **Tools and connectors** tray menu writes these. |
