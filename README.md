@@ -18,7 +18,7 @@ Promptling is a front end for Claude Code. It runs Claude Code in the background
 
 ## Getting started
 
-A downloadable installer is in the works. For now, run Promptling from source:
+A Microsoft Store version is in the works. For now, run Promptling from source:
 
 ```
 git clone https://github.com/MauricioCallahan/Promptling.git
@@ -68,7 +68,7 @@ Settings live in `%APPDATA%\Promptling\settings.json`, which you can edit by han
 
 ## Roadmap
 
-Promptling is built in milestones; [ROADMAP.md](ROADMAP.md) has the overview. Next up are pet and chat visuals (Milestone 2.7) and a Windows installer (Milestone 3), then a settings panel, VS Code, skills and more pets. Further out, Promptling will connect to more than Claude: other AI chats and assistants, behind the same pet and chat box.
+Promptling is built in milestones; [ROADMAP.md](ROADMAP.md) has the overview. Next up are pet and chat visuals (Milestone 2.7) and a website and Microsoft Store release (Milestone 3), then other AIs such as ChatGPT and Gemini behind the same chat bar (Milestone 4). A settings panel, VS Code, skills and more pets come later.
 
 ## Developing
 
