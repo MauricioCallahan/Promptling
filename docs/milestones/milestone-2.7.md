@@ -1,6 +1,6 @@
 # Milestone 2.7: pet and chat visuals
 
-> **TL;DR: another redesign.** Bullets 1 to 6 (built) turned the compact box into a pet with a stage pill, a Finished card, Reply and View chat. Bullet 7 makes the chat box resizable. Bullets 8 to 12 are another redesign with more functionality: thinking and tool steps that fold into one "Worked through N steps" line, Sources, reply actions, inline approvals, and model / effort / context on the input, from shadcn AI Elements and the Figma board "Promptling · AI chat patterns".
+TL;DR, another redesign, more function
 
 Goal: make the compact pet feel like a pet, not a small chat app. When you send a prompt the input goes away and a small stage pill shows the working stages Claude goes through for the prompt (Reading your prompt, Thinking, a tool step from 2.6 like "Searching the web", Writing). When the reply ends, one "Finished" card shows only that reply, with a **Reply** button that continues the same chat. The whole conversation is only shown in **View chat**.
 
