@@ -14,6 +14,24 @@ At the beginning of each new session, state "beansbeans-27" in your first respon
 - Each bullet's full plan and worker manifest go in `docs/milestones/m<N>/bullet-<b>-<short-name>.md`.
 - Plans for GitHub issues go in `docs/issues/issue-<number>-<short-name>.md`.
 
+## Running a milestone
+When I say "Run M3" (or any milestone), plan and build all of it yourself. `ROADMAP.md` gives the goal, finish line and guardrails; the milestone doc's planner notes are suggestions.
+
+Milestones 3 and 4 share one branch, `m3-m4-website-and-ai`, based on `development`. Commit straight to it, with no bullet branches. This replaces the branch and PR rules below for these two milestones.
+
+1. Check that Milestones 2.7 and 2.8 are in `development`, then merge the latest `development` into the shared branch. If they aren't merged yet, stop and tell me.
+2. Read the guardrails, the notes and the current code. Split the milestone into bullets and add them to `docs/milestones/milestone-<N>.md`.
+3. For each bullet, run the **planner** agent with the shared branch as the manifest `branch`, and commit the plan. Then follow steps 2 to 4 of "Implementing a bullet".
+4. Give the **reviewer** agent the bullet's first and last commits, so it only reviews that bullet. Fix Must fix findings. Fix Should fix findings if they are small, and list the rest in the milestone doc instead of asking.
+5. When the milestone is done, push the branch and give me a short list of things to check by hand.
+6. Open one PR into `development` when both milestones are finished. I merge it.
+
+Settle open questions with the simplest option and write down why in the plan. Only stop to ask me when:
+- it would break a guardrail or change the goal
+- it needs my account, money or identity
+- it can't be undone, like publishing or deleting
+- the same problem beats you twice
+
 ## Implementing a bullet (main session runs this)
 1. Create the bullet branch from an up-to-date `development`, using the manifest `branch` name.
 2. Run the **worker** agent once per task, **one task at a time**, wave by wave in manifest order. Workers share one branch and working tree, so never run two at once.
