@@ -149,6 +149,7 @@ form.addEventListener('submit', (e) => {
   if (state === 'thinking') {
     showStage('stop');
     endKind = 'stop';
+    queued = null; // as for the pill's Stop
     pet.stopReply(); // the button reads Stop while a reply is running
     return;
   }
@@ -165,15 +166,21 @@ form.addEventListener('submit', (e) => {
 stopButton.addEventListener('click', () => {
   showStage('stop');
   endKind = 'stop';
+  queued = null; // a send still waiting on the stopped reply is never sent; that reply's end ends this one
   pet.stopReply();
 }); // the pill's Stop, same path as the form's
 
+// New chat stopped a reply that main is still ending: its late chunks, tools and end belong to the old chat, and main
+// drops a message sent before that end, so a send made meanwhile waits for it.
+let stale = false;
+let queued: { text: string; retry: boolean } | null = null;
 function send(text: string, retry = false): void {
   messages.querySelectorAll('button.retry').forEach((b) => b.remove()); // only the latest error can be retried
   lastText = text;
   endKind = 'end';
   doneKept = false; // the old card is for the old reply
-  pet.sendMessage(chatId, text, retry);
+  if (stale) queued = { text, retry };
+  else pet.sendMessage(chatId, text, retry);
   showStage('send');
   setState('thinking'); // main answers with reply:start/chunk/end
 }
@@ -323,18 +330,28 @@ function dropReply(): void {
   reply = null;
   toolLines.clear();
 }
-pet.onReplyStart(() => setState('thinking'));
+pet.onReplyStart(() => !stale && setState('thinking'));
+// The stopped reply's end: send what waited for it. With nothing waiting (or it was stopped), a send that is
+// still showing Stop ends here like any other reply.
+function staleEnd(): boolean {
+  if (!stale) return false;
+  stale = false;
+  const q = queued;
+  queued = null;
+  if (q) pet.sendMessage(chatId, q.text, q.retry);
+  return !!q || state !== 'thinking';
+}
 pet.onReplyChunk((text) => {
-  if (state !== 'thinking') return; // a late chunk of a reply that New chat stopped
+  if (stale || state !== 'thinking') return; // a late chunk of a reply that New chat stopped
   pending += text;
   showStage('text');
   if (state === 'thinking') armSlow();
   frame ||= requestAnimationFrame(flush);
 });
 // A start shows the line at once; the same id again fills in its label, and a done event finishes it.
-pet.onReplyStage((s) => showStage(s));
+pet.onReplyStage((s) => !stale && showStage(s));
 pet.onReplyTool((ev) => {
-  if (state !== 'thinking') return; // as for chunks
+  if (stale || state !== 'thinking') return; // as for chunks
   flush(); // the text so far goes above the line
   if ('tool' in ev) {
     runningTools.start(ev.tool.id);
@@ -355,6 +372,7 @@ pet.onReplyTool((ev) => {
   });
 });
 pet.onReplyEnd(() => {
+  if (staleEnd()) return;
   flush();
   endTools();
   replyEl = reply;
@@ -365,6 +383,7 @@ pet.onReplyEnd(() => {
   finishEnding(); // at once when the pill already shows nothing (after Stop); otherwise when the clock shows null
 });
 pet.onReplyError((error) => {
+  if (staleEnd()) return; // the stopped reply failed while it ended: that is the old chat's
   flush();
   endTools();
   reply = null;
@@ -901,6 +920,8 @@ function compose(): void {
   if (!toolsPanel.hidden) toolsOpen(false);
   if (state === 'thinking') {
     showStage('stop');
+    stale = true;
+    queued = null; // a send that waited on an earlier stop goes with the old chat
     pet.stopReply();
   }
   const draft = input.value; // unsent text goes along into the new chat

@@ -74,3 +74,43 @@ test('Reply on the card opens the chat box with both turns, and Esc when idle sh
   await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
 });
+
+test('Collapse while a reply runs shows the stage pill, and the reply ends on the card', async () => {
+  await page.click('#new-chat');
+  await input().fill('/stages');
+  await input().press('Enter');
+  await expect(page.locator('#send')).toHaveText('Stop');
+  await page.click('#head-collapse');
+  await expect.poll(mode).toBe('working');
+  await expect.poll(mode, { timeout: 30_000 }).toBe('finished');
+  await expect(page.locator('#card-body')).toContainText('Sunny');
+});
+
+test('a click outside while a reply runs shows the stage pill, and the reply ends on the card', async () => {
+  await page.click('#card-reply');
+  await input().fill('/stages');
+  await input().press('Enter');
+  await expect(page.locator('#send')).toHaveText('Stop');
+  // What a click outside the box does (main's blur handler); real focus changes are flaky under xvfb.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('index.html'))!.emit('blur'));
+  await expect.poll(mode).toBe('working');
+  await expect.poll(mode, { timeout: 30_000 }).toBe('finished');
+  await expect(page.locator('#card-body')).toContainText('Sunny');
+});
+
+test('New chat while a reply runs stops it, and a message sent at once gets its own reply in the new chat', async () => {
+  await page.click('#card-reply');
+  await input().fill('/stages');
+  await input().press('Enter');
+  await expect(page.locator('#chat-stage')).toBeVisible();
+  // The hotkey's New chat, then a send before main has finished ending the stopped reply.
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('index.html'))!.webContents.send('chat:compose'));
+  await expect(page.locator('#messages .empty')).toBeVisible();
+  await expect(msgs()).toHaveCount(0);
+  await input().fill('right after');
+  await input().press('Enter');
+  await expect(page.locator('#messages .msg.claude')).toContainText('fresh: right after', { timeout: 30_000 });
+  await expect(page.locator('#send')).toHaveText('Send');
+  await expect(msgs()).toHaveCount(2);
+  await expect(page.locator('#messages')).not.toContainText('Sunny'); // nothing of the stopped reply
+});
