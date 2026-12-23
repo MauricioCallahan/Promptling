@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// The stage pill: sending in the compact box turns the input into a small pill that names what Claude is doing, with
-// Stop. The window stays 384 x 76, and the pet stands just above whatever is drawn. Reduced motion is on.
+// The stage pill: leaving the compact chat box while a reply runs turns it into a small pill that names what Claude is
+// doing, with Stop. The window stays 384 x 76, and the pet stands just above whatever is drawn. Reduced motion is on.
 test.describe.configure({ mode: 'serial' });
 
 let app: ElectronApplication;
@@ -41,13 +41,14 @@ const petGap = async () => {
 const sendSlow = async () => {
   await page.fill('#input', '/slow');
   await page.press('#input', 'Enter');
+  await page.keyboard.press('Escape'); // leave the chat box while the reply runs
 };
 
-test('sending shows the stage pill: Reading your prompt, then Writing, in the same 384 x 76 window', async () => {
+test('Esc during a reply shows the stage pill: Reading your prompt, then Writing, in the same 384 x 76 window', async () => {
   expect(await mode()).toBe('collapsed');
   expect(Math.abs((await petGap()) - 24)).toBeLessThanOrEqual(1);
   await page.click('#new-chat');
-  expect(await mode()).toBe('compose');
+  expect(await mode()).toBe('chat');
   expect(Math.abs((await petGap()) - 12)).toBeLessThanOrEqual(1);
   await sendSlow();
   await expect.poll(mode).toBe('working');

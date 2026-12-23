@@ -32,9 +32,9 @@ for (const compact of [false, true]) {
     const row = () => app.windows().find((p) => p.url().endsWith('pet.html'))?.evaluate(() => document.getElementById('pet')!.dataset.row);
     const reply = () => page.locator('#messages .msg.claude').last();
     const ask = async (text: string) => {
-      // From the Finished card, View chat keeps the same chat; from the pill, New chat starts one.
+      // From the Finished card, Reply keeps the same chat; from the pill, New chat starts one.
       const m = compact ? await page.evaluate(() => document.body.dataset.mode) : 'chat';
-      if (m === 'finished') await page.click('#card-view');
+      if (m === 'finished') await page.click('#card-reply');
       else if (m !== 'chat') await page.click('#new-chat');
       await page.fill('#input', text);
       await page.press('#input', 'Enter');

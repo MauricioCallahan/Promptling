@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// View chat and All chats in the compact box, with the fake claude CLI: three turns through Reply, the whole chat in
-// View chat (at most 400 + 24 tall), replies sent from there, the list with previews and search, and the reply-ready dot.
+// The chat box and All chats in compact mode, with the fake claude CLI: three turns through Reply, the whole chat in
+// the chat box (at most 400 + 24 tall), replies that end there, the list with previews and search, and the reply-ready dot.
 // Reduced motion is on, so modes switch at once.
 test.describe.configure({ mode: 'serial' });
 
@@ -35,22 +35,25 @@ const send = async (text: string) => {
   await page.fill('#input', text);
   await page.press('#input', 'Enter');
 };
+// Send and leave the chat box while the reply runs, so it ends on the card.
+const sendToCard = async (text: string) => {
+  await send(text);
+  await page.keyboard.press('Escape');
+  await expect.poll(mode, { timeout: 30_000 }).toBe('finished');
+};
 const msgs = () => page.locator('#messages .msg');
 
-test('three turns through Reply: the card shows only the third reply, View chat all six messages within 400 + 24', async () => {
+test('three turns through Reply: the card shows only the third reply, the chat box all six messages within 400 + 24', async () => {
   await page.click('#new-chat');
-  await send('first');
-  await expect.poll(mode, { timeout: 30_000 }).toBe('finished');
+  await sendToCard('first');
   await page.click('#card-reply');
-  await send('second');
-  await expect.poll(mode, { timeout: 30_000 }).toBe('finished');
+  await sendToCard('second');
   await page.click('#card-reply');
-  await send('third');
-  await expect.poll(mode, { timeout: 30_000 }).toBe('finished');
+  await sendToCard('third');
   await expect(body()).toContainText('third');
   await expect(body()).not.toContainText('second');
 
-  await page.click('#card-view');
+  await page.click('#card-reply');
   expect(await mode()).toBe('chat');
   await expect(msgs()).toHaveCount(6);
   await expect(page.locator('#chat-title')).toHaveText('first');
@@ -58,33 +61,33 @@ test('three turns through Reply: the card shows only the third reply, View chat 
   expect(await boxHeight()).toBeLessThanOrEqual(400 + 24);
 });
 
-test('a reply sent in View chat stays in chat; Esc then shows the card with the newest reply', async () => {
+test('a reply sent in the chat box stays there and fills no card; Esc then shows the pill', async () => {
   await send('fourth');
   expect(await mode()).toBe('chat');
   await expect(page.locator('#send')).toHaveText('Send', { timeout: 30_000 });
   await expect(msgs()).toHaveCount(8);
   expect(await mode()).toBe('chat');
   await page.keyboard.press('Escape');
-  await expect.poll(mode).toBe('finished');
-  await expect(body()).toContainText('fourth');
-  await expect(page.locator('#card-reply')).toBeEnabled();
+  await expect.poll(mode).toBe('collapsed');
+  await expect(page.locator('#ready-dot')).toBeHidden();
 });
 
-test('Esc during a streaming reply shows the previous card with Reply dulled; it fills in when the reply ends', async () => {
-  await page.click('#card-view');
+test('Esc during a streaming reply shows the stage pill; the reply ends on the card with Reply ready', async () => {
+  await page.click('#view-chats');
+  await page.click('#chat-list li[data-id] button.open');
+  await expect.poll(mode).toBe('chat');
   await send('/tool streaming');
   await expect(page.locator('#send')).toHaveText('Stop');
   await page.keyboard.press('Escape');
-  await expect.poll(mode).toBe('finished');
-  await expect(body()).toContainText('fourth');
-  await expect(page.locator('#card-reply')).toBeDisabled();
+  await expect.poll(mode).toBe('working');
   await expect(page.locator('#send')).toHaveText('Send', { timeout: 30_000 });
+  await expect.poll(mode).toBe('finished');
   await expect(body()).toContainText('Sunny');
   await expect(page.locator('#card-reply')).toBeEnabled();
 });
 
-test('the list button opens All chats with the chat under Today and its preview; search narrows; picking opens View chat', async () => {
-  await page.click('#card-view');
+test('the list button opens All chats with the chat under Today and its preview; search narrows; picking opens the chat box', async () => {
+  await page.click('#card-reply');
   await page.click('#head-chats');
   expect(await mode()).toBe('chats');
   expect(await boxHeight()).toBeLessThanOrEqual(400 + 24);
@@ -108,11 +111,12 @@ test('the list button opens All chats with the chat under Today and its preview;
 });
 
 test('a reply that ends while collapsed shows the dot on All chats, and clicking it opens the card', async () => {
-  await page.click('#chat-list li[data-id] button.open'); // the list from the last test: reopening a saved chat has no card yet
+  await page.click('#chat-list li[data-id] button.open'); // the list from the last test: a saved chat opens in the chat box
   await expect.poll(mode).toBe('chat');
   await send('/tool dot');
   await expect(page.locator('#send')).toHaveText('Stop');
-  await page.keyboard.press('Escape'); // no card to go back to: the pill, while the reply runs on
+  await page.click('#head-chats'); // Esc in the chat box would show the stage pill; from the list it goes to the pill
+  await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
   await expect(page.locator('#ready-dot')).toBeVisible({ timeout: 30_000 });
   await page.click('#view-chats');

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// The Dec 20 UI tweaks (compact mode, in-process fake bridge): the tighter pill, the narrower New chat bar, no Enter/Send
+// The Dec 20 UI tweaks (compact mode, in-process fake bridge): the tighter pill, no Enter/Send
 // hint, the centred Lucide send arrow, the All chats morph, and rows without a rename pencil. Reduced motion is on
 // except where a test switches it.
 test.describe.configure({ mode: 'serial' });
@@ -47,15 +47,10 @@ test('the collapsed pill is 83 x 40 with a 20px radius, the pet 24 below the win
   near(w.pet!.y + w.pet!.height - w.box.y, 24);
 });
 
-test('New chat gives a 270 x 52 bar in a 384 x 76 window, no hint, and a centred "Send" arrow', async () => {
+test('the chat box from New chat is 384 wide, with no hint and a centred "Send" arrow', async () => {
   await page.click('#new-chat');
-  expect(await mode()).toBe('compose');
-  const r = await rect('#bar');
-  near(r.w, 270);
-  near(r.h, 52);
-  const w = await windows();
-  near(w.box.width, 384);
-  near(w.box.height, 76);
+  expect(await mode()).toBe('chat');
+  near((await windows()).box.width, 384);
   await expect(page.locator('#send-hint')).toHaveCount(0);
   await expect(page.locator('#send')).toHaveText('Send');
   const s = await rect('#send');
@@ -70,13 +65,14 @@ test('after a send the finished card is still 360 wide', async () => {
   await page.click('#new-chat');
   await page.fill('#input', 'hi');
   await page.press('#input', 'Enter');
+  await page.keyboard.press('Escape'); // leave the chat box while the reply runs
   await expect.poll(mode, { timeout: 30_000 }).toBe('finished');
   near((await rect('#bar')).w, 360);
   await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
 });
 
-test('with motion on, All chats morphs in 250ms with list-open, the same as New chat', async () => {
+test('with motion on, All chats morphs in 250ms with list-open, and New chat opens the chat box in 225ms', async () => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.click('#view-chats');
   await expect.poll(mode).toBe('chats');
@@ -88,8 +84,8 @@ test('with motion on, All chats morphs in 250ms with list-open, the same as New 
   await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
   await page.click('#new-chat');
-  await expect.poll(mode).toBe('compose');
-  expect(await morph()).toBe('250ms');
+  await expect.poll(mode).toBe('chat');
+  expect(await morph()).toBe('225ms');
   // From + the list replaces the bar at once: no morph, and the input doesn't ghost over the list.
   await page.click('#plus');
   await expect.poll(mode).toBe('chats');
@@ -103,7 +99,7 @@ test('with motion on, All chats morphs in 250ms with list-open, the same as New 
   await page.emulateMedia({ reducedMotion: 'reduce' });
 });
 
-test('list rows have no rename pencil, hover shows only delete, and clicking the title opens View chat', async () => {
+test('list rows have no rename pencil, hover shows only delete, and clicking the title opens the chat box', async () => {
   await page.click('#view-chats');
   await expect.poll(mode).toBe('chats');
   const row = page.locator('#chat-list li[data-id]').first();

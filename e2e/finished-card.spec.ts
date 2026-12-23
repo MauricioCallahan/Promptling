@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// The Finished card: in the compact box a reply ends on a card holding only the newest reply, at most 220 + 24 tall,
+// The Finished card: a reply left running (Esc from the compact chat box) ends on a card holding only the newest reply, at most 220 + 24 tall,
 // growing upward from where the bar was. Reduced motion is on, so modes switch at once.
 test.describe.configure({ mode: 'serial' });
 
@@ -40,10 +40,11 @@ const bottom = async () => {
 };
 const body = () => page.locator('#card-body');
 const status = () => page.locator('#card-status');
-// Type into whichever input is showing and send; the pill (working) comes next.
+// Send from the chat box and leave it while the reply runs; the pill (working) comes next.
 const send = async (text: string) => {
   await page.fill('#input', text);
   await page.press('#input', 'Enter');
+  await page.keyboard.press('Escape');
 };
 // From the card, Reply keeps the same chat; from the pill, New chat starts one.
 const reply = async (text: string) => {
@@ -131,23 +132,24 @@ test("a failed reply ends on a Couldn't reply card with its text", async () => {
   }
 });
 
-test('New chat drops the kept card: the hotkey on the pill then opens the input, not the old card', async () => {
+test('New chat drops the kept card: the hotkey on the pill then opens an empty chat box, not the old card', async () => {
   await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
   await page.click('#new-chat');
-  await expect.poll(mode).toBe('compose');
+  await expect.poll(mode).toBe('chat');
   await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
   if (!(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('index.html'))!.isFocused()))) await main('onHotkey');
   await main('onHotkey');
-  await expect.poll(mode).toBe('compose');
+  await expect.poll(mode).toBe('chat');
+  await expect(page.locator('#messages .empty')).toBeVisible();
 });
 
-test('View chat shows code blocks without their Copy button; the card keeps it', async () => {
+test('the chat box shows code blocks without their Copy button; the card keeps it', async () => {
   await send('/md');
   await expect.poll(mode, { timeout: 30_000 }).toBe('finished');
   await expect(body().locator('button.copy')).toBeVisible();
-  await page.click('#card-view');
+  await page.click('#card-reply');
   await expect.poll(mode).toBe('chat');
   const copies = page.locator('#messages pre button.copy');
   expect(await copies.count()).toBeGreaterThan(0);

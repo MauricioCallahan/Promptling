@@ -38,6 +38,7 @@ test('the label goes Reading your prompt, Thinking, Searching the web, Thinking,
   });
   await page.fill('#input', '/stages');
   await page.press('#input', 'Enter');
+  await page.keyboard.press('Escape'); // leave the chat box: the stage pill shows the reply's stages
   await expect.poll(() => page.evaluate(() => document.body.dataset.mode)).toBe('working');
   await expect.poll(() => page.evaluate(() => document.body.dataset.mode), { timeout: 30_000 }).not.toBe('working');
   const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
