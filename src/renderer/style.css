@@ -258,3 +258,12 @@ body[data-mode="chat"] .user { align-self: flex-start; max-width: 85%; padding: 
 body[data-mode="chat"] .claude code { background: var(--clay-bubble); }
 body[data-mode="chat"] .claude pre { background: var(--clay-bubble); border-radius: 10px; padding: 8px 10px; }
 body[data-mode="chat"] .claude pre code { background: none; }
+
+/* The empty compact chat (renderer.ts addEmpty()): a title, a hint and one row of starter chips that clips. */
+#messages > .empty { display: flex; flex-direction: column; gap: 8px; padding-top: 40px; }
+.empty-title { font-size: 15px; font-weight: 600; line-height: 20px; }
+.empty-hint { color: var(--clay-muted); font-size: 12px; line-height: 16px; }
+.empty-starters { display: flex; flex-wrap: wrap; gap: 6px; } /* wraps so all 3 starters stay reachable in the 360px box */
+.starter { flex: none; height: 32px; padding: 0 12px; border: 1px solid var(--clay-line); border-radius: 16px; background: transparent; color: var(--clay-ink); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.starter:hover { background: var(--clay-bubble); }
+.starter:focus-visible { outline: 2px solid var(--clay-accent); outline-offset: -2px; } /* inside the chip: the row clips */

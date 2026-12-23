@@ -7,6 +7,7 @@ import { toolLabel } from './toolLabel.js';
 import { doneStatus, doneTime, type Ending } from './card.js';
 import { groupChats, rowTime } from './groups.js';
 import { morphMs, pillToList } from './morph.js';
+import { STARTERS } from './suggestions.js';
 
 const purify = DOMPurify(window);
 
@@ -123,9 +124,29 @@ function addMessage(text: string, who: 'user' | 'claude', scroll = true, at = Da
   el.className = `msg ${who}`;
   el.textContent = text;
   el.title = new Date(at).toLocaleTimeString(); // hover shows when it was sent
+  messages.querySelector('.empty')?.remove(); // the first message takes the empty chat's place
   messages.appendChild(el);
   if (scroll) messages.scrollTop = messages.scrollHeight;
   return el;
+}
+
+// An empty compact chat: a title, a hint and the starter prompts.
+function addEmpty(): void {
+  const part = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = '') => {
+    const el = document.createElement(tag);
+    el.className = className;
+    el.textContent = text;
+    return el;
+  };
+  const starters = part('div', 'empty-starters');
+  for (const text of STARTERS) {
+    const b = part('button', 'starter', text);
+    b.type = 'button';
+    starters.append(b);
+  }
+  const empty = part('div', 'empty');
+  empty.append(part('div', 'empty-title', 'What should we build?'), part('div', 'empty-hint', 'Promptling can answer questions, write and plan with you.'), starters);
+  messages.append(empty);
 }
 
 form.addEventListener('submit', (e) => {
@@ -219,6 +240,13 @@ type ToolsState = { count: number; items: { key: string; label: string; on: bool
 // One listener for every Copy button, including ones created by later renders.
 function onMessageClick(e: Event): void {
   const target = e.target as HTMLElement;
+  const starter = target.closest('button.starter');
+  if (starter) {
+    input.value = starter.textContent ?? '';
+    form.requestSubmit(); // the same path as typing it
+    input.focus(); // the clicked button is gone with the empty chat
+    return;
+  }
   if (target.closest('button.retry')) {
     if (compact && mode === 'finished') setMode('working'); // Retry on the card: back to the stage pill, like any send
     send(lastText, true); // no new user bubble, and no second copy in the store: the message is already there
@@ -711,7 +739,10 @@ function resetChat(id: string, history: Message[] = []): void {
     if (m.role === 'user') addMessage(m.text, 'user', false, m.at);
     else showReply(m);
   }
-  if (!history.length && !compact) addMessage("Hi, I'm Promptling.", 'claude'); // the compact box would only grow for it
+  if (!history.length) {
+    if (compact) addEmpty();
+    else addMessage("Hi, I'm Promptling.", 'claude');
+  }
   messages.scrollTop = messages.scrollHeight;
   input.value = '';
   input.focus();
