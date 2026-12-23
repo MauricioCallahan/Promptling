@@ -1,4 +1,4 @@
-# Plan: Milestone 2.7, bullet 8 (step lines that fold into one)
+# Plan: Milestone 2.7, bullet 9 (step lines that fold into one)
 
 ## Context
 
@@ -15,24 +15,24 @@ Decisions:
 - The fold lives in the DOM of the reply bubble, so the Finished card (which clones the bubble in `fillDone`) gets it for free. The click is handled in `onMessageClick`, which both `#messages` and `#card-body` already listen with.
 - Old chats (no `ms`, no `thoughts`) still load: their tools fold too, with no time in the label.
 
-Branch: `m2.7-8-step-folding`, from an up-to-date `development` once M2.7 bullets 1 to 6 are merged. Based on commit `6db73d2` (`claude/project-thread-mqa2p0`); line numbers below are from that commit.
+Branch: `m2.7-9-step-folding`, from an up-to-date `development` after bullet 8 (the empty chat). Based on commit `6db73d2` (`claude/project-thread-mqa2p0`); line numbers below are from that commit.
 
 ---
 
 ## Tasks
 
-- [ ] **M2.7-8.1 Save thinking and step times.** `chats.ts`: `SavedTool` gets an optional `ms` (start to done) and `Message` gets an optional `thoughts: { at, ms }[]`, both checked in `parseMessages` so old and bad files still load. `main.ts` `runReply` times each thinking block (from the `thinking` stage to the next chunk, tool or end) and each tool, and saves them.
+- [ ] **M2.7-9.1 Save thinking and step times.** `chats.ts`: `SavedTool` gets an optional `ms` (start to done) and `Message` gets an optional `thoughts: { at, ms }[]`, both checked in `parseMessages` so old and bad files still load. `main.ts` `runReply` times each thinking block (from the `thinking` stage to the next chunk, tool or end) and each tool, and saves them.
   _Done when:_ `chats.test.ts` covers old messages without the fields, good ones, and bad `ms` / `thoughts` values being dropped, and a `/stages` reply's saved message has one thought and a tool with `ms`.
-- [ ] **M2.7-8.2 Step labels and the fold rule.** A pure `src/renderer/steps.ts` with `formatDuration(ms)` ("5s", "1m 20s"), `thoughtLabel(ms?)` ("Thinking", "Thought for 5s", "Thought"), `groupLabel(count, ms?)` ("Worked through 4 steps · 1m 20s") and `foldRuns(kinds, min = FOLD_AT)` returning the `[start, end)` ranges of runs of 3 or more steps with no text between them.
+- [ ] **M2.7-9.2 Step labels and the fold rule.** A pure `src/renderer/steps.ts` with `formatDuration(ms)` ("5s", "1m 20s"), `thoughtLabel(ms?)` ("Thinking", "Thought for 5s", "Thought"), `groupLabel(count, ms?)` ("Worked through 4 steps · 1m 20s") and `foldRuns(kinds, min = FOLD_AT)` returning the `[start, end)` ranges of runs of 3 or more steps with no text between them.
   _Done when:_ `steps.test.ts` covers durations, labels, runs of 2, 3 and 5, runs split by text, and a run still running not folding.
-- [ ] **M2.7-8.3 Step lines with icons, and a live thinking line.** Tool lines become step lines: a Lucide icon (spinner, check, cross) drawn with CSS masks, the label as text only (no `✓` / `✕` characters), the same `.tool.running|done|failed` classes. A `thinking` stage adds a "Thinking" step line at that spot, which becomes "Thought for Ns" when the next text or tool arrives. Reopened chats rebuild thoughts and tools in order of `at`.
+- [ ] **M2.7-9.3 Step lines with icons, and a live thinking line.** Tool lines become step lines: a Lucide icon (spinner, check, cross) drawn with CSS masks, the label as text only (no `✓` / `✕` characters), the same `.tool.running|done|failed` classes. A `thinking` stage adds a "Thinking" step line at that spot, which becomes "Thought for Ns" when the next text or tool arrives. Reopened chats rebuild thoughts and tools in order of `at`.
   _Done when:_ `/stages` shows "Thinking", then "Thought for 1s" above the search line, `tool-activity.spec.ts` passes with the new labels, and a reopened chat shows the same lines.
-- [ ] **M2.7-8.4 Fold finished runs.** When a run of finished steps reaches `FOLD_AT` and text follows (or the reply ends), its lines move into a `.steps` group: a `button.steps-summary` (`aria-expanded`, `list-checks` icon, `groupLabel`, chevron) and the hidden lines under it. Clicking toggles it, in View chat, the full box and the Finished card. Copy reply still copies only the text. Reopened chats fold the same way.
+- [ ] **M2.7-9.4 Fold finished runs.** When a run of finished steps reaches `FOLD_AT` and text follows (or the reply ends), its lines move into a `.steps` group: a `button.steps-summary` (`aria-expanded`, `list-checks` icon, `groupLabel`, chevron) and the hidden lines under it. Clicking toggles it, in View chat, the full box and the Finished card. Copy reply still copies only the text. Reopened chats fold the same way.
   _Done when:_ a reply with 4 steps shows one summary line that opens to the 4 lines and closes again, and a reply with 2 steps does not fold.
-- [ ] **M2.7-8.5 Smoke test.** `/steps` in `fake-claude.js` (thinking, two web searches, a web fetch, then text, each about 400ms apart). `e2e/steps.spec.ts` with compact on and off: the live lines, the fold to "Worked through 4 steps", opening it, the Finished card having the same summary, and reopening the chat from All chats.
+- [ ] **M2.7-9.5 Smoke test.** `/steps` in `fake-claude.js` (thinking, two web searches, a web fetch, then text, each about 400ms apart). `e2e/steps.spec.ts` with compact on and off: the live lines, the fold to "Worked through 4 steps", opening it, the Finished card having the same summary, and reopening the chat from All chats.
   _Done when:_ the spec passes and `npm run e2e` is green.
 
-**Out of scope:** streaming the thinking text itself (Claude Code's `thinking_delta`; a later bullet if wanted), the stage pill and the pet (unchanged), new tools, Sources and reply actions (bullets 9 and 10), any change to how chats are stored apart from the two optional fields.
+**Out of scope:** streaming the thinking text itself (Claude Code's `thinking_delta`; a later bullet if wanted), the stage pill and the pet (unchanged), new tools, Sources and reply actions (bullets 10 and 11), any change to how chats are stored apart from the two optional fields.
 
 **Open questions:**
 - Fold at 3 or 4 finished steps? Default **3** (`FOLD_AT`).
@@ -50,13 +50,13 @@ Branch: `m2.7-8-step-folding`, from an up-to-date `development` once M2.7 bullet
 
 ```json
 {
-  "goal": "M2.7-8: step lines that fold into one",
-  "branch": "m2.7-8-step-folding",
+  "goal": "M2.7-9: step lines that fold into one",
+  "branch": "m2.7-9-step-folding",
   "base": "development",
   "based_on_commit": "6db73d2",
   "tasks": [
     {
-      "id": "M2.7-8.1",
+      "id": "M2.7-9.1",
       "title": "Save thinking and step times",
       "type": "feature",
       "area": "main",
@@ -82,10 +82,10 @@ Branch: `m2.7-8-step-folding`, from an up-to-date `development` once M2.7 bullet
       ],
       "done_when": "chats.test.ts passes the new cases, and by hand (npm run dev with the fake CLI) a /stages reply's chat file has one thought and a tool with ms",
       "verify": ["npm test"],
-      "commit": "M2.7-8.1: save thinking blocks and step times"
+      "commit": "M2.7-9.1: save thinking blocks and step times"
     },
     {
-      "id": "M2.7-8.2",
+      "id": "M2.7-9.2",
       "title": "Step labels and the fold rule",
       "type": "feature",
       "area": "renderer",
@@ -109,17 +109,17 @@ Branch: `m2.7-8-step-folding`, from an up-to-date `development` once M2.7 bullet
       ],
       "done_when": "steps.test.ts covers durations, labels, runs of 2, 3 and 5, runs split by text, and a run still running not folding",
       "verify": ["npm test"],
-      "commit": "M2.7-8.2: step labels and the fold rule"
+      "commit": "M2.7-9.2: step labels and the fold rule"
     },
     {
-      "id": "M2.7-8.3",
+      "id": "M2.7-9.3",
       "title": "Step lines with icons, and a live thinking line",
       "type": "feature",
       "area": "renderer",
       "size": "M",
       "risk": "medium",
       "wave": 2,
-      "depends_on": ["M2.7-8.1", "M2.7-8.2"],
+      "depends_on": ["M2.7-9.1", "M2.7-9.2"],
       "files": [
         { "path": "src/renderer/renderer.ts", "action": "edit", "anchor": "type SavedTool / Message, addToolLine(), showTool(), endTools(), dropReply(), onReplyChunk, onReplyStage, onReplyTool, onReplyEnd, onReplyError, showReply()", "lines": "L178-179, L277-300, L301-345, L691-701", "why": "thinking step line, text-only labels, rebuild order by at" },
         { "path": "src/renderer/style.css", "action": "edit", "anchor": ".tool rules", "lines": "L37-41", "why": "icon masks (loader-circle spinning, circle-check, circle-x), Clay colours, reduced motion" },
@@ -137,17 +137,17 @@ Branch: `m2.7-8-step-folding`, from an up-to-date `development` once M2.7 bullet
       ],
       "done_when": "/stages shows 'Thinking', then 'Thought for 1s' above the search line; tool-activity.spec.ts passes; a reopened chat shows the same lines in the same order",
       "verify": ["npm test", "npm run e2e -- e2e/tool-activity.spec.ts e2e/stages.spec.ts e2e/approvals.spec.ts"],
-      "commit": "M2.7-8.3: step lines with icons and a thinking line"
+      "commit": "M2.7-9.3: step lines with icons and a thinking line"
     },
     {
-      "id": "M2.7-8.4",
+      "id": "M2.7-9.4",
       "title": "Fold finished runs",
       "type": "feature",
       "area": "renderer",
       "size": "M",
       "risk": "medium",
       "wave": 3,
-      "depends_on": ["M2.7-8.3"],
+      "depends_on": ["M2.7-9.3"],
       "files": [
         { "path": "src/renderer/renderer.ts", "action": "edit", "anchor": "appendText(), onReplyEnd, onReplyError, showReply(), onMessageClick()", "lines": "L220-236, L264-276, L330-365, L691-701", "why": "fold runs when text follows or the reply ends; toggle on click" },
         { "path": "src/renderer/style.css", "action": "edit", "anchor": ".tool rules", "lines": "after the 1.3 step rules", "why": ".steps group, .steps-summary button with list-checks icon and chevron, hidden list indented 22px" }
@@ -163,17 +163,17 @@ Branch: `m2.7-8-step-folding`, from an up-to-date `development` once M2.7 bullet
       ],
       "done_when": "a reply with 4 steps shows one 'Worked through 4 steps' line that opens to the 4 lines and closes again, a reply with 2 steps does not fold, and the Finished card shows the same summary and toggles",
       "verify": ["npm test", "npm run e2e -- e2e/tool-activity.spec.ts e2e/finished-card.spec.ts e2e/view-chat.spec.ts"],
-      "commit": "M2.7-8.4: fold finished steps into one line"
+      "commit": "M2.7-9.4: fold finished steps into one line"
     },
     {
-      "id": "M2.7-8.5",
+      "id": "M2.7-9.5",
       "title": "Smoke test",
       "type": "e2e",
       "area": "e2e",
       "size": "M",
       "risk": "low",
       "wave": 4,
-      "depends_on": ["M2.7-8.4"],
+      "depends_on": ["M2.7-9.4"],
       "files": [
         { "path": "e2e/fixtures/fake-claude.js", "action": "edit", "anchor": "prompt.startsWith('/stages')", "lines": "L67-87", "why": "add /steps next to /stages" },
         { "path": "e2e/steps.spec.ts", "action": "create", "anchor": "_electron.launch", "lines": "new", "why": "the bullet's smoke spec" }
@@ -188,7 +188,7 @@ Branch: `m2.7-8-step-folding`, from an up-to-date `development` once M2.7 bullet
       ],
       "done_when": "the spec passes and npm run e2e is green",
       "verify": ["npm test", "npm run e2e"],
-      "commit": "M2.7-8.5: step folding smoke test"
+      "commit": "M2.7-9.5: step folding smoke test"
     }
   ]
 }
