@@ -158,7 +158,6 @@ body[data-mode]:not([data-mode="finished"]) #card { opacity: 0; visibility: hidd
 #card-body > :first-child { margin-top: 0; }
 #card-body > :last-child { margin-bottom: 0; }
 .card-actions { display: flex; justify-content: flex-end; gap: 8px; }
-#card-view { height: 32px; padding: 0 15px; border: 1px solid var(--clay-line); border-radius: 16px; background: transparent; color: var(--clay-ink); font: inherit; cursor: pointer; }
 #card-reply { height: 32px; width: 65px; padding: 0; border: 0; border-radius: 16px; background: var(--clay-accent); color: #fff; font: inherit; font-size: 13px; line-height: 18px; font-weight: 500; cursor: pointer; }
 #stop { position: relative; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--clay-bubble); font-size: 0; cursor: pointer; }
 #stop::before { content: ''; position: absolute; left: 9px; top: 9px; width: 10px; height: 10px; background: var(--clay-ink); }
@@ -194,7 +193,6 @@ body[data-mode="chat"] #chat-head { display: flex; flex: none; align-items: cent
 body[data-mode] #thinking { display: none; } /* compact mode shows the stage line (and the pill) instead of the note */
 body[data-mode="chat"] #chat-stage:not([hidden]) { display: flex; flex: none; align-items: center; gap: 8px; padding: 2px 16px 8px; color: var(--clay-muted); font-size: 12px; line-height: 16px; transition: opacity 150ms; }
 body[data-mode="chat"] #chat-stage .dots i { width: 5px; height: 5px; }
-#card-reply:disabled, #card-reply.dull { opacity: 0.45; cursor: default; }
 
 /* Compact: the count sits in the pill's top right corner; the panel opens in the grown box. */
 body[data-mode] #tools { top: 8px; }
