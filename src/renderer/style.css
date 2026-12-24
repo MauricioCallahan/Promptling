@@ -95,7 +95,8 @@ body[data-mode] .pill { position: absolute; inset: 0; display: flex; }
 /* The reply-ready dot, on the spark's top right corner: a reply ended while the box was collapsed; the pill opens that card. */
 #ready-dot { position: absolute; top: 10px; left: 28px; width: 8px; height: 8px; border-radius: 50%; background: var(--clay-accent); box-shadow: 0 0 0 1.5px var(--surface, #fff); }
 #ready-dot[hidden] { display: none; }
-#ask .spark { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--clay-muted); }
+#ask .spark { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--clay-muted); transition: color 150ms; }
+#ask:is(:hover, :focus-visible) .spark { color: var(--clay-accent); }
 /* The input bar keeps its full width inside the pill, centered, so growing the pill reveals it from the middle. */
 body[data-mode] #form { position: absolute; left: 50%; bottom: 0; width: var(--bar-w); height: var(--bar-h); transform: translateX(-50%); box-sizing: border-box; padding: 0 10px; border-top: 0; align-items: center; }
 body[data-mode] #plus { display: grid; }
@@ -106,7 +107,7 @@ body[data-mode] #input { height: 36px; padding: 8px 4px; border: 0; background: 
 body[data-mode] #send { position: relative; flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: #222; font-size: 0; }
 body[data-mode] #send.stop::before { content: '■'; color: #fff; font-size: 11px; }
 .send-arrow { display: none; }
-body[data-mode] .send-arrow { display: block; width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+body[data-mode] .send-arrow { display: block; width: 18px; height: 18px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 body[data-mode] #send.stop .send-arrow { display: none; }
 body[data-mode] #send .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } /* read by screen readers, out of the grid so the icon sits dead centre */
 
@@ -114,6 +115,9 @@ body[data-mode] #send .label { position: absolute; width: 1px; height: 1px; over
    buttons fade out over the first 100ms and the input parts fade in after them. */
 :root { --morph: 250ms; --ease: cubic-bezier(0.2, 0, 0, 1); }
 body[data-mode] #bar { transition: width var(--morph) var(--ease), height var(--morph) var(--ease), border-radius var(--morph) var(--ease); }
+/* The collapsed pill lifts on hover or keyboard focus. Collapsed only, so chats mode's translateX(-50%) never animates. */
+body[data-mode="collapsed"] #bar { transition: width var(--morph) var(--ease), height var(--morph) var(--ease), border-radius var(--morph) var(--ease), transform 150ms var(--ease), box-shadow 150ms var(--ease); }
+body[data-mode="collapsed"] #bar:is(:hover, :has(#ask:focus-visible)) { transform: translateY(-2px); box-shadow: 0 6px 18px rgb(0 0 0 / 18%), 0 0 0 1px rgb(0 0 0 / 6%); }
 body[data-mode]:not([data-mode="collapsed"]) #bar { width: var(--bar-w); height: var(--bar-h); border-radius: calc(var(--bar-h) / 2); }
 body[data-mode] .pill, body[data-mode] #form, body[data-mode] #stage, body[data-mode] #card { transition: opacity 150ms linear 100ms, visibility 0s 100ms; }
 body[data-mode="collapsed"] #form,
