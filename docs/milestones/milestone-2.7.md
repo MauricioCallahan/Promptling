@@ -4,7 +4,7 @@ TL;DR, another redesign, more function
 
 Goal: make the compact pet feel like a pet, not a small chat app. When you send a prompt the input goes away and a small stage pill shows the working stages Claude goes through for the prompt (Reading your prompt, Thinking, a tool step from 2.6 like "Searching the web", Writing). When the reply ends, one "Finished" card shows only that reply, with a **Reply** button that continues the same chat. The whole conversation is only shown in **View chat**.
 
-Scope (bullets 1 to 7): visuals and behaviour of the compact box (`ui.compact` on) and the pet only. No new Claude features. Bullets 8 to 13 widen this, see their section. The only bridge change is parsing the stage events Claude Code already streams (bullet 2). With `ui.compact` off the full box keeps working as today, and the existing e2e specs keep running with compact off.
+Scope (bullets 1 to 7): visuals and behaviour of the compact box (`ui.compact` on) and the pet only. No new Claude features. Bullets 8 to 14 widen this, see their section. The only bridge change is parsing the stage events Claude Code already streams (bullet 2). With `ui.compact` off the full box keeps working as today, and the existing e2e specs keep running with compact off.
 
 Task IDs follow `M2.7-<bullet>.<task>`. One commit per task. Run the reviewer agent once after each bullet (see CLAUDE.md). Start after Milestone 2.6: the stage pill shows 2.6's tool steps (`toolLabel`, the `working` pet state and the tool events from M2.6-2).
 
@@ -183,9 +183,11 @@ Tasks:
 
 Open points (suggested defaults): the two snap shapes and their sizes; whether the Finished card should also take the chosen height (default no, it stays a short card).
 
-## Bullets 8 to 13: the redesign (agent activity in the chat)
+## Bullets 8 to 14: the redesign (agent activity in the chat)
 
 _Added 2026-12-23, planning only. Another redesign, with more functionality: the AI chat patterns from shadcn AI Elements (https://ui.shadcn.com/docs/ai-elements), in the Clay look. They come after bullet 7._
+
+_Bullet 14 (added 2026-12-24) comes right after 8: the collapsed pill becomes one Ask pill and the empty chat becomes a home screen with your recent chats (Figma "Ask pill + home screen · animated", node `141:117`). It is the one bullet here that changes the pill._
 
 Thinking and tool steps get a clear line each, and once 3 or more are done they fold into one "Worked through N steps" line with a dropdown. Replies get Sources and a row of actions. The empty chat box (with starter suggestions) becomes the starting point, replacing the New chat bar and View chat. The chat gets a jump-to-latest button. Approvals sit inline in the thread. The input shows the model, the effort and how full the context is.
 
@@ -201,7 +203,7 @@ Icons are Lucide (ISC, already in `THIRD_PARTY_NOTICES.md`): `circle-check`, `lo
 
 **Patterns left out** (they need Claude Code tools that chat mode never turns on; they come with the IDE / code milestone): Terminal, Test results, Stack trace, File tree, Plan, Queue, Task, Subagent, Checkpoint (needs session rewind), Inline citation (Claude Code text has no citation markers), Attachments (chat mode has no Read tool), Good / Bad response (no place to send the feedback).
 
-Order: 8, 9, 11, 10, 12, 13. Bullets 8 and 9 have a full plan; bullets 10 to 13 get their plan file from the planner when each one starts, and the tasks below are the outline.
+Order: 8, 14, 9, 11, 10, 12, 13. Bullets 8, 14 and 9 have a full plan; bullets 10 to 13 get their plan file from the planner when each one starts, and the tasks below are the outline.
 
 ## Bullet 8: the empty chat is the starting point
 
@@ -221,6 +223,28 @@ Plan: docs/milestones/m2.7/bullet-8-empty-chat.md
   _Done when:_ those specs pass.
 - [x] **M2.7-8.5 Smoke test.** `e2e/empty-chat.spec.ts`: the empty chat and suggestions, a suggestion sending, the reply streaming in the box, Esc during `/slow` to the stage pill and the card, Reply back into the box, Esc to the pill, and no `#card-view`. README and `src/README.md` say "chat box" where they said View chat or New chat bar.
   _Done when:_ the spec passes and `npm run e2e` is green.
+
+## Bullet 14: the Ask pill and home screen
+
+The pill's two icon buttons (New chat and All chats) become one "Ask Promptling…" button, and the empty chat from bullet 8 becomes a home screen that also lists your last 3 chats and links to All chats (Figma "Ask pill + home screen · animated", node `141:117`; the send arrow from "Send arrow options", node `146:117`). Reuses bullet 8's `compose()` and `addEmpty()`, the All chats list (`openList()`, `pet.listChats()`, `pet.openChat()`) and `groups.ts`. Branch: `m2.7-14-ask-pill`.
+
+Plan: docs/milestones/m2.7/bullet-14-ask-pill.md
+
+**Done when** in the compact box the collapsed pill is one "Ask Promptling…" button (spark icon, about 160 x 44, no hotkey chip) that lifts slightly with a clay spark on hover; clicking it (or the hotkey) opens the empty chat, which shows "What should we build?", "Pick a starter, or type below.", the 3 starters, a "Recent" label with the last 3 other chats (title and a short time such as "2m", "Yesterday", "Mon") and "All chats →"; a recent row opens that chat in the chat box, the link opens All chats; with no saved chats only the starters show; the reply-ready dot sits on the Ask pill and clicking the pill then opens the kept card; and the send button shows Lucide `arrow-up`.
+
+- [ ] **M2.7-14.1 Home screen: Recent chats and All chats.** A pure `src/renderer/recent.ts` (`recentChats(list, currentId, n = 3)`, `ago(at, now, locale?)`) with `recent.test.ts`; `addEmpty()` in `renderer.ts` gets the hint "Pick a starter, or type below." and, under the starters, a "Recent" label, up to 3 `button.recent` rows (title and `ago` time) and a `button.all-chats-link` "All chats →", filled from `pet.listChats()` once it answers; `onMessageClick` opens a row through `pet.openChat(id)` and the link through `openList()`. No other chats: only the starters.
+  _Done when:_ `recent.test.ts` passes, and by hand (with the list's New chat or the pill's New chat) the empty chat lists the last 3 other chats with short times, a row opens that chat, "All chats →" opens the list, a fresh profile shows only the starters, and the box with 3 rows fits in 400 without scrolling.
+- [ ] **M2.7-14.2 The Ask pill replaces the two pill buttons.** `index.html` `.pill` holds one `button#ask` (spark icon, "Ask Promptling…", the `#ready-dot`); `#new-chat`, `#view-chats`, the divider and `#all-chats-tip` go, with their CSS; `--pill-w`/`--pill-h` become 160 x 44; `renderer.ts` wires `#ask` to the dot rule, else `compose()`; `PILL_TOP` in `bounds.ts` becomes 20 with `bounds.test.ts`; `THIRD_PARTY_NOTICES.md` names `sparkle`.
+  _Done when:_ `bounds.test.ts` passes with 20 for the pill, and by hand the pill is one 160 x 44 "Ask Promptling…" button with the pet just above it, a click opens the empty chat, and a reply that ends while collapsed shows the dot on it and the click then opens the card.
+- [ ] **M2.7-14.3 Hover lift, clay spark and the arrow-up send icon.** In `style.css`, hover or keyboard focus on the collapsed pill lifts `#bar` 2px with a stronger shadow and turns the spark `--clay-accent` (150ms, collapsed mode only); `#send`'s SVG in `index.html` becomes Lucide `arrow-up` at stroke 2.6 (`.send-arrow`), and `THIRD_PARTY_NOTICES.md` names `arrow-up` instead of `arrow-big-up-dash`.
+  _Done when:_ by hand the pill lifts and its spark turns clay on hover and goes back on leave, the send button shows the plain up arrow centred in the orange circle, Stop is still a square, and `npm test` passes.
+- [ ] **M2.7-14.4 Update the compact specs.** Every spec that clicks `#new-chat` or `#view-chats`, checks `#ready-dot` on All chats, or pins the 83 x 40 pill and the pet 24 below the window top (`approvals`, `compact`, `empty-chat`, `finished-card`, `reply-loop`, `stage-pill`, `stages`, `tool-activity`, `ui-tweaks`, `view-chat`) uses `#ask`, the home screen's "All chats →" or `#head-chats`, 160 x 44 and 20.
+  _Done when:_ those specs pass and `grep -n "new-chat\|view-chats\|all-chats-tip" e2e/` finds nothing.
+- [ ] **M2.7-14.5 Smoke test.** `e2e/ask-pill.spec.ts` (compact, FakeBridge): the pill (160 x 44, "Ask Promptling", no old buttons), a fresh profile's home with only the starters, then after 4 chats the home with 3 Recent rows (newest first, the current one left out, "now"), a row opening its chat, "All chats →" opening the list, the hover lift and clay spark, and the arrow-up send icon. `README.md` and `src/README.md` name the Ask pill, the Recent rows and `recent.ts`.
+  _Done when:_ the spec passes and `npm run e2e` is green.
+
+**Out of scope:** the full box (`ui.compact` off), bridge or main logic apart from `PILL_TOP`, the pet, the All chats list itself, the `list-open` morph code, a hotkey chip.
+**Open questions:** see the plan file (spark icon path, the now unreachable `list-open` morph, time under a minute, home screen paddings).
 
 ## Bullet 9: step lines that fold into one
 
