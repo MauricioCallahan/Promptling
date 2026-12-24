@@ -103,6 +103,29 @@ test('"All chats" on the home screen opens the list', async () => {
   if ((await mode()) !== 'collapsed') await toPill();
 });
 
+test('holding or dragging the pill does not open the chat; a quick click does', async () => {
+  expect(await mode()).toBe('collapsed');
+  const b = (await page.locator('#ask').boundingBox())!;
+  const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+  // Hold without moving, past the hold time.
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.waitForTimeout(400);
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  expect(await mode()).toBe('collapsed');
+  // Press and move at once (a drag), released quickly.
+  await page.mouse.down();
+  await page.mouse.move(cx + 20, cy, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  expect(await mode()).toBe('collapsed');
+  // A plain click right after still opens the chat (the dropped click doesn't linger).
+  await page.mouse.click(cx, cy);
+  await expect.poll(mode).toBe('chat');
+  await toPill();
+});
+
 test('hovering the pill lifts it 2px and turns the spark clay', async () => {
   await page.mouse.move(0, 0);
   await expect.poll(() => style('#bar', 'translate')).toBe('none');

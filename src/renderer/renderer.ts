@@ -995,7 +995,11 @@ function openList(): void {
 document.getElementById('plus')!.addEventListener('click', openList);
 document.getElementById('head-chats')!.addEventListener('click', openList); // the way to the list from View chat
 // The Ask pill opens the empty chat; with the reply-ready dot showing it opens the kept card instead.
-document.getElementById('ask')!.addEventListener('click', () => (!readyDot.hidden && doneKept ? setMode('finished') : compose()));
+document.getElementById('ask')!.addEventListener('click', () => {
+  if (askHeld) return void (askHeld = false); // the press was a hold or a drag: it moved the box instead
+  if (!readyDot.hidden && doneKept) setMode('finished');
+  else compose();
+});
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !compact || mode === 'collapsed' || mode === 'working') return;
   if (mode === 'chat') return leaveChat();
@@ -1022,16 +1026,43 @@ document.documentElement.addEventListener('mouseleave', () => {
 // The drawn part (the bar, and in chat mode the whole box) drags the window from anywhere but its controls, the
 // message text (kept selectable) and a scrollbar; main moves the window to follow the cursor.
 const boxEl = document.getElementById('box')!;
+// The Ask pill fills the collapsed pill, so it is the handle too: a quick click opens the chat, while holding it
+// past HOLD_MS or moving past DRAG_PX turns the press into a drag, and the click that follows is dropped.
+const HOLD_MS = 200;
+const DRAG_PX = 4;
+let askPress: { x: number; y: number; id: number; timer: number } | null = null;
+let askHeld = false;
+function askToDrag(): void {
+  if (!askPress) return;
+  clearTimeout(askPress.timer);
+  try { boxEl.setPointerCapture(askPress.id); } catch { /* the press already ended */ } // captured only now: capturing at pointerdown would retarget a plain click away from #ask
+  askPress = null;
+  askHeld = true;
+  dragging = true; // the grab point was taken at pointerdown, so the box doesn't jump
+}
+// A press released anywhere (even off the box, as it isn't captured yet) is not a drag.
+document.addEventListener('pointerup', () => {
+  if (!askPress) return;
+  clearTimeout(askPress.timer);
+  askPress = null;
+});
 boxEl.addEventListener('pointerdown', (e) => {
   const t = e.target as HTMLElement;
   if (!compact || e.button !== 0 || !t.closest(mode === 'chat' || mode === 'chats' ? '#box' : '#bar')) return;
+  if (mode === 'collapsed' && t.closest('#ask')) {
+    askHeld = false;
+    pet.dragBox('start'); // only records the grab point; nothing moves until the press becomes a drag
+    askPress = { x: e.clientX, y: e.clientY, id: e.pointerId, timer: window.setTimeout(askToDrag, HOLD_MS) };
+    return;
+  }
   if (t.closest('button, textarea, input, a, .msg, #chat-list') || (t.scrollHeight > t.clientHeight && e.offsetX > t.clientWidth)) return;
   boxEl.setPointerCapture(e.pointerId);
   dragging = true;
   pet.dragBox('start');
 });
 document.addEventListener('selectstart', (e) => dragging && e.preventDefault()); // a drag across the messages selects nothing
-boxEl.addEventListener('pointermove', () => {
+boxEl.addEventListener('pointermove', (e) => {
+  if (askPress && Math.hypot(e.clientX - askPress.x, e.clientY - askPress.y) > DRAG_PX) askToDrag();
   if (dragging) pet.dragBox('move');
 });
 function endDrag(): void {
