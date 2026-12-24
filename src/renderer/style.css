@@ -115,9 +115,10 @@ body[data-mode] #send .label { position: absolute; width: 1px; height: 1px; over
    buttons fade out over the first 100ms and the input parts fade in after them. */
 :root { --morph: 250ms; --ease: cubic-bezier(0.2, 0, 0, 1); }
 body[data-mode] #bar { transition: width var(--morph) var(--ease), height var(--morph) var(--ease), border-radius var(--morph) var(--ease); }
-/* The collapsed pill lifts on hover or keyboard focus. Collapsed only, so chats mode's translateX(-50%) never animates. */
-body[data-mode="collapsed"] #bar { transition: width var(--morph) var(--ease), height var(--morph) var(--ease), border-radius var(--morph) var(--ease), transform 150ms var(--ease), box-shadow 150ms var(--ease); }
-body[data-mode="collapsed"] #bar:is(:hover, :has(#ask:focus-visible)) { transform: translateY(-2px); box-shadow: 0 6px 18px rgb(0 0 0 / 18%), 0 0 0 1px rgb(0 0 0 / 6%); }
+/* The collapsed pill lifts on hover or keyboard focus. The lift uses `translate`, not `transform`, so leaving chats mode
+   (whose #bar has transform: translateX(-50%)) doesn't animate the pill sliding in from the side. */
+body[data-mode="collapsed"] #bar { transition: width var(--morph) var(--ease), height var(--morph) var(--ease), border-radius var(--morph) var(--ease), translate 150ms var(--ease), box-shadow 150ms var(--ease); }
+body[data-mode="collapsed"] #bar:is(:hover, :has(#ask:focus-visible)) { translate: 0 -2px; box-shadow: 0 6px 18px rgb(0 0 0 / 18%), 0 0 0 1px rgb(0 0 0 / 6%); }
 body[data-mode]:not([data-mode="collapsed"]) #bar { width: var(--bar-w); height: var(--bar-h); border-radius: calc(var(--bar-h) / 2); }
 body[data-mode] .pill, body[data-mode] #form, body[data-mode] #stage, body[data-mode] #card { transition: opacity 150ms linear 100ms, visibility 0s 100ms; }
 body[data-mode="collapsed"] #form,

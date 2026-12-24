@@ -36,7 +36,7 @@ const rect = (sel: string) =>
     return { x: r.x, y: r.y, w: r.width, h: r.height };
   }, sel);
 const near = (a: number, b: number, tol = 1) => expect(Math.abs(a - b)).toBeLessThanOrEqual(tol);
-const style = (sel: string, prop: 'transform' | 'color') => page.evaluate(([s, p]) => getComputedStyle(document.querySelector(s)!)[p as 'transform' | 'color'], [sel, prop]);
+const style = (sel: string, prop: 'translate' | 'transform' | 'color') => page.evaluate(([s, p]) => getComputedStyle(document.querySelector(s)!)[p as 'translate' | 'transform' | 'color'], [sel, prop]);
 const toPill = async () => {
   await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
@@ -105,13 +105,26 @@ test('"All chats" on the home screen opens the list', async () => {
 
 test('hovering the pill lifts it 2px and turns the spark clay', async () => {
   await page.mouse.move(0, 0);
-  await expect.poll(() => style('#bar', 'transform')).toBe('none');
+  await expect.poll(() => style('#bar', 'translate')).toBe('none');
   await page.hover('#ask');
-  await expect.poll(() => style('#bar', 'transform')).toBe('matrix(1, 0, 0, 1, 0, -2)');
+  await expect.poll(() => style('#bar', 'translate')).toBe('0px -2px');
   await expect.poll(() => style('#ask .spark', 'color')).toBe('rgb(201, 100, 66)');
   await page.mouse.move(0, 0);
-  await expect.poll(() => style('#bar', 'transform')).toBe('none');
+  await expect.poll(() => style('#bar', 'translate')).toBe('none');
   await expect.poll(() => style('#ask .spark', 'color')).not.toBe('rgb(201, 100, 66)');
+});
+
+test('with motion on, leaving All chats does not slide the pill in from the side', async () => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.click('#ask');
+  await page.click('#plus');
+  await expect.poll(mode).toBe('chats');
+  await page.keyboard.press('Escape');
+  if ((await mode()) === 'chats') await page.keyboard.press('Escape'); // the first Esc may clear the search
+  await expect.poll(mode).toBe('collapsed');
+  // Sampled at once: chats mode's translateX(-50%) must be gone, not easing back over 150ms.
+  expect(await style('#bar', 'transform')).toBe('none');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
 });
 
 test('the send button is the arrow-up icon, centred', async () => {
