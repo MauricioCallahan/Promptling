@@ -250,11 +250,11 @@ Plan: docs/milestones/m2.7/bullet-14-ask-pill.md
 
 ## Bullet 15: one fixed see-through window
 
-In compact mode the box window stops resizing per mode. It keeps one size (384 x 424), only a drag moves it, and every mode is drawn inside it, with clicks passing through the empty parts (the way users describe OpenAI's pet). Near the top of the screen the chat box opens downward over the pill's spot instead of the window being pushed down, so the pill never jumps. Branch: `m2.7-15-fixed-window`.
+In compact mode the box window stops resizing per mode. It keeps one size (384 x 424), only a drag moves it, and every mode is drawn inside it, with clicks passing through the empty parts (the way users describe OpenAI's pet). The window always stays fully on screen: near the top the chat box opens downward over the pill's spot, and near a side or the taskbar it opens toward the middle of the screen, so the pill never jumps and the box never hangs off an edge. Branch: `m2.7-15-fixed-window`.
 
 Plan: docs/milestones/m2.7/bullet-15-fixed-window.md
 
-**Done when** with `ui.compact` on the box window stays 384 x 424 in every mode; near the top of the screen opening and closing the chat box leaves the pill on the same pixels and the box fully on screen; clicks on the transparent parts reach the app underneath, even while the app is frozen (an input shape through `win.setShape`); the pet stands on whatever is drawn; and with `ui.compact` off nothing changes.
+**Done when** with `ui.compact` on the box window stays 384 x 424 in every mode; near the top, a side or the taskbar, opening and closing the chat box leaves the pill on the same pixels and the box fully on screen; clicks on the transparent parts reach the app underneath, even while the app is frozen (an input shape through `win.setShape`); the pet stands on whatever is drawn; and with `ui.compact` off nothing changes.
 
 - [ ] **M2.7-15.1 Layout math.** `COMPACT_SIZE`, `fixedBounds()`, `layoutIn()` and `surfaceRect()` in `bounds.ts`, pure, with `bounds.test.ts`.
   _Done when:_ `bounds.test.ts` passes for the middle of the screen, near the top, the pet shown or hidden, a second monitor and a short screen.
