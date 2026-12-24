@@ -24,8 +24,8 @@ export function fitPosition(
 }
 
 // Where the drawn part starts inside the box window: the compact window's 12px margin (BAR_TOP), plus the gap in
-// the pill modes because the pill sits at the bottom of the 52px slot: 12 for the 40px collapsed pill (PILL_TOP), 8 for the 44px stage pill (STAGE_TOP). Compact off: the box fills the window.
-export const PILL_TOP = 24;
+// the pill modes because the pill sits at the bottom of the 52px slot: 8 for the 44px collapsed pill (PILL_TOP) and the 44px stage pill (STAGE_TOP). Compact off: the box fills the window.
+export const PILL_TOP = 20;
 export const STAGE_TOP = 20;
 export const BAR_TOP = 12;
 export function drawnTop(mode: string, compact: boolean): number {

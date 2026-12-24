@@ -2,7 +2,7 @@
 
 ## Lucide
 
-The send button's arrow is the Lucide icon `arrow-big-up-dash` (https://lucide.dev/icons/arrow-big-up-dash), inlined in `src/renderer/index.html`.
+The send button's arrow is the Lucide icon `arrow-big-up-dash` (https://lucide.dev/icons/arrow-big-up-dash), and the Ask pill's spark is `sparkle` (https://lucide.dev/icons/sparkle), both inlined in `src/renderer/index.html`.
 
 ```
 ISC License

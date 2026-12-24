@@ -440,7 +440,7 @@ let replyEl: HTMLElement | null = null; // the bubble of the reply that just end
 const doneBody = document.getElementById('card-body')!;
 const doneStatus_ = document.getElementById('card-status')!;
 const doneTime_ = document.getElementById('card-time')!;
-// The reply-ready dot on the pill's All chats button: a reply ended while the box was collapsed (hidden counts: the pill is what shows).
+// The reply-ready dot on the Ask pill: a reply ended while the box was collapsed (hidden counts: the pill is what shows).
 const readyDot = document.getElementById('ready-dot')!;
 function setReady(on: boolean): void {
   readyDot.hidden = !on;
@@ -982,7 +982,6 @@ pet.onRestore(() => {
   void bar.offsetWidth; // apply the collapsed size before transitions come back
   document.body.classList.remove('instant');
 });
-document.getElementById('new-chat')!.addEventListener('click', compose);
 pet.onReply(() => {
   if (mode === 'finished') openReply(); // the hotkey, pressed on the focused Finished card
 });
@@ -995,8 +994,8 @@ function openList(): void {
 }
 document.getElementById('plus')!.addEventListener('click', openList);
 document.getElementById('head-chats')!.addEventListener('click', openList); // the way to the list from View chat
-// The pill's All chats button opens the list; with the reply-ready dot showing it opens the kept card instead.
-document.getElementById('view-chats')!.addEventListener('click', () => (!readyDot.hidden && doneKept ? setMode('finished') : openList()));
+// The Ask pill opens the empty chat; with the reply-ready dot showing it opens the kept card instead.
+document.getElementById('ask')!.addEventListener('click', () => (!readyDot.hidden && doneKept ? setMode('finished') : compose()));
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !compact || mode === 'collapsed' || mode === 'working') return;
   if (mode === 'chat') return leaveChat();

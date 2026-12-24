@@ -59,12 +59,9 @@
       <div id="thinking" role="status" aria-live="polite"></div>
       <div id="bar">
         <div class="pill compact-only">
-          <button type="button" id="new-chat" aria-label="New chat">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4" /></svg>
-          </button>
-          <span class="divider"></span>
-          <button type="button" id="view-chats" aria-label="All chats">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+          <button type="button" id="ask" aria-label="Ask Promptling">
+            <!-- Lucide "sparkle", ISC License, Copyright (c) 2026 Lucide Icons and Contributors; full notice in THIRD_PARTY_NOTICES.md --><svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /></svg>
+            <span class="ask-label">Ask Promptling…</span>
             <span id="ready-dot" hidden></span>
           </button>
         </div>
@@ -84,7 +81,6 @@
           <div class="card-actions"><button type="button" id="card-reply" aria-label="Reply">Reply</button></div>
         </div>
       </div>
-      <span id="all-chats-tip" class="compact-only" aria-hidden="true">All chats</span>
     </div>
     <span id="stage-live" class="sr-only" role="status" aria-live="polite"></span>
     <script type="module" src="renderer.js"></script>

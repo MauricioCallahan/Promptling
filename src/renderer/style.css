@@ -65,9 +65,9 @@ form button { padding: 0 12px; cursor: pointer; }
    shortcut: placeholder colours and shadow; copy them from the Figma frames (ClaudePet-ChatBars) when they can be read */
 :root {
   --margin: 12px; /* MARGIN in main.ts: room for the shadow, and the gap under the pet */
-  --pill-w: 83px;
-  --pill-h: 40px;
-  --stage-h: 44px; /* the working stage pill stays taller than the collapsed pill */
+  --pill-w: 160px;
+  --pill-h: 44px;
+  --stage-h: 44px; /* the working stage pill, as tall as the collapsed pill */
   --bar-w: 360px;
   --bar-h: 52px;
   --surface: #fff;
@@ -89,17 +89,13 @@ body[data-mode="working"] :is(#messages, #chats, #thinking, #approval),
 body[data-mode="finished"] :is(#messages, #chats, #thinking, #approval) { display: none; }
 /* One element is both the pill and the input bar; it sits at the bottom center, so it grows sideways and upward. */
 body[data-mode] #bar { position: relative; flex: none; margin-top: auto; align-self: center; width: var(--pill-w); height: var(--pill-h); border-radius: calc(var(--pill-h) / 2); background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
-body[data-mode] .pill { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px; }
-.pill button { position: relative; display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: #333; cursor: pointer; }
-.pill button:hover { background: var(--clay-bubble); }
-/* The reply-ready dot: a reply ended while the box was collapsed; the button opens that card. */
-#ready-dot { position: absolute; top: 1px; right: 1px; width: 8px; height: 8px; border-radius: 50%; background: var(--clay-accent); box-shadow: 0 0 0 1.5px var(--surface, #fff); }
+body[data-mode] .pill { position: absolute; inset: 0; display: flex; }
+/* The Ask pill: one button that fills the pill. */
+#ask { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 0 16px; border: 0; border-radius: inherit; background: none; color: var(--clay-ink); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+/* The reply-ready dot, on the spark's top right corner: a reply ended while the box was collapsed; the pill opens that card. */
+#ready-dot { position: absolute; top: 10px; left: 28px; width: 8px; height: 8px; border-radius: 50%; background: var(--clay-accent); box-shadow: 0 0 0 1.5px var(--surface, #fff); }
 #ready-dot[hidden] { display: none; }
-/* The tooltip sits outside #bar (which clips), to the right of the pill, and shows at once. */
-body[data-mode] #all-chats-tip { display: none; position: absolute; bottom: calc((var(--pill-h) - 22px) / 2); left: calc(50% + var(--pill-w) / 2 + 6px); padding: 3px 8px; border-radius: 6px; background: var(--clay-ink); color: #fff; font-size: 11px; line-height: 16px; white-space: nowrap; pointer-events: none; z-index: 6; }
-body[data-mode="collapsed"] #box:has(#view-chats:hover, #view-chats:focus-visible) #all-chats-tip { display: block; }
-.pill svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.pill .divider { width: 1px; height: 20px; background: #ddd; }
+#ask .spark { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--clay-muted); }
 /* The input bar keeps its full width inside the pill, centered, so growing the pill reveals it from the middle. */
 body[data-mode] #form { position: absolute; left: 50%; bottom: 0; width: var(--bar-w); height: var(--bar-h); transform: translateX(-50%); box-sizing: border-box; padding: 0 10px; border-top: 0; align-items: center; }
 body[data-mode] #plus { display: grid; }
@@ -125,7 +121,7 @@ body[data-mode="working"] #form,
 body[data-mode="finished"] #form,
 body[data-mode="chats"] #form,
 body[data-mode]:not([data-mode="collapsed"]) .pill { opacity: 0; visibility: hidden; transition: opacity 100ms linear, visibility 0s 100ms; }
-/* All chats: #bar stays at the pill's spot, invisible and click-through, so only the pill's icons fade out over the list. */
+/* All chats: #bar stays at the pill's spot, invisible and click-through, so only the pill's contents fade out over the list. */
 body[data-mode="chats"]:not([data-mode="collapsed"]) #bar { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: var(--pill-w); height: var(--pill-h); margin: 0; background: transparent; box-shadow: none; pointer-events: none; }
 /* Working: the input bar becomes the stage pill, centered in the same spot; its width follows the label (--stage-w). */
 body[data-mode="working"]:not([data-mode="collapsed"]) #bar { width: var(--stage-w, 160px); height: var(--stage-h); border-radius: calc(var(--stage-h) / 2); background: var(--clay-surface); }
