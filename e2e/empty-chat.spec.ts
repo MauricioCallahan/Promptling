@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// Smoke test of the empty chat as the starting point, in compact mode with the fake claude CLI: New chat opens the chat
+// Smoke test of the empty chat as the starting point, in compact mode with the fake claude CLI: the Ask pill opens the chat
 // box with its suggestions, the reply streams there, Esc while it works shows the stage pill and then the card, and the
 // card's Reply opens the chat box again. Reduced motion is on, so modes switch at once.
 test.describe.configure({ mode: 'serial' });
@@ -31,8 +31,8 @@ const mode = () => page.evaluate(() => document.body.dataset.mode);
 const input = () => page.locator('#input');
 const msgs = () => page.locator('#messages .msg');
 
-test('New chat on the pill opens the chat box with the empty chat and three suggestions', async () => {
-  await page.click('#new-chat');
+test('the Ask pill opens the chat box with the empty chat and three suggestions', async () => {
+  await page.click('#ask');
   expect(await mode()).toBe('chat');
   await expect(page.locator('#messages .empty')).toBeVisible();
   await expect(page.locator('#messages .starter')).toHaveCount(3);
@@ -76,7 +76,7 @@ test('Reply on the card opens the chat box with both turns, and Esc when idle sh
 });
 
 test('Collapse while a reply runs shows the stage pill, and the reply ends on the card', async () => {
-  await page.click('#new-chat');
+  await page.click('#ask');
   await input().fill('/stages');
   await input().press('Enter');
   await expect(page.locator('#send')).toHaveText('Stop');

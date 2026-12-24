@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// The Dec 20 UI tweaks (compact mode, in-process fake bridge): the tighter pill, no Enter/Send
-// hint, the centred Lucide send arrow, the All chats morph, and rows without a rename pencil. Reduced motion is on
+// The Dec 20 UI tweaks (compact mode, in-process fake bridge): the Ask pill's size, no Enter/Send
+// hint, the centred Lucide send arrow, the chat box morph, and rows without a rename pencil. Reduced motion is on
 // except where a test switches it.
 test.describe.configure({ mode: 'serial' });
 
@@ -38,17 +38,17 @@ const rect = (sel: string) =>
 const near = (a: number, b: number, tol = 1) => expect(Math.abs(a - b)).toBeLessThanOrEqual(tol);
 const morph = () => page.evaluate(() => document.body.style.getPropertyValue('--morph'));
 
-test('the collapsed pill is 83 x 40 with a 20px radius, the pet 24 below the window top', async () => {
+test('the collapsed pill is 160 x 44 with a 22px radius, the pet 20 below the window top', async () => {
   const r = await rect('#bar');
-  near(r.w, 83);
-  near(r.h, 40);
-  expect(await page.evaluate(() => getComputedStyle(document.getElementById('bar')!).borderRadius)).toBe('20px');
+  near(r.w, 160);
+  near(r.h, 44);
+  expect(await page.evaluate(() => getComputedStyle(document.getElementById('bar')!).borderRadius)).toBe('22px');
   const w = await windows();
-  near(w.pet!.y + w.pet!.height - w.box.y, 24);
+  near(w.pet!.y + w.pet!.height - w.box.y, 20);
 });
 
-test('the chat box from New chat is 384 wide, with no hint and a centred "Send" arrow', async () => {
-  await page.click('#new-chat');
+test('the chat box from the Ask pill is 384 wide, with no hint and a centred "Send" arrow', async () => {
+  await page.click('#ask');
   expect(await mode()).toBe('chat');
   near((await windows()).box.width, 384);
   await expect(page.locator('#send-hint')).toHaveCount(0);
@@ -62,7 +62,7 @@ test('the chat box from New chat is 384 wide, with no hint and a centred "Send" 
 });
 
 test('after a send the finished card is still 360 wide', async () => {
-  await page.click('#new-chat');
+  await page.click('#ask');
   await page.fill('#input', 'hi');
   await page.press('#input', 'Enter');
   await page.keyboard.press('Escape'); // leave the chat box while the reply runs
@@ -72,18 +72,9 @@ test('after a send the finished card is still 360 wide', async () => {
   await expect.poll(mode).toBe('collapsed');
 });
 
-test('with motion on, All chats morphs in 250ms with list-open, and New chat opens the chat box in 225ms', async () => {
+test('with motion on, the Ask pill opens the chat box in 225ms, and + opens All chats without a morph', async () => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.click('#view-chats');
-  await expect.poll(mode).toBe('chats');
-  expect(await morph()).toBe('250ms');
-  const anims = await page.evaluate(() =>
-    document.getElementById('box')!.getAnimations().map((x) => ({ name: (x as CSSAnimation).animationName, d: x.effect!.getTiming().duration })),
-  );
-  expect(anims).toContainEqual({ name: 'list-open', d: 250 });
-  await page.keyboard.press('Escape');
-  await expect.poll(mode).toBe('collapsed');
-  await page.click('#new-chat');
+  await page.click('#ask');
   await expect.poll(mode).toBe('chat');
   expect(await morph()).toBe('225ms');
   // From + the list replaces the bar at once: no morph, and the input doesn't ghost over the list.
@@ -100,7 +91,8 @@ test('with motion on, All chats morphs in 250ms with list-open, and New chat ope
 });
 
 test('list rows have no rename pencil, hover shows only delete, and clicking the title opens the chat box', async () => {
-  await page.click('#view-chats');
+  await page.click('#ask');
+  await page.click('#messages .all-chats-link');
   await expect.poll(mode).toBe('chats');
   const row = page.locator('#chat-list li[data-id]').first();
   await expect(row).toBeVisible();

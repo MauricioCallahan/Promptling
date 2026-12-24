@@ -46,11 +46,11 @@ const send = async (text: string) => {
   await page.press('#input', 'Enter');
   await page.keyboard.press('Escape');
 };
-// From the card, Reply keeps the same chat; from the pill, New chat starts one.
+// From the card, Reply keeps the same chat; from the pill, Ask starts one.
 const reply = async (text: string) => {
   const m = await mode();
   if (m === 'finished') await page.click('#card-reply');
-  else if (m === 'collapsed') await page.click('#new-chat');
+  else if (m === 'collapsed') await page.click('#ask');
   await send(text);
   await expect.poll(mode, { timeout: 30_000 }).toBe('finished');
 };
@@ -132,10 +132,10 @@ test("a failed reply ends on a Couldn't reply card with its text", async () => {
   }
 });
 
-test('New chat drops the kept card: the hotkey on the pill then opens an empty chat box, not the old card', async () => {
+test('a new chat from the Ask pill drops the kept card: the hotkey on the pill then opens an empty chat box, not the old card', async () => {
   await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
-  await page.click('#new-chat');
+  await page.click('#ask');
   await expect.poll(mode).toBe('chat');
   await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');

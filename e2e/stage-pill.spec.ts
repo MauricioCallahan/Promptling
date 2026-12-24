@@ -46,8 +46,8 @@ const sendSlow = async () => {
 
 test('Esc during a reply shows the stage pill: Reading your prompt, then Writing, in the same 384 x 76 window', async () => {
   expect(await mode()).toBe('collapsed');
-  expect(Math.abs((await petGap()) - 24)).toBeLessThanOrEqual(1);
-  await page.click('#new-chat');
+  expect(Math.abs((await petGap()) - 20)).toBeLessThanOrEqual(1);
+  await page.click('#ask');
   expect(await mode()).toBe('chat');
   expect(Math.abs((await petGap()) - 12)).toBeLessThanOrEqual(1);
   await sendSlow();
@@ -84,7 +84,7 @@ test('hiding and showing during a reply returns to the pill', async () => {
 test('a reply that ends while the box is hidden opens the Finished card when it is shown', async () => {
   await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
-  await page.click('#new-chat');
+  await page.click('#ask');
   await sendSlow();
   await expect.poll(mode).toBe('working');
   await boxCall('hide');

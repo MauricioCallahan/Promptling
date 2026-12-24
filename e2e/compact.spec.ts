@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// Compact mode (the default): the box opens as the small pet bar and New chat grows it into the chat box, where the
+// Compact mode (the default): the box opens as the small pet bar and the Ask pill grows it into the chat box, where the
 // reply streams. Reduced motion is on, so states switch at once. Clicks passing through the transparent parts need real mouse
 // input and stay a by-hand check.
 test.describe.configure({ mode: 'serial' });
@@ -64,16 +64,16 @@ test.describe('the three states', () => {
     const w = await windows();
     expect(w.box).toMatchObject({ width: 384, height: 76 });
     bar = spot(w.box);
-    await expect(page.locator('#new-chat')).toBeVisible();
-    await expect(page.locator('#view-chats')).toBeVisible();
+    await expect(page.locator('#ask')).toBeVisible();
+    await expect(page.locator('#ask')).toHaveText('Ask Promptling…');
     for (const hidden of ['header', '#messages', '#chats', '#input', '#send']) await expect(page.locator(hidden)).toBeHidden();
-    expect(await page.locator('#bar').evaluate((e) => e.getBoundingClientRect().width)).toBe(83);
+    expect(await page.locator('#bar').evaluate((e) => e.getBoundingClientRect().width)).toBe(160);
     expect(await page.locator('#messages .msg').count()).toBe(0); // no greeting bubble in the compact box
   });
 
-  test('New chat opens the empty chat box, growing up from the bar, and Esc turns it back into the pill', async () => {
+  test('the Ask pill opens the empty chat box, growing up from the bar, and Esc turns it back into the pill', async () => {
     const before = (await windows()).box;
-    await page.click('#new-chat');
+    await page.click('#ask');
     expect(await mode()).toBe('chat');
     await expect(page.locator('#input')).toBeFocused();
     await expect(page.locator('#input')).toHaveAttribute('placeholder', 'Ask Promptling…');
@@ -95,7 +95,7 @@ test.describe('the three states', () => {
   });
 
   test('a reply left while it runs ends on the capped card, and Reply opens the chat box from the same bottom edge', async () => {
-    await page.click('#new-chat');
+    await page.click('#ask');
     await sendToCard('hi');
     await expect.poll(async () => (await windows()).box.height).toBeGreaterThan(76);
     const w = await windows();
@@ -127,7 +127,8 @@ test.describe('the three states', () => {
   });
 
   test('hiding and showing keeps the chat box as it was, with the chat kept', async () => {
-    await page.click('#view-chats'); // the list
+    await page.click('#ask'); // the home screen
+    await page.click('#messages .all-chats-link'); // the list
     await page.click('#chat-list li[data-id] button.open'); // the chat
     await expect.poll(mode).toBe('chat'); // opening goes through main
     await main('toggleWindow');
@@ -137,10 +138,11 @@ test.describe('the three states', () => {
     expect(await page.locator('#messages .msg').count()).toBe(4);
   });
 
-  test('All chats on the pill opens the list, and picking the chat opens it in the chat box', async () => {
+  test('All chats on the home screen opens the list, and picking the chat opens it in the chat box', async () => {
     await page.keyboard.press('Escape'); // idle: straight to the pill
     await expect.poll(mode).toBe('collapsed');
-    await page.click('#view-chats');
+    await page.click('#ask');
+    await page.click('#messages .all-chats-link');
     expect(await mode()).toBe('chats');
     await page.click('#chat-list li[data-id] button.open');
     await expect.poll(mode).toBe('chat');
@@ -153,11 +155,11 @@ test.describe('the three states', () => {
     await boxEvent('blur');
     await expect.poll(mode).toBe('collapsed');
     expect(offBy(spot((await windows()).box), bar)).toBeLessThanOrEqual(PX_TOLERANCE);
-    await page.click('#new-chat');
+    await page.click('#ask');
     await expect(page.locator('#input')).toHaveValue('half a thought');
     await boxEvent('blur');
     await expect.poll(mode).toBe('collapsed');
-    await page.click('#new-chat');
+    await page.click('#ask');
     await page.fill('#input', '');
     await page.keyboard.press('Escape');
   });
@@ -194,7 +196,7 @@ test.describe('near the top of the screen', () => {
   test('the pet stays fully visible in every state, and collapsing returns the bar to its spot', async () => {
     const start = await windows();
     const bar = spot(start.box);
-    await page.click('#new-chat');
+    await page.click('#ask');
     await sendToCard('/long');
     await page.click('#card-reply');
     await expect.poll(async () => (await windows()).box.height).toBe(424);

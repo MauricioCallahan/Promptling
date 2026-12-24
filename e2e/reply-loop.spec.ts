@@ -52,7 +52,7 @@ const backToCard = async () => {
 };
 
 test('Reply sends into the same chat: the card shows only the second reply, and the chat holds four messages', async () => {
-  await page.click('#new-chat');
+  await page.click('#ask');
   await send('first');
   await expect.poll(mode, { timeout: 30_000 }).toBe('finished');
   await expect(body()).toContainText('fresh: first');

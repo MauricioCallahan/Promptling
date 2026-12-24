@@ -24,7 +24,7 @@ test.afterAll(async () => {
 });
 
 test('the label goes Reading your prompt, Thinking, Searching the web, Thinking, Writing, then the pill leaves working', async () => {
-  await page.click('#new-chat');
+  await page.click('#ask');
   await page.evaluate(() => {
     const w = window as unknown as { seen: string[] };
     w.seen = [];
