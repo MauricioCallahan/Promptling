@@ -1,7 +1,7 @@
 // The All chats list: rows grouped by the local calendar day of their last message, and the time shown on a row.
 export type Group<T> = { label: 'Today' | 'Yesterday' | 'Earlier'; chats: T[] };
 
-const dayStart = (t: number): number => {
+export const dayStart = (t: number): number => {
   const d = new Date(t);
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 };

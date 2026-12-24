@@ -6,6 +6,7 @@ import { nextStage, stageWidth, createToolCount, createStageClock, type StageEve
 import { toolLabel } from './toolLabel.js';
 import { doneStatus, doneTime, type Ending } from './card.js';
 import { groupChats, rowTime } from './groups.js';
+import { ago, recentChats } from './recent.js';
 import { morphMs, pillToList } from './morph.js';
 import { STARTERS } from './suggestions.js';
 
@@ -125,7 +126,7 @@ function addMessage(text: string, who: 'user' | 'claude', scroll = true, at = Da
   return el;
 }
 
-// An empty compact chat: a title, a hint and the starter prompts.
+// An empty compact chat, the home screen: a title, a hint, the starter prompts, then the recent chats and All chats.
 function addEmpty(): void {
   const part = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = '') => {
     const el = document.createElement(tag);
@@ -140,8 +141,28 @@ function addEmpty(): void {
     starters.append(b);
   }
   const empty = part('div', 'empty');
-  empty.append(part('div', 'empty-title', 'What should we build?'), part('div', 'empty-hint', 'Promptling can answer questions, write and plan with you.'), starters);
+  empty.append(part('div', 'empty-title', 'What should we build?'), part('div', 'empty-hint', 'Pick a starter, or type below.'), starters);
   messages.append(empty);
+  const id = chatId;
+  void pet.listChats().then((all) => {
+    if (!empty.isConnected || id !== chatId) return; // a message or another chat took its place meanwhile
+    const rows = recentChats(all, id);
+    if (!rows.length) return;
+    const list = part('div', 'recent-list');
+    for (const c of rows) {
+      const row = part('button', 'recent');
+      row.type = 'button';
+      row.dataset.id = c.id;
+      const time = part('time', 'recent-time', ago(c.updatedAt, Date.now()));
+      time.dateTime = new Date(c.updatedAt).toISOString();
+      row.append(part('span', 'recent-title', c.title), time); // titles come from user text: textContent only
+      list.append(row);
+    }
+    const link = part('button', 'all-chats-link', 'All chats →');
+    link.type = 'button';
+    link.setAttribute('aria-label', 'All chats');
+    empty.append(part('div', 'recent-label', 'Recent'), list, link);
+  });
 }
 
 form.addEventListener('submit', (e) => {
@@ -244,6 +265,9 @@ type ToolsState = { count: number; items: { key: string; label: string; on: bool
 // One listener for every Copy button, including ones created by later renders.
 function onMessageClick(e: Event): void {
   const target = e.target as HTMLElement;
+  const recent = target.closest<HTMLElement>('button.recent');
+  if (recent?.dataset.id) return pet.openChat(recent.dataset.id); // through main, like a row in All chats
+  if (target.closest('button.all-chats-link')) return openList();
   const starter = target.closest('button.starter');
   if (starter) {
     input.value = starter.textContent ?? '';

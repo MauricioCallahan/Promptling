@@ -260,3 +260,13 @@ body[data-mode="chat"] .claude pre code { background: none; }
 .starter { flex: none; height: 32px; padding: 0 12px; border: 1px solid var(--clay-line); border-radius: 16px; background: transparent; color: var(--clay-ink); font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
 .starter:hover { background: var(--clay-bubble); }
 .starter:focus-visible { outline: 2px solid var(--clay-accent); outline-offset: -2px; } /* inside the chip: the row clips */
+/* The home screen's recent chats and All chats link, under the starters. With them the top is tighter, so it all fits without scrolling. */
+#messages > .empty:has(.recent-list) { padding-top: 16px; }
+.recent-label { margin-top: 4px; color: var(--clay-muted); font-size: 11px; font-weight: 500; line-height: 16px; letter-spacing: 0.02em; text-transform: uppercase; }
+.recent-list { display: flex; flex-direction: column; gap: 2px; }
+.recent { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; flex: none; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--clay-ink); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.recent:hover, .recent:focus-visible { background: var(--clay-bubble); }
+.recent-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-time { flex: none; color: var(--clay-muted); font-size: 12px; }
+.all-chats-link { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--clay-muted); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; }
+.all-chats-link:hover { color: var(--clay-ink); }
