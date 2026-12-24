@@ -254,13 +254,13 @@ In compact mode the box window stops resizing per mode. It keeps one size (384 x
 
 Plan: docs/milestones/m2.7/bullet-15-fixed-window.md
 
-**Done when** with `ui.compact` on the box window stays 384 x 424 in every mode; near the top of the screen opening and closing the chat box leaves the pill on the same pixels and the box fully on screen; clicks on the transparent parts reach the app underneath; the pet stands on whatever is drawn; and with `ui.compact` off nothing changes.
+**Done when** with `ui.compact` on the box window stays 384 x 424 in every mode; near the top of the screen opening and closing the chat box leaves the pill on the same pixels and the box fully on screen; clicks on the transparent parts reach the app underneath, even while the app is frozen (an input shape through `win.setShape`); the pet stands on whatever is drawn; and with `ui.compact` off nothing changes.
 
 - [ ] **M2.7-15.1 Layout math.** `COMPACT_SIZE`, `fixedBounds()`, `layoutIn()` and `surfaceRect()` in `bounds.ts`, pure, with `bounds.test.ts`.
   _Done when:_ `bounds.test.ts` passes for the middle of the screen, near the top, the pet shown or hidden, a second monitor and a short screen.
-- [ ] **M2.7-15.2 Main keeps one window size.** `placeBox()` sets the fixed bounds only at start, drag end, display change and pet toggle, and sends `box:layout`; `box:fit` only places the pet; `makeRoom()` goes; `onBoxLayout` in preload.
+- [ ] **M2.7-15.2 Main keeps one window size.** `placeBox()` sets the fixed bounds only at start, drag end, display change and pet toggle, and sends `box:layout`; `box:fit` only places the pet; `makeRoom()` goes; `onBoxLayout` and `setShape` in preload, main sets the input shape.
   _Done when:_ `npm test` passes and by hand the window stays 384 x 424 in every mode.
-- [ ] **M2.7-15.3 The renderer places every surface.** `--pill-bottom`, `--surface-bottom` and `--surface-h` position the pill, stage pill, card, chat box and All chats; `holdFit` goes; `checkInside()` hit-tests every mode's drawn part.
+- [ ] **M2.7-15.3 The renderer places every surface.** `--pill-bottom`, `--surface-bottom` and `--surface-h` position the pill, stage pill, card, chat box and All chats; `holdFit` goes; `checkInside()` hit-tests every mode's drawn part; the renderer reports the input shape (the union of both rects during a morph).
   _Done when:_ by hand every mode looks as before, near the top the chat box opens downward with no pill jump, and empty parts pass clicks through.
 - [ ] **M2.7-15.4 Update the compact specs.** Size checks move from the window to the drawn elements, and the window is checked to stay 384 x 424.
   _Done when:_ the 7 compact specs pass.
