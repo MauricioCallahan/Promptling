@@ -4,7 +4,7 @@ TL;DR, another redesign, more function
 
 Goal: make the compact pet feel like a pet, not a small chat app. When you send a prompt the input goes away and a small stage pill shows the working stages Claude goes through for the prompt (Reading your prompt, Thinking, a tool step from 2.6 like "Searching the web", Writing). When the reply ends, one "Finished" card shows only that reply, with a **Reply** button that continues the same chat. The whole conversation is only shown in **View chat**.
 
-Scope (bullets 1 to 7): visuals and behaviour of the compact box (`ui.compact` on) and the pet only. No new Claude features. Bullets 8 to 14 widen this, see their section. The only bridge change is parsing the stage events Claude Code already streams (bullet 2). With `ui.compact` off the full box keeps working as today, and the existing e2e specs keep running with compact off.
+Scope (bullets 1 to 7): visuals and behaviour of the compact box (`ui.compact` on) and the pet only. No new Claude features. Bullets 8 to 15 widen this, see their section. The only bridge change is parsing the stage events Claude Code already streams (bullet 2). With `ui.compact` off the full box keeps working as today, and the existing e2e specs keep running with compact off.
 
 Task IDs follow `M2.7-<bullet>.<task>`. One commit per task. Run the reviewer agent once after each bullet (see CLAUDE.md). Start after Milestone 2.6: the stage pill shows 2.6's tool steps (`toolLabel`, the `working` pet state and the tool events from M2.6-2).
 
@@ -183,9 +183,11 @@ Tasks:
 
 Open points (suggested defaults): the two snap shapes and their sizes; whether the Finished card should also take the chosen height (default no, it stays a short card).
 
-## Bullets 8 to 14: the redesign (agent activity in the chat)
+## Bullets 8 to 15: the redesign (agent activity in the chat)
 
 _Added 2026-12-23, planning only. Another redesign, with more functionality: the AI chat patterns from shadcn AI Elements (https://ui.shadcn.com/docs/ai-elements), in the Clay look. They come after bullet 7._
+
+_Bullet 15 (added 2026-12-24) comes right after 14: the compact box becomes one fixed see-through window, so nothing jumps when it changes mode._
 
 _Bullet 14 (added 2026-12-24) comes right after 8: the collapsed pill becomes one Ask pill and the empty chat becomes a home screen with your recent chats (Figma "Ask pill + home screen · animated", node `141:117`). It is the one bullet here that changes the pill._
 
@@ -203,7 +205,7 @@ Icons are Lucide (ISC, already in `THIRD_PARTY_NOTICES.md`): `circle-check`, `lo
 
 **Patterns left out** (they need Claude Code tools that chat mode never turns on; they come with the IDE / code milestone): Terminal, Test results, Stack trace, File tree, Plan, Queue, Task, Subagent, Checkpoint (needs session rewind), Inline citation (Claude Code text has no citation markers), Attachments (chat mode has no Read tool), Good / Bad response (no place to send the feedback).
 
-Order: 8, 14, 9, 11, 10, 12, 13. Bullets 8, 14 and 9 have a full plan; bullets 10 to 13 get their plan file from the planner when each one starts, and the tasks below are the outline.
+Order: 8, 14, 15, 9, 11, 10, 12, 13. Bullets 8, 14, 15 and 9 have a full plan; bullets 10 to 13 get their plan file from the planner when each one starts, and the tasks below are the outline.
 
 ## Bullet 8: the empty chat is the starting point
 
@@ -245,6 +247,25 @@ Plan: docs/milestones/m2.7/bullet-14-ask-pill.md
 
 **Out of scope:** the full box (`ui.compact` off), bridge or main logic apart from `PILL_TOP`, the pet, the All chats list itself, the `list-open` morph code, a hotkey chip.
 **Open questions:** see the plan file (spark icon path, the now unreachable `list-open` morph, time under a minute, home screen paddings).
+
+## Bullet 15: one fixed see-through window
+
+In compact mode the box window stops resizing per mode. It keeps one size (384 x 424), only a drag moves it, and every mode is drawn inside it, with clicks passing through the empty parts (the way users describe OpenAI's pet). Near the top of the screen the chat box opens downward over the pill's spot instead of the window being pushed down, so the pill never jumps. Branch: `m2.7-15-fixed-window`.
+
+Plan: docs/milestones/m2.7/bullet-15-fixed-window.md
+
+**Done when** with `ui.compact` on the box window stays 384 x 424 in every mode; near the top of the screen opening and closing the chat box leaves the pill on the same pixels and the box fully on screen; clicks on the transparent parts reach the app underneath; the pet stands on whatever is drawn; and with `ui.compact` off nothing changes.
+
+- [ ] **M2.7-15.1 Layout math.** `COMPACT_SIZE`, `fixedBounds()`, `layoutIn()` and `surfaceRect()` in `bounds.ts`, pure, with `bounds.test.ts`.
+  _Done when:_ `bounds.test.ts` passes for the middle of the screen, near the top, the pet shown or hidden, a second monitor and a short screen.
+- [ ] **M2.7-15.2 Main keeps one window size.** `placeBox()` sets the fixed bounds only at start, drag end, display change and pet toggle, and sends `box:layout`; `box:fit` only places the pet; `makeRoom()` goes; `onBoxLayout` in preload.
+  _Done when:_ `npm test` passes and by hand the window stays 384 x 424 in every mode.
+- [ ] **M2.7-15.3 The renderer places every surface.** `--pill-bottom`, `--surface-bottom` and `--surface-h` position the pill, stage pill, card, chat box and All chats; `holdFit` goes; `checkInside()` hit-tests every mode's drawn part.
+  _Done when:_ by hand every mode looks as before, near the top the chat box opens downward with no pill jump, and empty parts pass clicks through.
+- [ ] **M2.7-15.4 Update the compact specs.** Size checks move from the window to the drawn elements, and the window is checked to stay 384 x 424.
+  _Done when:_ the 7 compact specs pass.
+- [ ] **M2.7-15.5 Smoke test.** `e2e/fixed-window.spec.ts` (bounds constant, near-top open and close, click-through) and README notes.
+  _Done when:_ the spec passes and `npm run e2e` is green apart from the known Linux-only failures.
 
 ## Bullet 9: step lines that fold into one
 
