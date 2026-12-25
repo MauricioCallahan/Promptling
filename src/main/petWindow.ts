@@ -18,7 +18,9 @@ let current = 0; // the row the pet state wants (see STATE_ROW)
 
 function place(box: BrowserWindow): void {
   const b = box.getBounds();
-  pet?.setBounds({ ...petPosition(b, PET_SIZE, screen.getDisplayMatching(b).workArea, top, cx), ...PET_SIZE });
+  // Compact: the screen the drawn part is on, not the one holding most of the (mostly empty) window.
+  const display = cx === undefined ? screen.getDisplayMatching(b) : screen.getDisplayNearestPoint({ x: Math.round(b.x + cx), y: Math.round(b.y + top) });
+  pet?.setBounds({ ...petPosition(b, PET_SIZE, display.workArea, top, cx), ...PET_SIZE });
 }
 
 // Moves the pet to stand on a new drawn top and middle, at once or after delayMs (a bar still shrinking); a newer call cancels a pending one.
@@ -85,6 +87,11 @@ export function createPet(box: BrowserWindow, chosen: Pet | undefined, enabled: 
     if (shown) pet?.showInactive();
   });
   box.on('hide', () => pet?.hide());
+  // A delayed move (setPetTop) must not reach a box that is gone: quitting within 250ms of a collapse crashed.
+  box.on('closed', () => {
+    clearTimeout(moveTimer);
+    owner = null;
+  });
   // Quit closes every window by itself, the pet included; this only drops the dead reference.
   pet.on('closed', () => (pet = null));
   pet.once('ready-to-show', () => {

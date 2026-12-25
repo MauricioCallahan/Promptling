@@ -1143,6 +1143,7 @@ boxEl.addEventListener('pointerdown', (e) => {
 document.addEventListener('selectstart', (e) => dragging && e.preventDefault()); // a drag across the messages selects nothing
 boxEl.addEventListener('pointermove', (e) => {
   if (askPress && Math.hypot(e.clientX - askPress.x, e.clientY - askPress.y) > DRAG_PX) askToDrag();
+  if (dragging && !(e.buttons & 1)) return endDrag(); // the release was missed (the box was hidden while held)
   if (dragging) pet.dragBox('move');
 });
 function endDrag(): void {

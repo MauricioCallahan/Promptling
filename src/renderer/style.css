@@ -182,7 +182,7 @@ body[data-mode]:not([data-mode="finished"]) #card { opacity: 0; visibility: hidd
 @media (prefers-reduced-motion: reduce) {
   body[data-mode] * { transition: none !important; animation: none !important; }
 }
-body.instant * { transition: none !important; animation: none !important; } /* collapsing while hidden, or placing after a drop: nothing to watch */
+body.instant * { transition: none !important; } /* collapsing while hidden, or placing after a drop: nothing to watch. Not `animation`: every message would fade in again once the class goes */
 
 /* Chat mode: the drawn box holds the messages (or the chat list) above the bar. */
 body:is([data-mode="chat"], [data-mode="chats"]) #box { background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }

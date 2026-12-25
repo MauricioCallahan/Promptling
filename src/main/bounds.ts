@@ -122,16 +122,18 @@ export function surfaceRect(layout: Layout, mode: string, height: number): { top
 }
 
 // The anchor after dropping a window whose drawn part (`surface`, on screen) is where the user let go, so an open
-// box does not jump: the pill goes to the surface's bottom edge if that opens upward, else to its top edge.
+// box does not jump: the pill keeps the edge it had (`vertical`: the bottom edge of a box that opened upward, the top edge of
+// one that opened downward) while the box still opens that way there, else it takes the other edge.
 export function dropAnchor(
   surface: { cx: number; top: number; bottom: number },
+  vertical: Layout['vertical'],
   size: { width: number; height: number },
   area: Rect,
   petHeight: number,
 ): { cx: number; bottom: number } {
-  const bottomEdge = clampAnchor({ cx: surface.cx, bottom: surface.bottom }, area, petHeight);
-  if (placeCompact(bottomEdge, size, area, petHeight).layout.vertical === 'bottom') return bottomEdge;
-  return clampAnchor({ cx: surface.cx, bottom: surface.top + PILL_H }, area, petHeight);
+  const edge = (v: Layout['vertical']) => clampAnchor({ cx: surface.cx, bottom: v === 'bottom' ? surface.bottom : surface.top + PILL_H }, area, petHeight);
+  const same = edge(vertical);
+  return placeCompact(same, size, area, petHeight).layout.vertical === vertical ? same : edge(vertical === 'bottom' ? 'top' : 'bottom');
 }
 
 // The input shape for a drawn rect (window pixels): grown by `margin` for the shadow, rounded outward so nothing is cut,

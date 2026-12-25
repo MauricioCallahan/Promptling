@@ -107,7 +107,10 @@ const dragBy = async (dx: number, dy: number, release = true) => {
 const sendAndWait = async (text: string) => {
   await page.fill('#input', text);
   await page.press('#input', 'Enter');
+  await expect(page.locator('#send')).toHaveText('Stop'); // the reply is running
   await expect(page.locator('#send')).toHaveText('Send', { timeout: 30_000 }); // the reply has ended
+  // And its last stage (600ms at least) too: closing before that keeps the reply as unread. The attribute, so it also holds on the pill.
+  await expect(page.locator('#chat-stage')).toHaveAttribute('hidden', '');
 };
 // One finished chat, so the home screen lists it and shows All chats; ends on the pill.
 const seedChat = async () => {
@@ -267,6 +270,16 @@ test.describe('the mouse and the input shape', () => {
     expect(closeTo(await lastShape(), grown(pill))).toBe(true);
   });
 
+  // Windows keeps the shape in physical pixels: on a monitor with another scale the old one can miss the pill, which then is
+  // not drawn at all. Main sees the scale change as a 'resize' (the window's size in DIP never changes).
+  test('a scale change sets the same shape again, so the pill is not cut off on another monitor', async () => {
+    await page.mouse.move(0, 0);
+    const pill = grown(await bar());
+    await spyReset();
+    await app.evaluate(({ BrowserWindow }) => void BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('index.html'))!.emit('resize'));
+    await expect.poll(async () => closeTo(await lastShape(), pill)).toBe(true);
+  });
+
   test('with motion on, opening reports a rect covering the pill and the box, and closing ends on the pill plus 12px', async () => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     const pill = grown(await bar());
@@ -331,9 +344,60 @@ test.describe('drops', () => {
       expect(fs.readFileSync(file, 'utf8')).toBe(before.settings);
     });
 
+    test('a hand that slips 3px while pressing the open box moves nothing', async () => {
+      await page.waitForTimeout(600);
+      const file = path.join(profile, 'settings.json');
+      const before = { box: (await windows()).box, settings: fs.readFileSync(file, 'utf8'), pill: await spot() };
+      await page.click('#ask');
+      expect(await mode()).toBe('chat');
+      await dragBy(2, 2);
+      await page.waitForTimeout(600);
+      expect((await windows()).box).toEqual(before.box);
+      expect(fs.readFileSync(file, 'utf8')).toBe(before.settings);
+      await toPill();
+      expect(await spot()).toEqual(before.pill);
+    });
+
+    test('a box hidden while it is held is let go: it stays there, and later moves without a new press do nothing', async () => {
+      await dragBy(60, -40, false); // held: no 'end' yet
+      const held = (await windows()).box;
+      await app.evaluate(({ BrowserWindow }) => {
+        const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith('index.html'))!;
+        w.hide();
+        w.show();
+      });
+      await setCursor({ x: held.x + 10, y: held.y + 10 });
+      await phase('move');
+      expect((await windows()).box).toEqual(held);
+      await dragBy(-60, 40); // and a new drag works
+      await expect.poll(async () => offBy((await windows()).box as unknown as Record<string, number>, { x: held.x - 60, y: held.y + 40 })).toBeLessThanOrEqual(PX_TOLERANCE);
+    });
+
+    test('a drop that flips the box does not fade its messages in again, and leaves no placing class behind', async () => {
+      await page.click('#ask');
+      await sendAndWait('hi');
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await page.waitForTimeout(400); // the fade-ins that motion coming back starts
+      await page.evaluate(() => {
+        const g = window as unknown as { __fades: number };
+        g.__fades = 0;
+        document.addEventListener('animationstart', (e) => { if (e.animationName === 'msg-in') g.__fades++; });
+      });
+      const r = await drawn();
+      await dragBy(0, area.y + r.h + 30 - r.bottom);
+      await expect.poll(() => page.evaluate(() => document.body.dataset.vertical)).toBe('top');
+      await expect.poll(() => page.evaluate(() => document.body.classList.contains('placing') || document.body.classList.contains('instant'))).toBe(false);
+      await page.waitForTimeout(300);
+      expect(await page.evaluate(() => (window as unknown as { __fades: number }).__fades)).toBe(0);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const r1 = await drawn();
+      await dragBy(0, r.y - r1.y); // back down
+      await toPill();
+    });
+
     test('a pill dropped past the bottom edge ends 8 + 12px above the work area bottom', async () => {
       const r = await drawn();
-      await dragBy(0, area.y + area.height + 100 - r.bottom);
+      await dragBy(0, area.y + area.height + 15 - r.bottom); // its middle stays on this display: another one may sit right below
       await expect.poll(async () => Math.abs((await drawn()).bottom - (area.y + area.height - 20))).toBeLessThanOrEqual(PX_TOLERANCE);
       const w = await windows();
       expect(w.box.y + w.box.height).toBeLessThanOrEqual(area.y + area.height - 8 + PX_TOLERANCE);
@@ -371,5 +435,32 @@ test.describe('drops', () => {
       expect(p.x + p.width).toBeLessThanOrEqual(area.x + area.width);
       expect(p.y + p.height).toBeLessThanOrEqual(pill.y + PX_TOLERANCE); // above the pill, not over it
     });
+
+    test('a short drag of a box that opened downward moves the pill by just as much', async () => {
+      const pill = await spot();
+      await page.click('#ask');
+      expect(await mode()).toBe('chat');
+      await dragBy(10, 20);
+      await toPill();
+      await expect.poll(async () => offBy(await spot(), { cx: pill.cx + 10, bottom: pill.bottom + 20 })).toBeLessThanOrEqual(PX_TOLERANCE);
+    });
   });
+});
+
+// The pet steps down 250ms after a collapse; that move must not reach a window that is already gone (quitting did that).
+test('closing the box right after a collapse throws nothing in main', async () => {
+  await launch();
+  await expect.poll(async () => (await windows()).pet).toBeTruthy();
+  await page.click('#ask');
+  await page.waitForTimeout(400); // the pet is up on the chat box
+  await app.evaluate(() => {
+    const g = globalThis as unknown as { __errors: string[] };
+    g.__errors = [];
+    process.on('uncaughtException', (e) => g.__errors.push(String(e.stack)));
+  });
+  await page.keyboard.press('Escape');
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('index.html'))!.destroy()); // the pet window keeps the app alive
+  await new Promise((r) => setTimeout(r, 500));
+  expect(await app.evaluate(() => (globalThis as unknown as { __errors: string[] }).__errors)).toEqual([]);
+  await quit();
 });

@@ -57,6 +57,14 @@ const petHeight = () => (petSetting.enabled ? PET_SIZE.height : 0);
 const sameLayout = (a: Layout | undefined, b: Layout) => !!a && a.vertical === b.vertical && a.horizontal === b.horizontal && a.pillX === b.pillX && a.pillY === b.pillY;
 const sameRect = (a: Rect | undefined, b: Rect) => !!a && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
+// The input shape also clips what is drawn. Windows keeps it in physical pixels from the moment it was set, so it is remembered
+// (in DIP) and set again when the window's scale changes, or the pill ends up outside it: invisible on another monitor.
+let boxShape: Rect | undefined;
+function setBoxShape(rect: Rect): void {
+  boxShape = rect;
+  win?.setShape([rect]);
+}
+
 // Puts the fixed compact window on the active monitor's work area (flip, 8px clamp) with one rounded setBounds, only when the
 // bounds differ. The clamp works on a local copy: only a drop changes the anchor. Returns true when the window or the layout
 // changed. Not while the window is being dragged (a streaming reply sends box:fit meanwhile).
@@ -70,7 +78,7 @@ function placeBox(): boolean {
   const moved = !sameRect(boxRect, bounds);
   if (layoutChanged) {
     layout = next;
-    win.setShape([{ x: 0, y: 0, ...COMPACT_SIZE }]); // the whole window takes clicks until the renderer reports the new rect
+    setBoxShape({ x: 0, y: 0, ...COMPACT_SIZE }); // the whole window takes clicks until the renderer reports the new rect
     win.webContents.send('box:layout', next); // before the window moves, so the pill is placed first
   }
   if (moved) {
@@ -95,6 +103,7 @@ function placePet(now: boolean): void {
 let grab: { dx: number; dy: number } | null = null; // where on the window the pointer took hold
 let dragStart: { x: number; y: number } | null = null; // the cursor at 'start': a press that never moves is a click
 let moving = false; // the window has followed the cursor; set on the first move, not on grab (a click on the Ask pill leaves grab set)
+const DRAG_PX = 4; // a hand that slips less than this while clicking is not a drag (as on the Ask pill, renderer.ts)
 function dragBox(phase: unknown): void {
   if (!win || !boxRect) return;
   const c = screen.getCursorScreenPoint();
@@ -106,19 +115,24 @@ function dragBox(phase: unknown): void {
     return;
   }
   if (!grab || !dragStart || (phase !== 'move' && phase !== 'end')) return;
-  const away = c.x !== dragStart.x || c.y !== dragStart.y;
+  const away = Math.hypot(c.x - dragStart.x, c.y - dragStart.y) >= DRAG_PX;
   if (phase === 'move' && !away && !moving) return;
   if (away) moving = true;
   if (moving) {
     boxRect = { ...boxRect, x: c.x - grab.dx, y: c.y - grab.dy };
     win.setBounds(boxRect);
   }
-  if (phase !== 'end') return;
+  if (phase === 'end') releaseBox();
+}
+
+// Ends the drag where the window is now. Also when no 'end' will come (the box was hidden or reloaded while held):
+// a drag left open would block every placement.
+function releaseBox(): void {
   const dropped = moving;
   grab = null;
   dragStart = null;
   moving = false;
-  if (!dropped || !layout) {
+  if (!dropped || !layout || !boxRect) {
     if (placeBox()) placePet(true);
     return;
   }
@@ -126,7 +140,7 @@ function dragBox(phase: unknown): void {
   const s = surfaceRect(layout, mode, drawnHeight);
   const surface = { cx: boxRect.x + s.cx, top: boxRect.y + s.top, bottom: boxRect.y + s.bottom };
   const display = screen.getDisplayNearestPoint({ x: Math.round(surface.cx), y: Math.round((surface.top + surface.bottom) / 2) });
-  anchor = dropAnchor(surface, COMPACT_SIZE, display.workArea, petHeight());
+  anchor = dropAnchor(surface, layout.vertical, COMPACT_SIZE, display.workArea, petHeight());
   placeBox();
   placePet(true);
   saveAnchor();
@@ -164,7 +178,10 @@ function createWindow(): void {
     win.setIgnoreMouseEvents(true, { forward: true }); // clicks pass through until the renderer reports the mouse over the bar
   }
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
-  if (compact) win.webContents.on('did-finish-load', () => layout && win?.webContents.send('box:layout', layout)); // a reload starts blank
+  if (compact) win.webContents.on('did-finish-load', () => {
+    releaseBox();
+    if (layout) win?.webContents.send('box:layout', layout); // a reload starts blank
+  });
 
   // Links in replies open in the default browser, never inside the box.
   const openWeb = (url: string) => {
@@ -210,13 +227,20 @@ function createWindow(): void {
   });
   w.on('hide', refreshTray);
   if (!compact) return;
+  // The box keeps its size in DIP, so a resize means its scale changed (another monitor, or the monitor's own setting).
+  w.on('resize', () => {
+    if (boxShape) setBoxShape(boxShape);
+  });
   // A click anywhere outside the box (it passes through the transparent margin) takes focus away: back to the bar.
   // The pet window can't take focus, so pressing the pet (to drag) leaves the box as it is.
   w.on('blur', () => {
     if (mode !== 'collapsed' && w.isVisible()) w.webContents.send('box:collapse', false); // hide() blurs first on Windows
   });
   // The renderer picks what it reopens as: the pill if a reply is still running, otherwise the bar with no morph left to play.
-  w.on('hide', () => w.webContents.send('box:restore'));
+  w.on('hide', () => {
+    releaseBox();
+    w.webContents.send('box:restore');
+  });
 }
 
 // focus() alone does nothing while the window is hidden in the tray, so show first.
@@ -823,7 +847,7 @@ if (!app.requestSingleInstanceLock()) {
     // renderer freezes. A bad value is ignored (the last shape stays).
     ipcMain.on('box:shape', (e, rect: unknown) => {
       const r = asRect(rect);
-      if (fromBox(e) && r) win!.setShape([shapeRect(r, MARGIN, COMPACT_SIZE)]);
+      if (fromBox(e) && r) setBoxShape(shapeRect(r, MARGIN, COMPACT_SIZE));
     });
     // Windows moves the box off a removed monitor by itself, and a resolution or scale change moves the work area: place it
     // again at once, from where the window really is, so the next drag or placement starts from the truth. The anchor stays

@@ -188,14 +188,14 @@ test('surfaceRect: on a 672px work area the clamped window moves a 400px surface
 });
 
 test('dropAnchor: a chat box dropped mid-screen stays put (opens upward)', () => {
-  const a = dropAnchor({ cx: 960, top: 400, bottom: 800 }, S, main, 0);
+  const a = dropAnchor({ cx: 960, top: 400, bottom: 800 }, 'bottom', S, main, 0);
   assert.deepEqual(a, { cx: 960, bottom: 800 });
   const { bounds, layout } = placeCompact(a, S, main, 0);
   assert.equal(bounds.y + surfaceRect(layout, 'chat', 400).top, 400);
 });
 test('dropAnchor: a card dropped near the top puts the pill on its top edge and gives back the same surface', () => {
   // card 100..320: its bottom edge would flip (320 + 12 - 424 < 8), so the pill goes to 100 + 44 = 144
-  const a = dropAnchor({ cx: 960, top: 100, bottom: 320 }, S, main, 0);
+  const a = dropAnchor({ cx: 960, top: 100, bottom: 320 }, 'bottom', S, main, 0);
   assert.deepEqual(a, { cx: 960, bottom: 144 });
   const { bounds, layout } = placeCompact(a, S, main, 0);
   assert.equal(layout.vertical, 'top');
@@ -204,8 +204,14 @@ test('dropAnchor: a card dropped near the top puts the pill on its top edge and 
   assert.equal(bounds.y + s.bottom, 320);
 });
 test('dropAnchor: a pill is the same spot from both edges', () => {
-  assert.deepEqual(dropAnchor({ cx: 960, top: 756, bottom: 800 }, S, main, 0), { cx: 960, bottom: 800 });
-  assert.deepEqual(dropAnchor({ cx: 960, top: 100, bottom: 144 }, S, main, 0), { cx: 960, bottom: 144 });
+  assert.deepEqual(dropAnchor({ cx: 960, top: 756, bottom: 800 }, 'bottom', S, main, 0), { cx: 960, bottom: 800 });
+  assert.deepEqual(dropAnchor({ cx: 960, top: 100, bottom: 144 }, 'top', S, main, 0), { cx: 960, bottom: 144 });
+});
+test('dropAnchor: a box that opened downward keeps the pill on its top edge while that still opens downward', () => {
+  // 300 + 44 = 344: 344 + 12 - 424 < 8, still below the pill, although the bottom edge (700) would open upward
+  assert.deepEqual(dropAnchor({ cx: 960, top: 300, bottom: 700 }, 'top', S, main, 0), { cx: 960, bottom: 344 });
+  // 500 + 44 = 544: 544 + 12 - 424 >= 8 opens upward there, so the pill takes the bottom edge and the box stays put
+  assert.deepEqual(dropAnchor({ cx: 960, top: 500, bottom: 900 }, 'top', S, main, 0), { cx: 960, bottom: 900 });
 });
 
 test('petPosition: the pet stands on an off-center cx', () => {
