@@ -262,7 +262,7 @@ Plan: docs/milestones/m2.7/bullet-15-fixed-window.md
   _Done when:_ `npm test` passes and by hand the window stays 384 x 424 in every mode and 8px inside the work area at every edge.
 - [x] **M2.7-15.3 The renderer places every surface.** `box:layout` sets `--pill-x`, `--pill-y`, `data-vertical` and `data-horizontal`; the pill sits there and the card, chat box and All chats stay flush with it, growing up or down; `holdFit` goes; `checkInside()` hit-tests every mode's drawn part; the renderer reports the input shape (the union of both rects during a morph).
   _Done when:_ by hand every mode looks as before, near the top the chat box opens below the pill with no jump, against a side it opens toward the middle, and empty parts pass clicks through.
-- [ ] **M2.7-15.4 Update the compact specs.** Size checks move from the window to the drawn elements, and the window is checked to stay 384 x 424.
+- [x] **M2.7-15.4 Update the compact specs.** Size checks move from the window to the drawn elements, and the window is checked to stay 384 x 424.
   _Done when:_ the 7 compact specs pass.
 - [ ] **M2.7-15.5 Smoke test.** `e2e/fixed-window.spec.ts` (bounds constant; top, sides and taskbar: 8px inside, the right direction, the pill back on its pixels; click-through; input shape) and README notes.
   _Done when:_ the spec passes and `npm run e2e` is green apart from the known Linux-only failures.

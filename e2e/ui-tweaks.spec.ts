@@ -18,6 +18,7 @@ test.beforeAll(async () => {
   page = await app.firstWindow();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(() => mode()).toBe('collapsed');
+  await expect.poll(async () => (await windows()).pet).toBeTruthy(); // the pet window has loaded pet.html (CI race)
 });
 test.afterAll(async () => {
   await app?.close();
@@ -35,22 +36,30 @@ const rect = (sel: string) =>
     const r = document.querySelector(s)!.getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height };
   }, sel);
-const near = (a: number, b: number, tol = 1) => expect(Math.abs(a - b)).toBeLessThanOrEqual(tol);
+// Windows rounds window bounds at 125%, 150%... scaling (the window can read 425 high), so allow a pixel.
+const PX_TOLERANCE = 1;
+const near = (a: number, b: number, tol = PX_TOLERANCE) => expect(Math.abs(a - b)).toBeLessThanOrEqual(tol);
 const morph = () => page.evaluate(() => document.body.style.getPropertyValue('--morph'));
 
-test('the collapsed pill is 160 x 44 with a 22px radius, the pet 20 below the window top', async () => {
+test('the collapsed pill is 160 x 44 with a 22px radius, the pet standing on its top, in a 384 x 424 window', async () => {
   const r = await rect('#bar');
   near(r.w, 160);
   near(r.h, 44);
   expect(await page.evaluate(() => getComputedStyle(document.getElementById('bar')!).borderRadius)).toBe('22px');
   const w = await windows();
-  near(w.pet!.y + w.pet!.height - w.box.y, 20);
+  near(w.box.width, 384);
+  near(w.box.height, 424);
+  // The pet's bottom edge is at the pill's top on screen (it was 20 below the old 76px window's top).
+  await expect.poll(async () => { const v = await windows(); return Math.abs(v.pet!.y + v.pet!.height - (v.box.y + r.y)); }).toBeLessThanOrEqual(PX_TOLERANCE);
 });
 
-test('the chat box from the Ask pill is 384 wide, with no hint and a centred "Send" arrow', async () => {
+test('the chat box from the Ask pill is 360 wide in the 384 x 424 window, with no hint and a centred "Send" arrow', async () => {
   await page.click('#ask');
   expect(await mode()).toBe('chat');
-  near((await windows()).box.width, 384);
+  const box = (await windows()).box;
+  near(box.width, 384);
+  near(box.height, 424);
+  near((await rect('#box')).w, 360); // the drawn chat box: the 384 window minus its 12px margins (the old window width was 384)
   await expect(page.locator('#send-hint')).toHaveCount(0);
   await expect(page.locator('#send')).toHaveText('Send');
   const s = await rect('#send');

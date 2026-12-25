@@ -18,6 +18,7 @@ test.beforeAll(async () => {
   page = await app.firstWindow();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(() => mode()).toBe('collapsed');
+  await expect.poll(async () => (await windows()).pet).toBeTruthy(); // the pet window has loaded pet.html (CI race)
 });
 test.afterAll(async () => {
   await app?.close();
@@ -35,14 +36,16 @@ const rect = (sel: string) =>
     const r = document.querySelector(s)!.getBoundingClientRect();
     return { x: r.x, y: r.y, w: r.width, h: r.height };
   }, sel);
-const near = (a: number, b: number, tol = 1) => expect(Math.abs(a - b)).toBeLessThanOrEqual(tol);
+// Windows rounds window bounds at 125%, 150%... scaling (the window can read 425 high), so allow a pixel.
+const PX_TOLERANCE = 1;
+const near = (a: number, b: number, tol = PX_TOLERANCE) => expect(Math.abs(a - b)).toBeLessThanOrEqual(tol);
 const style = (sel: string, prop: 'translate' | 'transform' | 'color') => page.evaluate(([s, p]) => getComputedStyle(document.querySelector(s)!)[p as 'translate' | 'transform' | 'color'], [sel, prop]);
 const toPill = async () => {
   await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
 };
 
-test('the collapsed pill is one 160 x 44 "Ask Promptling" button with the pet 20 below the window top', async () => {
+test('the collapsed pill is one 160 x 44 "Ask Promptling" button in a 384 x 424 window, the pet standing on its top', async () => {
   const ask = page.getByRole('button', { name: 'Ask Promptling' });
   await expect(ask).toBeVisible();
   await expect(ask).toHaveText('Ask Promptling…');
@@ -51,7 +54,11 @@ test('the collapsed pill is one 160 x 44 "Ask Promptling" button with the pet 20
   near(r.w, 160);
   near(r.h, 44);
   const w = await windows();
-  near(w.pet!.y + w.pet!.height - w.box.y, 20);
+  near(w.box.width, 384);
+  near(w.box.height, 424);
+  // The pet's bottom edge is at the pill's top on screen (it was 20 below the old 76px window's top), its center at the pill's center.
+  await expect.poll(async () => { const v = await windows(); return Math.abs(v.pet!.y + v.pet!.height - (v.box.y + r.y)); }).toBeLessThanOrEqual(PX_TOLERANCE);
+  near(w.pet!.x + w.pet!.width / 2, w.box.x + r.x + r.w / 2);
 });
 
 test('on a fresh profile the home screen has only the title, the hint and the starters', async () => {
@@ -82,7 +89,10 @@ test('after 4 chats the home screen lists the last 3, newest first, without scro
   // Polled: the window grows a frame or two after the rows arrive.
   const overflow = () => page.evaluate(() => { const m = document.getElementById('messages')!; return m.scrollHeight - m.clientHeight; });
   await expect.poll(overflow).toBeLessThanOrEqual(1);
-  expect((await windows()).box.height).toBeLessThanOrEqual(400 + 24); // CHAT_MAX and the margins
+  expect((await rect('#box')).h).toBeLessThanOrEqual(400); // CHAT_MAX
+  const w = (await windows()).box;
+  near(w.width, 384);
+  near(w.height, 424);
 });
 
 test('a Recent row opens its chat in the chat box', async () => {
@@ -127,6 +137,13 @@ test('holding or dragging the pill does not open the chat; a quick click does', 
 });
 
 test('hovering the pill lifts it 2px and turns the spark clay', async () => {
+  // The window has an input shape and this machine's real cursor is outside it, so Windows sends a leave after every synthetic
+  // move and :hover is lost: clear the shape and stop anything setting it again for this test.
+  await app.evaluate(({ BrowserWindow }) => {
+    const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('index.html'))!;
+    win.setShape([]);
+    win.setShape = () => {};
+  });
   await page.mouse.move(0, 0);
   await expect.poll(() => style('#bar', 'translate')).toBe('none');
   await page.hover('#ask');

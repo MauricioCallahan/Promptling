@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 // The chat box and All chats in compact mode, with the fake claude CLI: three turns through Reply, the whole chat in
-// the chat box (at most 400 + 24 tall), replies that end there, the list with previews and search, and the reply-ready dot.
+// the chat box (at most 400 tall), replies that end there, the list with previews and search, and the reply-ready dot.
 // Reduced motion is on, so modes switch at once.
 test.describe.configure({ mode: 'serial' });
 
@@ -29,8 +29,15 @@ test.afterAll(async () => {
 
 const mode = () => page.evaluate(() => document.body.dataset.mode);
 const body = () => page.locator('#card-body');
-const boxHeight = () =>
-  app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('index.html'))!.getBounds().height);
+// The compact window never resizes (384 x 424); the chat box and All chats are drawn in it as #box, at most 400 tall.
+const boxHeight = () => page.evaluate(() => document.getElementById('box')!.getBoundingClientRect().height);
+// Windows rounds window bounds at 125%, 150%... scaling (the window can read 425 high), so allow a pixel.
+const PX_TOLERANCE = 1;
+const expectFixedWindow = async () => {
+  const b = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('index.html'))!.getBounds());
+  expect(Math.abs(b.width - 384)).toBeLessThanOrEqual(PX_TOLERANCE);
+  expect(Math.abs(b.height - 424)).toBeLessThanOrEqual(PX_TOLERANCE);
+};
 const send = async (text: string) => {
   await page.fill('#input', text);
   await page.press('#input', 'Enter');
@@ -43,7 +50,7 @@ const sendToCard = async (text: string) => {
 };
 const msgs = () => page.locator('#messages .msg');
 
-test('three turns through Reply: the card shows only the third reply, the chat box all six messages within 400 + 24', async () => {
+test('three turns through Reply: the card shows only the third reply, the chat box all six messages within 400, in the fixed 384 x 424 window', async () => {
   await page.click('#ask');
   await sendToCard('first');
   await page.click('#card-reply');
@@ -58,7 +65,8 @@ test('three turns through Reply: the card shows only the third reply, the chat b
   await expect(msgs()).toHaveCount(6);
   await expect(page.locator('#chat-title')).toHaveText('first');
   await expect(page.locator('#input')).toHaveAttribute('placeholder', 'Reply…');
-  expect(await boxHeight()).toBeLessThanOrEqual(400 + 24);
+  expect(await boxHeight()).toBeLessThanOrEqual(400);
+  await expectFixedWindow();
 });
 
 test('a reply sent in the chat box stays there and fills no card; Esc then shows the pill', async () => {
@@ -91,7 +99,8 @@ test('the list button opens All chats with the chat under Today and its preview;
   await page.click('#card-reply');
   await page.click('#head-chats');
   expect(await mode()).toBe('chats');
-  expect(await boxHeight()).toBeLessThanOrEqual(400 + 24);
+  expect(await boxHeight()).toBeLessThanOrEqual(400);
+  await expectFixedWindow();
   await expect(page.locator('#chat-list li.group')).toHaveText(['Today']);
   const row = page.locator('#chat-list li[data-id]');
   await expect(row).toHaveCount(1);
