@@ -23,16 +23,7 @@ export function fitPosition(
   };
 }
 
-// Where the drawn part starts inside the box window: the compact window's 12px margin (BAR_TOP), plus the gap in
-// the pill modes because the pill sits at the bottom of the 52px slot: 8 for the 44px collapsed pill (PILL_TOP) and the 44px stage pill (STAGE_TOP). Compact off: the box fills the window.
-export const PILL_TOP = 20;
-export const STAGE_TOP = 20;
-export const BAR_TOP = 12;
-export function drawnTop(mode: string, compact: boolean): number {
-  if (!compact) return 0;
-  if (mode === 'collapsed') return PILL_TOP;
-  return mode === 'working' ? STAGE_TOP : BAR_TOP;
-}
+export const BAR_TOP = 12; // the compact window's transparent margin around the drawn part (room for the shadow)
 
 // The tallest the drawn part may be in a mode (the renderer asks for its content's height, main clamps it). The finished
 // card stops at 220; chat and the All chats list stop at 400 (the full box with compact off stays 480); the pill modes are one bar.
@@ -42,7 +33,7 @@ export function maxDrawnHeight(mode: string): number {
   return MODE_MAX[mode] ?? 52;
 }
 
-// The pet stands centered on the box, its bottom edge `top` below the window top (the drawn part's top);
+// The pet stands on the box, its bottom edge `top` below the window top (the drawn part's top);
 // clamped so a box dragged past an edge never hides it.
 // `cx` is the pet's centre inside the box (default: the box's middle; the pill's x when it sits off-center against a wall).
 export function petPosition(box: Rect, pet: { width: number; height: number }, area: Rect, top = 0, cx = box.width / 2): { x: number; y: number } {
@@ -51,23 +42,6 @@ export function petPosition(box: Rect, pet: { width: number; height: number }, a
     x: clamp(Math.round(box.x + cx - pet.width / 2), area.x, area.x + area.width - pet.width),
     y: clamp(box.y + top - pet.height, area.y, area.y + area.height - pet.height),
   };
-}
-
-// An anchor left on a monitor that is gone moves onto the nearest one's work area; one on a screen stays put
-// (even over the taskbar), so a bar the user placed never jumps.
-export function anchorOnScreen(anchor: { cx: number; bottom: number }, width: number, display: { bounds: Rect; workArea: Rect }): { cx: number; bottom: number } {
-  const b = display.bounds;
-  if (anchor.cx >= b.x && anchor.cx < b.x + b.width && anchor.bottom > b.y && anchor.bottom <= b.y + b.height) return anchor;
-  const a = display.workArea;
-  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
-  return { cx: clamp(anchor.cx, a.x + width / 2, a.x + a.width - width / 2), bottom: clamp(anchor.bottom, a.y, a.y + a.height) };
-}
-
-// The compact box window: bottom-centered on the anchor, so it grows upward and sideways around the bar,
-// then moved down (never the anchor itself) if the pet would not fit above it.
-export function compactBounds(anchor: { cx: number; bottom: number }, size: { width: number; height: number }, petHeight: number, area: Rect): Rect {
-  const box = { x: Math.round(anchor.cx - size.width / 2), y: Math.round(anchor.bottom - size.height), ...size };
-  return roomForPet(box, petHeight, area);
 }
 
 // Where the box must go so the pet standing on it fits below the top of the screen.
@@ -158,4 +132,24 @@ export function dropAnchor(
   const bottomEdge = clampAnchor({ cx: surface.cx, bottom: surface.bottom }, area, petHeight);
   if (placeCompact(bottomEdge, size, area, petHeight).layout.vertical === 'bottom') return bottomEdge;
   return clampAnchor({ cx: surface.cx, bottom: surface.top + PILL_H }, area, petHeight);
+}
+
+// The input shape for a drawn rect (window pixels): grown by `margin` for the shadow, rounded outward so nothing is cut,
+// and clamped to the window. A rect fully outside the window gives an empty rect (nothing takes clicks).
+export function shapeRect(rect: Rect, margin: number, size: { width: number; height: number }): Rect {
+  const clamp = (v: number, hi: number) => Math.min(Math.max(v, 0), hi);
+  const x0 = clamp(Math.floor(rect.x - margin), size.width);
+  const y0 = clamp(Math.floor(rect.y - margin), size.height);
+  const x1 = clamp(Math.ceil(rect.x + rect.width + margin), size.width);
+  const y1 = clamp(Math.ceil(rect.y + rect.height + margin), size.height);
+  return { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+}
+
+// The renderer's rect from IPC: an object with four finite numbers and a positive width and height, else undefined.
+export function asRect(v: unknown): Rect | undefined {
+  if (typeof v !== 'object' || v === null) return undefined;
+  const { x, y, width, height } = v as Record<string, unknown>;
+  if (![x, y, width, height].every((n) => typeof n === 'number' && Number.isFinite(n))) return undefined;
+  if ((width as number) <= 0 || (height as number) <= 0) return undefined;
+  return { x: x as number, y: y as number, width: width as number, height: height as number };
 }

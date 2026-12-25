@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
+import type { Layout } from '../main/bounds';
 import type { Mode } from '../main/modes';
 
 type ReplyError = { message: string; link?: string; retry?: boolean };
@@ -75,6 +76,14 @@ contextBridge.exposeInMainWorld('pet', {
   isCompact: (): Promise<boolean> => ipcRenderer.invoke('ui:compact'),
   fitBox: (mode: Mode, height: number): void => {
     ipcRenderer.send('box:fit', mode, height);
+  },
+  // Where main put the pill inside the fixed window, and which way the surfaces grow.
+  onBoxLayout: (cb: (layout: Layout) => void): void => {
+    ipcRenderer.on('box:layout', (_e, layout: Layout) => cb(layout));
+  },
+  // The drawn part's rect in window pixels; main makes everything else click-through.
+  setShape: (rect: { x: number; y: number; width: number; height: number }): void => {
+    ipcRenderer.send('box:shape', rect);
   },
   setMouseInside: (inside: boolean): void => {
     ipcRenderer.send('box:mouse', inside);

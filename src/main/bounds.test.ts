@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { anchorOnScreen, clampAnchor, COMPACT_SIZE, compactBounds, dropAnchor, drawnTop, fitPosition, maxDrawnHeight, petPosition, placeCompact, roomForPet, surfaceRect, type Layout } from './bounds';
+import { asRect, clampAnchor, COMPACT_SIZE, dropAnchor, fitPosition, maxDrawnHeight, petPosition, placeCompact, roomForPet, shapeRect, surfaceRect, type Layout } from './bounds';
 
 const size = { width: 360, height: 480 };
 const main = { x: 0, y: 0, width: 1920, height: 1040 };
@@ -50,56 +50,6 @@ test('a box too tall for the room left under the pet shrinks to fit the screen',
   assert.deepEqual(roomForPet({ x: 0, y: 0, width: 1920, height: 1040 }, 104, main), { x: 0, y: 104, width: 1920, height: 936 });
 });
 
-// Compact box: the anchor is the window's bottom-center; the window is 384 wide.
-const bar = { width: 384, height: 76 };
-test('the compact box is centered on the anchor and ends at its bottom', () => {
-  assert.deepEqual(compactBounds({ cx: 960, bottom: 800 }, bar, 104, main), { x: 768, y: 724, ...bar });
-});
-test('a taller compact box grows upward from the same bottom edge', () => {
-  assert.deepEqual(compactBounds({ cx: 960, bottom: 800 }, { width: 384, height: 504 }, 104, main), { x: 768, y: 296, width: 384, height: 504 });
-});
-test('near the top of the screen the compact box moves down so the pet fits', () => {
-  assert.deepEqual(compactBounds({ cx: 960, bottom: 300 }, { width: 384, height: 504 }, 104, main), { x: 768, y: 104, width: 384, height: 504 });
-});
-test('on a screen too short for the pet and the box, the compact box shrinks', () => {
-  const short = { x: 0, y: 0, width: 1280, height: 500 };
-  assert.deepEqual(compactBounds({ cx: 640, bottom: 400 }, { width: 384, height: 504 }, 104, short), { x: 448, y: 104, width: 384, height: 396 });
-});
-test('the compact box uses the anchor on a second monitor', () => {
-  assert.deepEqual(compactBounds({ cx: -960, bottom: 800 }, bar, 104, left), { x: -1152, y: 724, ...bar });
-  const above = { x: 0, y: -1080, width: 1920, height: 1040 };
-  assert.deepEqual(compactBounds({ cx: 960, bottom: -1050 }, bar, 104, above), { x: 768, y: -976, ...bar });
-});
-test('collapsing after an expansion that was pushed down puts the bar back on the anchor', () => {
-  const anchor = { cx: 960, bottom: 300 };
-  assert.equal(compactBounds(anchor, { width: 384, height: 504 }, 104, main).y, 104); // pushed down, below the anchor
-  const back = compactBounds(anchor, bar, 104, main);
-  assert.equal(back.y + back.height, 300);
-});
-test('a bar dragged to the very top of a monitor keeps the pet visible in every mode', () => {
-  for (const area of [main, { x: 0, y: -1080, width: 1920, height: 1040 }]) {
-    for (const height of [76, 300, 504]) {
-      assert.ok(compactBounds({ cx: 960, bottom: area.y + 76 }, { width: 384, height }, 104, area).y >= area.y + 104);
-    }
-  }
-});
-test('an anchor on a screen stays where the user put it, even over the taskbar', () => {
-  const display = { bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: main };
-  assert.deepEqual(anchorOnScreen({ cx: 960, bottom: 800 }, 384, display), { cx: 960, bottom: 800 });
-  assert.deepEqual(anchorOnScreen({ cx: 10, bottom: 1080 }, 384, display), { cx: 10, bottom: 1080 });
-});
-test('an anchor left on an unplugged monitor moves onto the nearest screen', () => {
-  const display = { bounds: { x: 0, y: 0, width: 1920, height: 1080 }, workArea: main };
-  assert.deepEqual(anchorOnScreen({ cx: -960, bottom: 800 }, 384, display), { cx: 192, bottom: 800 });
-  assert.deepEqual(anchorOnScreen({ cx: 960, bottom: -500 }, 384, display), { cx: 960, bottom: 0 });
-});
-
-test('drawnTop: 20 for the pill and the stage pill, 12 for the others, 0 with compact off', () => {
-  assert.equal(drawnTop('collapsed', true), 20);
-  assert.equal(drawnTop('working', true), 20);
-  assert.equal(drawnTop('chat', true), 12);
-  for (const m of ['collapsed', 'working', 'chat']) assert.equal(drawnTop(m, false), 0);
-});
 test('maxDrawnHeight: finished 220, chat and chats 400, the rest one bar', () => {
   assert.equal(maxDrawnHeight('finished'), 220);
   assert.equal(maxDrawnHeight('chat'), 400);
@@ -262,4 +212,27 @@ test('petPosition: the pet stands on an off-center cx', () => {
   // x = 500 + 142 - 48 = 594; y = 300 + 20 - 104 = 216
   assert.deepEqual(petPosition({ x: 500, y: 300, ...S }, pet, main, 20, 142), { x: 594, y: 216 });
   assert.deepEqual(petPosition({ x: 500, y: 300, ...S }, pet, main, 20), { x: 644, y: 216 }); // default: the box's middle (500 + 192 - 48)
+});
+
+test('shapeRect: the drawn rect grown by the margin', () => {
+  assert.deepEqual(shapeRect({ x: 100, y: 200, width: 160, height: 44 }, 12, S), { x: 88, y: 188, width: 184, height: 68 });
+});
+test('shapeRect: fractions round outward so nothing is cut', () => {
+  assert.deepEqual(shapeRect({ x: 100.4, y: 200.6, width: 160.2, height: 43.5 }, 12, S), { x: 88, y: 188, width: 185, height: 69 });
+});
+test('shapeRect: clamped at each edge of the window', () => {
+  assert.deepEqual(shapeRect({ x: 4, y: 3, width: 100, height: 50 }, 12, S), { x: 0, y: 0, width: 116, height: 65 });
+  assert.deepEqual(shapeRect({ x: 300, y: 400, width: 200, height: 100 }, 12, S), { x: 288, y: 388, width: 96, height: 36 });
+  assert.deepEqual(shapeRect({ x: -50, y: -50, width: 1000, height: 1000 }, 0, S), { x: 0, y: 0, width: 384, height: 424 });
+});
+test('shapeRect: a rect fully outside the window is empty', () => {
+  assert.equal(shapeRect({ x: 1000, y: 10, width: 50, height: 50 }, 12, S).width, 0);
+  assert.equal(shapeRect({ x: 10, y: -500, width: 50, height: 50 }, 12, S).height, 0);
+});
+
+test('asRect: four finite numbers with a positive size, else undefined', () => {
+  assert.deepEqual(asRect({ x: 1, y: 2, width: 3, height: 4, extra: 'x' }), { x: 1, y: 2, width: 3, height: 4 });
+  for (const bad of [null, undefined, 5, 'x', [], {}, { x: 1, y: 2, width: 3 }, { x: NaN, y: 2, width: 3, height: 4 }, { x: 1, y: Infinity, width: 3, height: 4 }, { x: '1', y: 2, width: 3, height: 4 }, { x: 1, y: 2, width: 0, height: 4 }, { x: 1, y: 2, width: 3, height: -1 }]) {
+    assert.equal(asRect(bad), undefined);
+  }
 });
