@@ -65,6 +65,11 @@ form button { padding: 0 12px; cursor: pointer; }
    shortcut: placeholder colours and shadow; copy them from the Figma frames (ClaudePet-ChatBars) when they can be read */
 :root {
   --margin: 12px; /* MARGIN in main.ts: room for the shadow, and the gap under the pet */
+  /* Where the pill and the surface sit in the fixed 384 x 424 window; renderer.ts sets them from main's box:layout and fit(). These are the first paint. */
+  --pill-x: 192px;
+  --pill-y: 368px;
+  --surface-top: 368px;
+  --surface-h: 44px;
   --pill-w: 160px;
   --pill-h: 44px;
   --stage-h: 44px; /* the working stage pill, as tall as the collapsed pill */
@@ -82,13 +87,18 @@ form button { padding: 0 12px; cursor: pointer; }
 }
 .compact-only { display: none; }
 body[data-mode] { background: transparent; border: 0; }
-body[data-mode] #box { position: absolute; inset: var(--margin); height: auto; }
+/* #box is the drawn surface in every mode (the pill's 44px row, the card, the chat box, All chats). A bar that overflows it,
+   like the card shrinking into the pill, overflows away from the pill: up for data-vertical="bottom", down for "top".
+   Keep the top and height formulas in step with surfaceTop() in src/renderer/morph.ts and surfaceRect() in src/main/bounds.ts. */
+body[data-mode] #box { position: absolute; left: var(--margin); right: var(--margin); top: var(--surface-top); height: var(--surface-h); box-sizing: border-box; justify-content: flex-end; }
+body[data-mode][data-vertical="top"] #box { justify-content: flex-start; }
+body.placing #box { opacity: 0; } /* a drop moved the window: the pill is placed again before it shows (opacity: visibility would blur the input) */
 body[data-mode] header { display: none; }
 body[data-mode="collapsed"] :is(#messages, #chats, #thinking, #approval),
 body[data-mode="working"] :is(#messages, #chats, #thinking, #approval),
 body[data-mode="finished"] :is(#messages, #chats, #thinking, #approval) { display: none; }
-/* One element is both the pill and the input bar; it sits at the bottom center, so it grows sideways and upward. */
-body[data-mode] #bar { position: relative; flex: none; margin-top: auto; align-self: center; width: var(--pill-w); height: var(--pill-h); border-radius: calc(var(--pill-h) / 2); background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
+/* One element is both the pill and the input bar; it sits centered in #box (the pill modes move it sideways with `left`). */
+body[data-mode] #bar { position: relative; flex: none; align-self: center; left: 0; width: var(--pill-w); height: var(--pill-h); border-radius: calc(var(--pill-h) / 2); background: var(--surface); box-shadow: var(--shadow); overflow: hidden; }
 body[data-mode] .pill { position: absolute; inset: 0; display: flex; }
 /* The Ask pill: one button that fills the pill. */
 #ask { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 0 16px; border: 0; border-radius: inherit; background: none; color: var(--clay-ink); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
@@ -114,10 +124,13 @@ body[data-mode] #send .label { position: absolute; width: 1px; height: 1px; over
 /* The morph (Figma "Pill to chat bar"): the pill stretches around its center into the input bar while its
    buttons fade out over the first 100ms and the input parts fade in after them. */
 :root { --morph: 250ms; --ease: cubic-bezier(0.2, 0, 0, 1); }
-body[data-mode] #bar { transition: width var(--morph) var(--ease), height var(--morph) var(--ease), border-radius var(--morph) var(--ease); }
+body[data-mode] #bar { transition: width var(--morph) var(--ease), left var(--morph) var(--ease), height var(--morph) var(--ease), border-radius var(--morph) var(--ease); }
+/* The pill sits at --pill-x: off-center against a side wall. The stage pill is wider, so it is also kept inside the 360px box. */
+body[data-mode="collapsed"] #bar { left: calc(var(--pill-x) - 192px); }
+body[data-mode="working"] #bar { left: clamp(calc(var(--stage-w, 160px) / 2 - 180px), calc(var(--pill-x) - 192px), calc(180px - var(--stage-w, 160px) / 2)); }
 /* The collapsed pill lifts on hover or keyboard focus. The lift uses `translate`, not `transform`, so leaving chats mode
    (whose #bar has transform: translateX(-50%)) doesn't animate the pill sliding in from the side. */
-body[data-mode="collapsed"] #bar { transition: width var(--morph) var(--ease), height var(--morph) var(--ease), border-radius var(--morph) var(--ease), translate 150ms var(--ease), box-shadow 150ms var(--ease); }
+body[data-mode="collapsed"] #bar { transition: width var(--morph) var(--ease), left var(--morph) var(--ease), height var(--morph) var(--ease), border-radius var(--morph) var(--ease), translate 150ms var(--ease), box-shadow 150ms var(--ease); }
 body[data-mode="collapsed"] #bar:is(:hover, :has(#ask:focus-visible)) { translate: 0 -2px; box-shadow: 0 6px 18px rgb(0 0 0 / 18%), 0 0 0 1px rgb(0 0 0 / 6%); }
 body[data-mode]:not([data-mode="collapsed"]) #bar { width: var(--bar-w); height: var(--bar-h); border-radius: calc(var(--bar-h) / 2); }
 body[data-mode] .pill, body[data-mode] #form, body[data-mode] #stage, body[data-mode] #card { transition: opacity 150ms linear 100ms, visibility 0s 100ms; }
@@ -126,8 +139,10 @@ body[data-mode="working"] #form,
 body[data-mode="finished"] #form,
 body[data-mode="chats"] #form,
 body[data-mode]:not([data-mode="collapsed"]) .pill { opacity: 0; visibility: hidden; transition: opacity 100ms linear, visibility 0s 100ms; }
-/* All chats: #bar stays at the pill's spot, invisible and click-through, so only the pill's contents fade out over the list. */
-body[data-mode="chats"]:not([data-mode="collapsed"]) #bar { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: var(--pill-w); height: var(--pill-h); margin: 0; background: transparent; box-shadow: none; pointer-events: none; }
+/* All chats: #bar stays at the pill's spot, invisible and click-through, so only the pill's contents fade out over the list.
+   Its `left` is the collapsed pill's, with margin-left and the translateX moving the origin to the box's middle, so the pill
+   does not slide in from the side when All chats closes (71c1caf). */
+body[data-mode="chats"]:not([data-mode="collapsed"]) #bar { position: absolute; left: calc(var(--pill-x) - 192px); top: calc(var(--pill-y) - var(--surface-top)); bottom: auto; transform: translateX(-50%); width: var(--pill-w); height: var(--pill-h); margin: 0 0 0 180px; background: transparent; box-shadow: none; pointer-events: none; }
 /* Working: the input bar becomes the stage pill, centered in the same spot; its width follows the label (--stage-w). */
 body[data-mode="working"]:not([data-mode="collapsed"]) #bar { width: var(--stage-w, 160px); height: var(--stage-h); border-radius: calc(var(--stage-h) / 2); background: var(--clay-surface); }
 #stage { position: absolute; inset: 0; display: none; align-items: center; gap: 10px; padding: 0 8px 0 18px; color: var(--clay-ink); }
@@ -143,11 +158,12 @@ body[data-mode]:not([data-mode="working"]) #stage { opacity: 0; visibility: hidd
 #stage-label.swap .old { animation: stage-out 180ms var(--ease); }
 @keyframes stage-in { from { transform: translateY(100%); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes stage-out { from { transform: none; opacity: 1; } to { transform: translateY(-100%); opacity: 0; } }
-body[data-mode="working"]:not([data-mode="collapsed"]) #bar { transition: width 200ms var(--ease), height var(--morph) var(--ease), border-radius var(--morph) var(--ease); }
+body[data-mode="working"]:not([data-mode="collapsed"]) #bar { transition: width 200ms var(--ease), left 200ms var(--ease), height var(--morph) var(--ease), border-radius var(--morph) var(--ease); }
 /* Finished: the bar becomes the card (--card-h is set by the renderer once the card is filled); #card sits at its bottom center. */
 body[data-mode="finished"]:not([data-mode="collapsed"]) #bar { width: var(--bar-w); height: var(--card-h, 116px); border-radius: 24px; background: var(--clay-surface); box-shadow: 0 8px 24px rgb(0 0 0 / 10%), 0 0 0 1px var(--clay-line); }
 #card { position: absolute; left: 50%; bottom: 0; width: var(--bar-w); transform: translateX(-50%); box-sizing: border-box; padding: 15px 17px 13px; flex-direction: column; gap: 10px; color: var(--clay-ink); }
 body[data-mode] #card { display: flex; }
+body[data-vertical="top"][data-mode] #card { top: 0; bottom: auto; } /* the card hangs from the bar's top when it grows down */
 body[data-mode]:not([data-mode="finished"]) #card { opacity: 0; visibility: hidden; transition: opacity 100ms linear, visibility 0s 100ms; }
 .card-head { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; }
 #card-status[data-tone="ok"] { color: #5f7f55; }
@@ -166,7 +182,7 @@ body[data-mode]:not([data-mode="finished"]) #card { opacity: 0; visibility: hidd
 @media (prefers-reduced-motion: reduce) {
   body[data-mode] * { transition: none !important; animation: none !important; }
 }
-body.instant * { transition: none !important; } /* collapsing while hidden: nothing to watch */
+body.instant * { transition: none !important; animation: none !important; } /* collapsing while hidden, or placing after a drop: nothing to watch */
 
 /* Chat mode: the drawn box holds the messages (or the chat list) above the bar. */
 body:is([data-mode="chat"], [data-mode="chats"]) #box { background: var(--surface); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
@@ -202,7 +218,8 @@ body[data-mode] #tools { top: 8px; }
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
 /* Opening from the collapsed pill: the box grows out of the pill's rect, and the list fades in after the icons. */
-@keyframes list-open { from { clip-path: inset(calc(100% - var(--pill-h)) calc(50% - var(--pill-w) / 2) 0 round calc(var(--pill-h) / 2)); } to { clip-path: inset(0 round 16px); } }
+/* It starts from the pill's real rect in the box: top = pill-y - surface-top, bottom = the rest, sides from --pill-x. */
+@keyframes list-open { from { clip-path: inset(calc(var(--pill-y) - var(--surface-top)) calc(360px - (var(--pill-x) - var(--margin) - var(--pill-w) / 2) - var(--pill-w)) calc(var(--surface-h) - (var(--pill-y) - var(--surface-top)) - var(--pill-h)) calc(var(--pill-x) - var(--margin) - var(--pill-w) / 2) round calc(var(--pill-h) / 2)); } to { clip-path: inset(0 round 16px); } }
 @keyframes list-fade { from { opacity: 0; } }
 body[data-mode="chats"][data-morph="list"] #box { animation: list-open var(--morph) var(--ease); }
 body[data-mode="chats"][data-morph="list"] #chats { animation: list-fade 150ms linear 100ms backwards; }
@@ -271,3 +288,12 @@ body[data-mode="chat"] .claude pre code { background: none; }
 .recent-time { flex: none; color: var(--clay-muted); font-size: 12px; }
 .all-chats-link { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--clay-muted); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; }
 .all-chats-link:hover { color: var(--clay-ink); }
+
+/* Opening or closing the chat box with the box growing down from the pill (data-vertical="top"): the input bar is at the box's
+   bottom, the pill at its top. The box animates from the previous surface's rect to this one, bottom-aligned, so the bar rides
+   its bottom edge instead of jumping. Two names, because one name would not restart. Not for "bottom": there the bar's spot is the
+   box's bottom edge already. renderer.ts setMode() sets data-slide, --from-top and --from-h. */
+@keyframes slide-open { from { top: var(--from-top); height: var(--from-h); } }
+@keyframes slide-close { from { top: var(--from-top); height: var(--from-h); } }
+body[data-vertical="top"][data-slide="open"] #box { justify-content: flex-end; animation: slide-open var(--morph) var(--ease); }
+body[data-vertical="top"][data-slide="close"] #box { justify-content: flex-end; animation: slide-close var(--morph) var(--ease); }

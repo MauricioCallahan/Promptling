@@ -7,7 +7,7 @@ import { toolLabel } from './toolLabel.js';
 import { doneStatus, doneTime, type Ending } from './card.js';
 import { groupChats, rowTime } from './groups.js';
 import { ago, recentChats } from './recent.js';
-import { morphMs, pillToList } from './morph.js';
+import { morphMs, pillToList, surfaceTop, drawnRect, union, slide, type Layout, type Rect } from './morph.js';
 import { STARTERS } from './suggestions.js';
 
 const purify = DOMPurify(window);
@@ -41,6 +41,7 @@ const live = document.getElementById('stage-live')!;
 const chatStage = document.getElementById('chat-stage')!; // the stage line under the reply in View chat
 const chatStageLabel = document.getElementById('chat-stage-label')!;
 let stage: string | null = null;
+let stageW = 160; // the stage pill's width, as --stage-w (the CSS default is 160px)
 const runningTools = createToolCount(); // ids of the tools running now: the pill leaves a tool step when the last is done
 const measure = document.createElement('span'); // hidden twin of the label, to size the pill to it
 measure.setAttribute('aria-hidden', 'true');
@@ -75,7 +76,12 @@ const clock = createStageClock({
     chatStageLabel.textContent = s ?? ''; // View chat shows the same stage under the reply
     chatStage.hidden = s === null;
     refit();
-    if (s) document.body.style.setProperty('--stage-w', `${stageWidth(measure.offsetWidth)}px`);
+    if (s) {
+      const from = compact && mode === 'working' ? currentRect() : undefined; // the pill's rect before it resizes
+      stageW = stageWidth(measure.offsetWidth);
+      document.body.style.setProperty('--stage-w', `${stageW}px`);
+      if (from && stageW !== from.width) reportShape(from); // the pill follows the label over 200ms
+    }
     if (s === null) finishEnding();
   },
 });
@@ -251,6 +257,8 @@ declare const pet: {
   onReplyError(cb: (error: ReplyError) => void): void;
   isCompact(): Promise<boolean>;
   fitBox(mode: Mode, height: number): void;
+  onBoxLayout(cb: (layout: Layout) => void): void;
+  setShape(rect: Rect): void;
   setMouseInside(inside: boolean): void;
   dragBox(phase: 'start' | 'move' | 'end'): void;
   onCompose(cb: () => void): void;
@@ -821,36 +829,101 @@ const CARD_MAX = MODE_MAX.finished;
 const CHAT_MAX = MODE_MAX.chat;
 const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 let leaving = 0; // a pending chat → collapsed fade-out; any mode change cancels it
-let holdFit = 0; // while the card shrinks into the pill, the window keeps its size until the bar's height has finished
+
+// Where the window's drawn part is (main sends the layout; until the first one arrives, a pill at the bottom center).
+// The surface is #box in every mode: --surface-top / --surface-h place it, and the pill modes make it the pill's 44px row.
+let layout: Layout = { vertical: 'bottom', horizontal: 'center', pillX: 192, pillY: 368 };
+let layoutSeen = false;
+let surface = { top: 368, h: 44 }; // what --surface-top / --surface-h hold now
+let placing = 0;
+const sameLayout = (a: Layout, b: Layout) => a.vertical === b.vertical && a.horizontal === b.horizontal && a.pillX === b.pillX && a.pillY === b.pillY;
+const currentRect = () => drawnRect(layout, mode, surface.h, stageW);
+
+// The input shape (main makes the rest of the window click-through): the drawn rect at rest, and for the length of a morph the
+// union of where it started and where it ends, so the shape never clips it.
+const MORPH_END_MS = 400; // longer than every morph (250ms)
+let shapeHold: Rect | null = null;
+let shapeTimer = 0;
+let shapeSent = '';
+function sendShape(r: Rect): void {
+  const key = `${r.x} ${r.y} ${r.width} ${r.height}`;
+  if (key === shapeSent) return;
+  shapeSent = key;
+  pet.setShape(r);
+}
+function reportShape(from?: Rect): void {
+  if (!compact) return;
+  const now = currentRect();
+  if (!from && !shapeHold) return sendShape(now);
+  if (reducedMotion()) {
+    shapeHold = null;
+    clearTimeout(shapeTimer);
+    return sendShape(now);
+  }
+  shapeHold = union(shapeHold ? union(shapeHold, now) : now, from ?? now); // a fit during the morph keeps the union
+  sendShape(shapeHold);
+  clearTimeout(shapeTimer);
+  shapeTimer = window.setTimeout(() => {
+    shapeHold = null;
+    sendShape(currentRect());
+  }, MORPH_END_MS);
+}
+function setSurface(h: number): void {
+  surface = { top: surfaceTop(layout, h), h };
+  document.body.style.setProperty('--surface-top', `${surface.top}px`);
+  document.body.style.setProperty('--surface-h', `${h}px`);
+}
+function applyLayout(): void {
+  const body = document.body;
+  body.style.setProperty('--pill-x', `${layout.pillX}px`);
+  body.style.setProperty('--pill-y', `${layout.pillY}px`);
+  body.dataset.vertical = layout.vertical;
+  body.dataset.horizontal = layout.horizontal;
+  if (!compact) return;
+  shapeHold = null; // main reset the shape to the whole window: report again, whatever was sent before
+  clearTimeout(shapeTimer);
+  shapeSent = '';
+  setSurface(surface.h);
+  reportShape();
+  checkInside();
+}
+pet.onBoxLayout((l) => {
+  const first = !layoutSeen;
+  const changed = !sameLayout(layout, l);
+  layoutSeen = true;
+  layout = l;
+  if (!changed || first || !compact) return applyLayout();
+  // A drop flipped or moved the window: place the pill at once, unseen, so it is never at a wrong spot for a frame.
+  const body = document.body;
+  body.classList.add('instant', 'placing');
+  delete body.dataset.slide; // a leftover slide would start over when the animations come back
+  applyLayout();
+  cancelAnimationFrame(placing);
+  placing = requestAnimationFrame(() => (placing = requestAnimationFrame(() => body.classList.remove('instant', 'placing'))));
+});
+
 function setMode(m: Mode): void {
-  const shrinkFromCard = mode === 'finished' && m === 'collapsed' && !reducedMotion();
+  const from = compact ? currentRect() : undefined; // before anything changes
+  const before = surface;
   leaving++;
-  holdFit++;
   document.body.classList.remove('leaving');
   document.body.style.setProperty('--morph', `${morphMs(mode, m)}ms`);
   if (pillToList(mode, m)) document.body.dataset.morph = 'list';
   else delete document.body.dataset.morph;
+  // With the box growing down, its input bar rides the box's bottom edge from the previous surface's rect (style.css).
+  const sl = slide(mode, m);
+  if (sl) {
+    document.body.dataset.slide = sl;
+    document.body.style.setProperty('--from-top', `${before.top}px`);
+    document.body.style.setProperty('--from-h', `${before.h}px`);
+  } else delete document.body.dataset.slide;
   mode = m;
   if (m !== 'collapsed') setReady(false); // seeing the card (or anything but the pill) clears the dot
   document.body.dataset.mode = m;
   input.placeholder = placeholder(m);
   if (m === 'chat') refreshTitle();
   if (m === 'collapsed' || m === 'working' || m === 'finished') input.blur(); // keys must not type into the hidden input
-  if (shrinkFromCard) {
-    // The bar is the card here: shrinking the window first would cut off its top while it morphs back.
-    const ask = holdFit;
-    const release = () => {
-      bar.removeEventListener('transitionend', onEnd);
-      clearTimeout(timer);
-      if (ask !== holdFit) return;
-      holdFit = 0;
-      fit();
-    };
-    const onEnd = (e: TransitionEvent) => e.target === bar && e.propertyName === 'height' && release();
-    const timer = setTimeout(release, 600); // no height transition to wait for (already that size)
-    bar.addEventListener('transitionend', onEnd);
-  } else holdFit = 0;
-  fit();
+  fit(from);
   checkInside();
 }
 // Chat mode: the box is as tall as its messages, up to CHAT_MAX (then #messages scrolls). Measured from the
@@ -891,9 +964,15 @@ function cardHeight(): number {
   return h;
 }
 let fitted = ''; // the last size sent, so a streamed reply resizes the window only when its height changes
-function fit(): void {
-  if (!compact || holdFit) return;
+// `from`: the drawn rect before a mode change, so the input shape covers the whole morph.
+function fit(from?: Rect): void {
+  if (!compact) return;
   const height = mode === 'finished' ? cardHeight() : mode === 'chats' ? listHeight() : mode !== 'chat' ? 0 : chatsPanel.hidden && toolsPanel.hidden ? chatHeight() : CHAT_MAX;
+  const pill = mode === 'collapsed' || mode === 'working';
+  const h = pill ? 44 : Math.min(Math.max(height, 52), MODE_MAX[mode]); // main clamps the same way
+  const resized = h !== surface.h;
+  setSurface(h); // every time: a layout or a mode change moves the surface without changing its height
+  if (resized || from) reportShape(from);
   if (`${mode} ${height}` === fitted) return;
   fitted = `${mode} ${height}`;
   pet.fitBox(mode, height);
@@ -980,6 +1059,7 @@ pet.onRestore(() => {
   if (!toolsPanel.hidden) toolsOpen(false);
   setMode('collapsed');
   void bar.offsetWidth; // apply the collapsed size before transitions come back
+  delete document.body.dataset.slide; // an animation named now would start when the class goes
   document.body.classList.remove('instant');
 });
 pet.onReply(() => {
