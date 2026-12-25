@@ -222,6 +222,41 @@ test('levels and snooze', async () => {
   await endSession(A);
 });
 
+test('Companion off hides the pet and the alerts in one go; on brings both back', async () => {
+  const petVisible = () => app.evaluate(({ BrowserWindow }) => !!BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('pet.html'))?.isVisible());
+  const saved = () => JSON.parse(fs.readFileSync(path.join(profile, 'settings.json'), 'utf8')).companion;
+  // The bell shows on the collapsed pill only: Esc out of View chat and a kept Finished card.
+  for (let i = 0; i < 3 && (await mode()) !== 'collapsed'; i++) {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+  }
+  await expect.poll(mode).toBe('collapsed');
+  await expect.poll(petVisible).toBe(true);
+  await call('setCompanion', false);
+  expect(saved()).toBe(false);
+  await expect.poll(petVisible).toBe(false);
+  await perm(B, BETA);
+  await expect.poll(async () => (await status()).current?.kind).toBe('needs-you');
+  expect((await status()).pill).toBeNull();
+  await expect(bell()).toBeHidden();
+  // Hidden box: still no toast while the companion is off.
+  const n = (await status()).toasts.length;
+  await call('toggleWindow');
+  await expect.poll(visible).toBe(false);
+  await perm(C, ALPHA);
+  await expect.poll(async () => (await status()).current?.kind).toBe('needs-you');
+  expect((await status()).toasts.length).toBe(n);
+  await call('toggleWindow');
+  await expect.poll(visible).toBe(true);
+  await call('setCompanion', true);
+  expect(saved()).toBe(true);
+  await expect.poll(petVisible).toBe(true);
+  await expect(bell()).toBeVisible();
+  await endSession(B);
+  await endSession(C);
+  await expect(bell()).toBeHidden();
+});
+
 test('nothing from a hook body or a reply reaches the alert status', async () => {
   await perm(A, ALPHA);
   await perm(B, BETA);

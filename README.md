@@ -60,6 +60,8 @@ The pet also reacts to Claude Code that you run yourself, in a terminal, VS Code
 
 A small bell on the collapsed pill tells you when something needs you. It rings when Claude needs you (a tool to allow, or a permission prompt in a Claude Code session). A dot on the bell means a reply is ready. A warning triangle means a reply failed. While the box is hidden, Windows also shows a notification. Click the bell or the notification to open what raised it.
 
+Untick **Companion (pet and alerts)** in the tray to hide the pet and silence the bell and notifications in one go, leaving just the chat bar. Tick it again and the pet and alerts come back as their own settings say.
+
 In the tray, **Alerts** picks All alerts, Only when Claude needs me (the default) or Off. **Snooze 1 hour** silences the bell and notifications for an hour. Notifications never show your prompts or Claude's replies.
 
 ## Settings
@@ -75,6 +77,7 @@ Settings live in `%APPDATA%\Promptling\settings.json`, which you can edit by han
 | `tools.webSearch` / `tools.webFetch` | `true` | Let Claude search and read the web. The **Tools and connectors** tray menu writes these. |
 | `tools.approval` | none | Rules that allow, ask or deny a tool. See [docs/tools.md](docs/tools.md). |
 | `connectors` | all on, tools ask | Turn an `mcp.json` server or a claude.ai connector off with `{ "<name>": { "enabled": false } }` (claude.ai ones are named `"claude.ai <Name>"`); set what its tools do with `"approval": "ask"`, `"deny"` or `"auto"`. The **Tools and connectors** tray menu writes this too. |
+| `companion` | `true` | `false` shows just the chat bar: no pet, no bell, no notifications. `pet.enabled` and `alerts.level` keep their own values and count again when it is back on. Set from the tray's **Companion (pet and alerts)**. |
 | `alerts.level` / `alerts.snoozeUntil` | `"needs-you"` / none | When the bell and Windows notifications show: `"all"`, `"needs-you"` (only when Claude needs you) or `"off"`. The snooze end time. Set from the tray's **Alerts** menu. |
 | `hooks.enabled` / `hooks.port` | `true` / `47811` | Follow Claude Code sessions outside Promptling, and the local port it listens on. Usually set from the tray; see [docs/claude-code-sessions.md](docs/claude-code-sessions.md). |
 
