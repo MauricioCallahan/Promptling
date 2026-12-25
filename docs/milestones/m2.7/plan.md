@@ -2,6 +2,8 @@
 
 Covers all five bullets of `docs/milestones/milestone-2.7.md`. The tasks and "done when" checks are in that file; this file is the how. Each bullet still gets its own branch from an up-to-date `development` (`m2.7-1-stage-pill` … `m2.7-5-view-chat`), as CLAUDE.md says. Start after Milestone 2.6 is merged, because bullet 2 reuses its `toolLabel` and the tool events.
 
+**Per-bullet plans** (2026-12-18): `bullet-1-stage-pill.md`, `bullet-2-stages.md`, `bullet-3-finished-card.md` (2026-12-20), `bullet-4-reply.md` (2026-12-20) and `bullet-5-view-chat.md` in this folder hold the tasks and worker manifests. Since 2026-12-20 all five bullets go on one branch, `m2.7-visuals`, not one branch per bullet. Where they differ from this file (the Figma v2 board for the look, the pet standing just above the bar, "All chats" instead of "Chat history", `reply:stage`), they win.
+
 **Goal:** in the compact box (`ui.compact` on), sending a prompt morphs the input into a small stage pill, the pill walks through the working stages, the reply ends on a small Finished card with only that reply, Reply continues the same chat, and the full transcript only shows in View chat. One `#bar` element morphs through every state, as in 2.5, and the pet never shows a bubble.
 
 **Look:**
@@ -18,9 +20,9 @@ Covers all five bullets of `docs/milestones/milestone-2.7.md`. The tasks and "do
 
    | Mode | Drawn bar | Window (with the 12px margin) | Shows |
    |---|---|---|---|
-   | `collapsed` | `120 x 44` pill | `384 x 76` | New chat, View chats (dot, bullet 5) |
+   | `collapsed` | `83 x 40` pill | `384 x 76` | New chat, View chats (dot, bullet 5) |
    | `chats` (bullet 5) | `360 x` content, max `400` | `384 x (h + 24)` | "Chats" header, search, every chat grouped by day |
-   | `compose` | `360 x 52` input | `384 x 76` | `+`, input ("Start new chat" or "Reply…"), send |
+   | `compose` | `270 x 52` input | `384 x 76` | `+`, input ("Start new chat" or "Reply…"), send |
    | `working` | `160–260 x 44` stage pill | `384 x 76` | dots, stage label, Stop |
    | `finished` | `360 x` content, max `220` | `384 x (h + 24)` | header, newest reply, View chat, Reply |
    | `chat` | `360 x` content, max `400` | `384 x (h + 24)` | the whole transcript and the Reply input |
@@ -111,11 +113,11 @@ Follow the draft's steps 12–20 ("View chat: the whole conversation" and "All c
 **All chats** (the right button on the collapsed pill, `#view-chats`):
 - Today `#view-chats` opens the loaded chat, else the latest chat, else the list (`renderer.ts`, the `view-chats` click handler), and the full list only opens from `+` (`openList()`). Change `#view-chats` to always open the list, as a new `chats` mode. The one exception: with the reply-ready dot showing, it opens the waiting Finished card instead.
 - Hover: the icon gets a `--soft` background (radius 18) and a dark tooltip "View chats" (11px Medium, white on `#292e30`, radius 6) to the right of the pill. Use the `title`-free custom tooltip so it shows at once.
-- Click: the pill morphs (225ms) into the list card: `360 x` content, radius 24, capped at 400, header and search fixed, the list scrolls under them.
+- Click: the pill morphs (250ms, the same as New chat) into the list card: `360 x` content, radius 24, capped at 400, header and search fixed, the list scrolls under them.
 - Header: "Chats" (13 Semi Bold) and a New chat pencil (28px round button) that opens compose.
 - Search: the existing `#search`, restyled (`--soft` fill, radius 10, search icon, placeholder "Search chats…"). It keeps the 150ms debounce and `pet.listChats(query)`. With a query, the groups become one "Results" group and the matching text is wrapped in `<b>` (built with DOM nodes, never `innerHTML` from chat text). No match shows "No matching chats.".
 - Rows: grouped Today / Yesterday / Earlier (10px uppercase `--muted` labels, by local date of `updatedAt`). Each row: title (13 Medium, Semi Bold for the current chat), one line of chat text under it (12 `--muted`, single line, ellipsis for now; a fitted summary is issue #21), and the time on the right (11 `--muted`; time today, else short date). The current chat has a `--soft` fill, hover a lighter one. Row padding 7/8/7/10, radius 12.
-- Row hover swaps the time for ✎ Rename and 🗑 Delete (26px round buttons), the existing actions. Delete asks "Delete this chat?" with Yes (red, `#b3412a`) and No (outlined) inside the row, as today; No keeps focus.
+- Row hover swaps the time for 🗑 Delete (26px round button); ✎ Rename was dropped from the compact list in M2.7-6.4 (2026-12-20), a click anywhere on the row opens the chat. Delete asks "Delete this chat?" with Yes (red, `#b3412a`) and No (outlined) inside the row, as today; No keeps focus.
 - Picking a row opens the chat in View chat (225ms) with a header: "‹ Chats" (accent, 12 Medium), the title (12 Semi Bold) and "· N messages" (12 `--muted`), a 1px `--line` rule under it. ‹ Chats goes back to the list.
 - Empty: "No chats yet." in the list, as today.
 - `listChats` needs the line of chat text for each row: add the start of the last assistant message (plain text, first ~80 characters) to the list entries in `chats.ts`, read from the saved chat. Old chats without it show nothing under the title.

@@ -32,11 +32,18 @@ for (const compact of [false, true]) {
     const row = () => app.windows().find((p) => p.url().endsWith('pet.html'))?.evaluate(() => document.getElementById('pet')!.dataset.row);
     const reply = () => page.locator('#messages .msg.claude').last();
     const ask = async (text: string) => {
-      if (compact && (await page.evaluate(() => document.body.dataset.mode)) !== 'chat') await page.click('#new-chat');
+      // From the Finished card, Reply keeps the same chat; from the pill, Ask starts one.
+      const m = compact ? await page.evaluate(() => document.body.dataset.mode) : 'chat';
+      if (m === 'finished') await page.click('#card-reply');
+      else if (m !== 'chat') await page.click('#ask');
       await page.fill('#input', text);
       await page.press('#input', 'Enter');
     };
-    const idle = () => expect(page.locator('#send')).toHaveText('Send', { timeout: 30_000 });
+    // The reply has ended and, in the compact box, the stage pill has had its last 600ms and left.
+    const idle = async () => {
+      await expect(page.locator('#send')).toHaveText('Send', { timeout: 30_000 });
+      await expect.poll(() => page.evaluate(() => document.body.dataset.mode)).not.toBe('working');
+    };
 
     test('a search shows a running line, then a done line above the answer, while the pet works', async () => {
       await ask('/tool');

@@ -64,6 +64,26 @@ process.stdin.on('end', () => {
     })();
     return;
   }
+  // The stages in order, 700ms apart so each clears the pill's 600ms minimum: init (above), thinking, a web search, its result, text.
+  if (prompt.startsWith('/stages')) {
+    const id = 'toolu_stages';
+    const input = { query: 'weather in Austin', mode: 'standard' };
+    const wait = () => new Promise((r) => setTimeout(r, 700));
+    (async () => {
+      await wait(); // Reading your prompt
+      out({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } }, session_id });
+      await wait(); // Thinking
+      out({ type: 'stream_event', event: { type: 'content_block_start', index: 1, content_block: { type: 'tool_use', id, name: 'WebSearch', input: {} } }, session_id });
+      out({ type: 'assistant', message: { role: 'assistant', content: [{ type: 'tool_use', id, name: 'WebSearch', input }] }, session_id });
+      await wait(); // Searching the web
+      out({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'results' }] }, session_id });
+      await wait(); // Thinking again
+      say('Sunny, 72°F.');
+      await wait(); // Writing
+      out({ type: 'result', subtype: 'success', is_error: false, result: 'Sunny, 72°F.', session_id });
+    })();
+    return;
+  }
   // "/approve WebFetch [Bash]": Claude calls these tools at once, asking through the approval server from --mcp-config the
   // way claude does (MCP over stdio). Without it, like --permission-prompts none, each call is denied unanswered.
   if (prompt.startsWith('/approve')) {

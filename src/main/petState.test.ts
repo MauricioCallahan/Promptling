@@ -86,6 +86,7 @@ async function reply(mood: ReturnType<typeof createMood>, text: string, stop = f
   try {
     for await (const ev of bridge.send('c', text, ac.signal)) {
       if (stop) ac.abort();
+      if (typeof ev === 'object' && 'stage' in ev) continue; // like runReply: a stage only moves the pill
       // Like runReply: a tool start works, its done (the only tool) or the next text goes back to thinking.
       mood.event(typeof ev === 'string' || 'toolDone' in ev ? 'text' : 'tool');
     }
@@ -141,10 +142,26 @@ test('a reply with a tool: thinking, working, thinking, replied', async () => {
   assert.deepEqual(played, ['thinking', 'working', 'thinking', 'replied']);
 });
 
+test('stage -> row: Thinking and Writing 7, a tool 1, end 3, stop 0', () => {
+  const rowAfter = (events: PetEvent[]) => STATE_ROW[events.reduce<PetState>(nextState, 'idle')];
+  assert.equal(rowAfter(['send']), 7); // Thinking
+  assert.equal(rowAfter(['send', 'tool', 'text']), 7); // Writing
+  assert.equal(rowAfter(['send', 'tool']), 1);
+  assert.equal(rowAfter(['send', 'end']), 3);
+  assert.equal(rowAfter(['send', 'tool', 'stop']), 0);
+});
+
 test('a new message cancels a pending settle', async () => {
   const { played, mood } = recorder();
   await reply(mood, 'first');
   mood.event('send');
   await settled();
   assert.deepEqual(played, ['thinking', 'replied', 'thinking']);
+});
+
+test('a tool start plays the working row and the text after it the thinking row', () => {
+  assert.equal(nextState('thinking', 'tool'), 'working');
+  assert.equal(nextState('working', 'text'), 'thinking');
+  assert.equal(STATE_ROW.working, 1);
+  assert.equal(STATE_ROW.thinking, 7);
 });

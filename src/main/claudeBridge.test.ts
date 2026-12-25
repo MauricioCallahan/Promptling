@@ -96,7 +96,7 @@ const delta = (text: string) =>
 const result = '{"type":"result","subtype":"success","is_error":false,"result":"hi there","session_id":"730602b1-d89c-41bf-9f2d-54bc04302aef"}';
 
 test('parseLine reads the session id, text deltas and the final result', () => {
-  assert.deepEqual(parseLine(init), { sessionId: '730602b1-d89c-41bf-9f2d-54bc04302aef' });
+  assert.deepEqual(parseLine(init), { stage: 'started', sessionId: '730602b1-d89c-41bf-9f2d-54bc04302aef' });
   assert.deepEqual(parseLine(delta('hi there')), { chunk: 'hi there' });
   assert.deepEqual(parseLine(result), { sessionId: '730602b1-d89c-41bf-9f2d-54bc04302aef' });
 });
@@ -460,9 +460,9 @@ test('a tool the user denied reaches Claude and the reply ends normally; with no
 
 test('parseLine: the init line carries the MCP servers and how each started, next to the session id', () => {
   const init = { type: 'system', subtype: 'init', session_id: 's', mcp_servers: [{ name: 'echo', status: 'connected' }], mcp_server_errors: [] };
-  assert.deepEqual(parseLine(JSON.stringify(init)), { sessionId: 's', mcp: [{ name: 'echo', status: 'connected' }] });
-  assert.deepEqual(parseLine(JSON.stringify({ ...init, mcp_servers: undefined, mcp_server_errors: undefined })), { sessionId: 's' });
-  assert.equal(parseLine(JSON.stringify({ type: 'system', subtype: 'init' })), null);
+  assert.deepEqual(parseLine(JSON.stringify(init)), { stage: 'started', sessionId: 's', mcp: [{ name: 'echo', status: 'connected' }] });
+  assert.deepEqual(parseLine(JSON.stringify({ ...init, mcp_servers: undefined, mcp_server_errors: undefined })), { stage: 'started', sessionId: 's' });
+  assert.deepEqual(parseLine(JSON.stringify({ type: 'system', subtype: 'init' })), { stage: 'started' });
 });
 
 test('the MCP status of a reply is reported in chat mode only, since code mode lists the user\'s own servers', async () => {
@@ -490,4 +490,52 @@ test('the MCP status of a reply is reported in chat mode only, since code mode l
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// Stage events. NOTE: the two fixtures in fixtures/stream/ are hand-written in the shapes Claude Code prints;
+// replace them with real recordings (claude -p --output-format stream-json --verbose --include-partial-messages).
+const fixture = (name: string) => fs.readFileSync(path.resolve(__dirname, '../../src/main/fixtures/stream', name), 'utf8').split('\n').filter(Boolean);
+const events = (lines: string[]) => lines.map(parseLine).filter((e) => e !== null);
+const sline = (event: unknown) => JSON.stringify({ type: 'stream_event', event, session_id: 's' });
+
+test('parseLine: the init line is the started stage and keeps the session id and mcp list', () => {
+  const ev = parseLine(JSON.stringify({ type: 'system', subtype: 'init', session_id: 's1', mcp_servers: [{ name: 'a', status: 'connected' }] }));
+  assert.equal(ev?.stage, 'started');
+  assert.equal(ev?.sessionId, 's1');
+  assert.equal(ev?.mcp?.length, 1);
+  assert.equal(parseLine(JSON.stringify({ type: 'system', subtype: 'init' }))?.stage, 'started');
+});
+test('parseLine: a thinking block start is the thinking stage, its text is ignored', () => {
+  assert.deepEqual(parseLine(sline({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } })), { stage: 'thinking' });
+  assert.equal(parseLine(sline({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'secret' } })), null);
+});
+test('parseLine: thinking then text gives the stage, then the chunk', () => {
+  const out = events([
+    sline({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } }),
+    sline({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'Hi' } }),
+  ]);
+  assert.deepEqual(out, [{ stage: 'thinking' }, { chunk: 'Hi' }]);
+});
+test('parseLine: a redacted thinking block is the thinking stage', () => {
+  assert.deepEqual(parseLine(sline({ type: 'content_block_start', index: 0, content_block: { type: 'redacted_thinking', data: 'x' } })), { stage: 'thinking' });
+});
+test('parseLine: unknown lines and blocks stay null', () => {
+  assert.equal(parseLine(JSON.stringify({ type: 'mystery' })), null);
+  assert.equal(parseLine(sline({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } })), null);
+  assert.equal(parseLine('{"type":"system","subtype":"ini'), null);
+});
+test('fixture thinks.jsonl parses to started, thinking, then text', () => {
+  const out = events(fixture('thinks.jsonl'));
+  assert.deepEqual(
+    out.map((e) => e!.stage ?? (e!.chunk !== undefined ? 'chunk' : 'other')),
+    ['started', 'thinking', 'chunk', 'chunk', 'other'],
+  );
+  assert.equal(out.filter((e) => e!.chunk).map((e) => e!.chunk).join(''), 'The answer is 42.');
+  assert.ok(out[0]!.sessionId);
+});
+test('fixture searches.jsonl parses to started, thinking, the tool, its done, then text', () => {
+  const out = events(fixture('searches.jsonl'));
+  const kinds = out.map((e) => (e!.stage ? e!.stage : e!.tools ? 'tool' : e!.done ? 'done' : e!.chunk ? 'chunk' : 'other'));
+  assert.deepEqual(kinds, ['started', 'thinking', 'tool', 'tool', 'done', 'chunk', 'other']);
+  assert.equal(out[3]!.tools![0].name, 'WebSearch');
 });

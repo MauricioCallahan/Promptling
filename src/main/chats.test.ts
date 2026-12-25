@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { appendTo, isChatId, makeTitle, matches, parseChats, parseMessages, recent, rename, setSession, transcriptPath, upsert } from './chats';
+import { appendTo, isChatId, makeTitle, matches, parseChats, parseMessages, recent, rename, setSession, transcriptPath, upsert, withPreview } from './chats';
 
 test('parseChats keeps valid entries and drops malformed ones', () => {
   const text = JSON.stringify([{ id: 'a', title: 't', updatedAt: 1 }, { id: 2 }, null, 'x']);
@@ -132,4 +132,30 @@ test('appendTo adds to the history, starts a missing file, and never overwrites 
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('withPreview stores the start of the reply as plain text on the chat', () => {
+  const c = withPreview(upsert([], 'a', 'q', 1), 'a', '## Heading\n\nSome **bold** `code` and [a link](https://x.y) here.\n> quoted');
+  assert.equal(c[0].preview, 'Heading Some bold code and a link here. quoted');
+});
+test('withPreview cuts to 80 characters, returns a new array, and keeps other chats', () => {
+  const before = [...upsert(upsert([], 'a', 'q', 1), 'b', 'r', 2)];
+  const after = withPreview(before, 'a', 'x'.repeat(200));
+  assert.equal(after[1].preview, 'x'.repeat(79) + '…');
+  assert.notEqual(after, before);
+  assert.equal(after[0], before[0]);
+  assert.equal(before[1].preview, undefined);
+});
+test('withPreview leaves the chats alone for an unknown id or a reply with no text', () => {
+  const before = withPreview(upsert([], 'a', 'q', 1), 'a', 'first');
+  assert.deepEqual(withPreview(before, 'zzz', 'text'), before);
+  assert.equal(withPreview(before, 'a', '  \n ``` \n **  ')[0].preview, 'first');
+});
+test('an old chats.json without preview loads, and a non-string preview is dropped, keeping the chat', () => {
+  const text = JSON.stringify([{ id: 'a', title: 't', updatedAt: 1 }, { id: 'b', title: 't', updatedAt: 1, preview: 'ok' }, { id: 'c', title: 't', updatedAt: 1, preview: 5 }]);
+  assert.deepEqual(parseChats(text).map((c) => [c.id, c.preview]), [['a', undefined], ['b', 'ok'], ['c', undefined]]);
+});
+test('upsert keeps the preview', () => {
+  const c = upsert(withPreview(upsert([], 'a', 'q', 1), 'a', 'reply'), 'a', 'again', 2);
+  assert.equal(c[0].preview, 'reply');
 });

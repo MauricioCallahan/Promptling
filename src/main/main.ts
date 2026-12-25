@@ -1,18 +1,19 @@
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, screen, shell } from 'electron';
 import path from 'node:path';
-import { deleteMessages, isChatId, loadChats, appendMessage, loadMessages, matches, readMessages, recent, rename, saveChats, setSession, transcriptPath, upsert, type Chat, type SavedTool } from './chats';
+import { deleteMessages, isChatId, loadChats, appendMessage, loadMessages, matches, readMessages, recent, rename, saveChats, setSession, transcriptPath, upsert, withPreview, type Chat, type SavedTool } from './chats';
 import fs from 'node:fs';
 import os from 'node:os';
 import { FakeBridge, type Bridge } from './bridge';
 import { ClaudeBridge, findClaude, readMcpList, readVersion, type ClaudeAiArgs } from './claudeBridge';
 import { BridgeError, logLine, type ReplyError } from './errors';
-import { anchorOnScreen, compactBounds, fitPosition, type Rect } from './bounds';
+import { asRect, clampAnchor, COMPACT_SIZE, dropAnchor, fitPosition, maxDrawnHeight, placeCompact, shapeRect, surfaceRect, type Layout, type Rect } from './bounds';
 import { isWebUrl } from './links';
 import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, resolveServers, type McpServer, type McpStatus } from './mcpConfig';
+import { MODES, type Mode } from './modes';
 import { APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
 import { parseToolsAction, toolsMenu, toolsState, type ToolsMenuState } from './toolsMenu';
 import { ApprovalPipe, Approvals } from './approvals';
-import { createPet, PET_SIZE, playRow, setPet, setPetEnabled } from './petWindow';
+import { createPet, PET_SIZE, playRow, setPet, setPetEnabled, setPetTop } from './petWindow';
 import { createMood, STATE_ROW } from './petState';
 import { COLUMNS, sheetUrl, type Pet } from './petFormat';
 import { initPicker, openPicker, pickerChanged, pickerWindow, type PickerItem } from './pickerWindow';
@@ -20,6 +21,7 @@ import { builtInPetsDir, ensurePetsDir, logPets, petsTmpDir, pickPet, scanPets, 
 import { installPet, readPetZip } from './petZip';
 import { createTray, destroyTray, notify, refreshTray } from './tray';
 import { migrateFromClaudePet } from './migrate';
+import { hotkeyAction } from './hotkey';
 
 // Before anything reads userData: carry the old ClaudePet folder (chats, settings, pets) and its transcripts over.
 const migration = migrateFromClaudePet(
@@ -36,51 +38,116 @@ let win: BrowserWindow | null = null;
 let isQuitting = false;
 const MAX_MESSAGE_LENGTH = 10_000;
 
-// Compact mode (ui.compact): one transparent window with the bar drawn in CSS, and MARGIN of transparent room
-// around it for the shadow (the top margin is also the gap under the pet). The renderer owns the mode, main the bounds.
+// Compact mode (ui.compact): one fixed transparent window (COMPACT_SIZE) with everything drawn in CSS, and MARGIN of
+// transparent room around the drawn part for the shadow. The renderer owns the mode and where it draws inside the window
+// (main tells it with box:layout); main owns the bounds, and only a drag moves the window.
 const FULL = { width: 360, height: 480 }; // the full box; settings.x/y is its top-left in both modes
 const MARGIN = 12;
-const BAR_HEIGHT = 52; // the compose bar; the collapsed pill sits at the bottom of the same window
-const COMPACT_WIDTH = FULL.width + 2 * MARGIN;
-const MODES = ['collapsed', 'compose', 'chat'] as const;
-type Mode = (typeof MODES)[number];
+const BAR_HEIGHT = 52; // the smallest drawn height (one bar)
 let compact = false; // read once at startup, like the hotkey
 let mode: Mode = 'collapsed'; // from the renderer's last box:fit
-let drawnHeight = BAR_HEIGHT; // chat mode: the box height the renderer asked for
-let anchor = { cx: 0, bottom: 0 }; // the window's bottom-center; only a drag moves it, never a clamp
-let boxRect: Rect | undefined; // the bounds last set, so a drag never reads back a drifted size
+let drawnHeight = BAR_HEIGHT; // the drawn part's height the renderer asked for
+let anchor = { cx: 0, bottom: 0 }; // the pill's bottom-center on screen; only a drop moves it, never a clamp
+let boxRect: Rect | undefined; // the bounds last set (a drag moves it too), so a placement is never skipped as unchanged
+let layout: Layout | undefined; // where the pill sits in the window, as last sent to the renderer
+let lastTop = 0; // the drawn top last given to the pet
 let firstFit = true; // the compact box shows once the renderer has drawn its first mode
 
-// Sizes the compact window for the mode from the anchor. Always setBounds with the size:
-// setPosition and the constructor let a transparent, non-resizable window drift a few pixels larger.
-function fitBox(): void {
-  if (!win) return;
-  const height = (mode === 'chat' ? drawnHeight : BAR_HEIGHT) + 2 * MARGIN;
+const petHeight = () => (petSetting.enabled ? PET_SIZE.height : 0);
+const sameLayout = (a: Layout | undefined, b: Layout) => !!a && a.vertical === b.vertical && a.horizontal === b.horizontal && a.pillX === b.pillX && a.pillY === b.pillY;
+const sameRect = (a: Rect | undefined, b: Rect) => !!a && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
+
+// The input shape also clips what is drawn. Windows keeps it in physical pixels from the moment it was set, so it is remembered
+// (in DIP) and set again when the window's scale changes, or the pill ends up outside it: invisible on another monitor.
+let boxShape: Rect | undefined;
+function setBoxShape(rect: Rect): void {
+  boxShape = rect;
+  win?.setShape([rect]);
+}
+
+// Puts the fixed compact window on the active monitor's work area (flip, 8px clamp) with one rounded setBounds, only when the
+// bounds differ. The clamp works on a local copy: only a drop changes the anchor. Returns true when the window or the layout
+// changed. Not while the window is being dragged (a streaming reply sends box:fit meanwhile).
+// Runs once from createWindow before the pet setting is loaded; the first box:fit runs it again before the window shows.
+function placeBox(): boolean {
+  if (!win || moving) return false;
   const display = screen.getDisplayNearestPoint({ x: Math.round(anchor.cx), y: Math.round(anchor.bottom) });
-  anchor = anchorOnScreen(anchor, COMPACT_WIDTH, display); // a monitor unplugged since the last drag
-  boxRect = compactBounds(anchor, { width: COMPACT_WIDTH, height }, PET_SIZE.height, display.workArea);
-  win.setBounds(boxRect);
+  const at = clampAnchor(anchor, display.workArea, petHeight());
+  const { bounds, layout: next } = placeCompact(at, COMPACT_SIZE, display.workArea, petHeight());
+  const layoutChanged = !sameLayout(layout, next);
+  const moved = !sameRect(boxRect, bounds);
+  if (layoutChanged) {
+    layout = next;
+    setBoxShape({ x: 0, y: 0, ...COMPACT_SIZE }); // the whole window takes clicks until the renderer reports the new rect
+    win.webContents.send('box:layout', next); // before the window moves, so the pill is placed first
+  }
+  if (moved) {
+    win.setBounds(bounds);
+    const got = win.getBounds();
+    if (got.width !== bounds.width || got.height !== bounds.height) win.setBounds(bounds); // mixed DPI can drift the size
+    boxRect = bounds;
+  }
+  return layoutChanged || moved;
+}
+
+// The pet stands on the drawn part's top, centered on it. Up at once, down after the old surface has finished shrinking
+// (the 250ms morph), unless the window itself moved (`now`).
+function placePet(now: boolean): void {
+  if (!layout) return;
+  const s = surfaceRect(layout, mode, drawnHeight);
+  setPetTop(s.top, s.cx, now || s.top <= lastTop ? 0 : 250);
+  lastTop = s.top;
 }
 
 // The box follows the cursor while the bar, the chat box or the pet is held; the renderers only say start/move/end.
 let grab: { dx: number; dy: number } | null = null; // where on the window the pointer took hold
+let dragStart: { x: number; y: number } | null = null; // the cursor at 'start': a press that never moves is a click
+let moving = false; // the window has followed the cursor; set on the first move, not on grab (a click on the Ask pill leaves grab set)
+const DRAG_PX = 4; // a hand that slips less than this while clicking is not a drag (as on the Ask pill, renderer.ts)
 function dragBox(phase: unknown): void {
   if (!win || !boxRect) return;
   const c = screen.getCursorScreenPoint();
-  if (phase === 'start') grab = { dx: c.x - boxRect.x, dy: c.y - boxRect.y };
-  if (!grab || (phase !== 'move' && phase !== 'end')) return;
-  boxRect = { ...boxRect, x: c.x - grab.dx, y: c.y - grab.dy };
-  win.setBounds(boxRect);
-  if (phase === 'end') {
-    grab = null;
-    anchor = { cx: boxRect.x + boxRect.width / 2, bottom: boxRect.y + boxRect.height };
-    fitBox(); // dropped too high: moves down so the pet fits
-    saveAnchor();
+  if (phase === 'start') {
+    // A plain click sends no 'end', so a new start resets everything.
+    grab = { dx: c.x - boxRect.x, dy: c.y - boxRect.y };
+    dragStart = { x: c.x, y: c.y };
+    moving = false;
+    return;
   }
+  if (!grab || !dragStart || (phase !== 'move' && phase !== 'end')) return;
+  const away = Math.hypot(c.x - dragStart.x, c.y - dragStart.y) >= DRAG_PX;
+  if (phase === 'move' && !away && !moving) return;
+  if (away) moving = true;
+  if (moving) {
+    boxRect = { ...boxRect, x: c.x - grab.dx, y: c.y - grab.dy };
+    win.setBounds(boxRect);
+  }
+  if (phase === 'end') releaseBox();
+}
+
+// Ends the drag where the window is now. Also when no 'end' will come (the box was hidden or reloaded while held):
+// a drag left open would block every placement.
+function releaseBox(): void {
+  const dropped = moving;
+  grab = null;
+  dragStart = null;
+  moving = false;
+  if (!dropped || !layout || !boxRect) {
+    if (placeBox()) placePet(true);
+    return;
+  }
+  // Where the drawn part ended up on screen decides the new anchor, so an open box does not jump.
+  const s = surfaceRect(layout, mode, drawnHeight);
+  const surface = { cx: boxRect.x + s.cx, top: boxRect.y + s.top, bottom: boxRect.y + s.bottom };
+  const display = screen.getDisplayNearestPoint({ x: Math.round(surface.cx), y: Math.round((surface.top + surface.bottom) / 2) });
+  anchor = dropAnchor(surface, layout.vertical, COMPACT_SIZE, display.workArea, petHeight());
+  placeBox();
+  placePet(true);
+  saveAnchor();
 }
 
 // Stored as the full box's top-left, so turning compact mode off or on keeps the bar in the same place.
-const saveAnchor = () => saveSettings({ x: Math.round(anchor.cx - FULL.width / 2), y: Math.round(anchor.bottom - MARGIN - FULL.height) });
+const saveAnchor = () => saveSettings({ x: Math.round(anchor.cx - FULL.width / 2), y: Math.round(anchor.bottom - FULL.height) });
 
 function createWindow(): void {
   const settings = loadSettings();
@@ -89,7 +156,7 @@ function createWindow(): void {
   const saved = typeof x === 'number' && typeof y === 'number' ? { x, y } : undefined;
   const pos = saved && fitPosition(saved, FULL, screen.getAllDisplays().map((d) => d.workArea), screen.getPrimaryDisplay().workArea);
   const shape = compact
-    ? { width: COMPACT_WIDTH, height: BAR_HEIGHT + 2 * MARGIN, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, show: false }
+    ? { ...COMPACT_SIZE, transparent: true, backgroundColor: '#00000000', hasShadow: false, resizable: false, show: false }
     : { ...pos, ...FULL, minWidth: 280, minHeight: 320 };
   win = new BrowserWindow({
     ...shape,
@@ -104,13 +171,17 @@ function createWindow(): void {
   });
   if (compact) {
     const area = screen.getPrimaryDisplay().workArea;
-    // The saved spot, not pos: a bar near the top puts the full box's header above the screen, and fitBox checks the bar itself.
+    // The saved spot, not pos: a bar near the top puts the full box's header above the screen, and placeBox checks the pill itself.
     const full = saved ?? { x: area.x + (area.width - FULL.width) / 2, y: area.y + (area.height - FULL.height) / 2 }; // centered, like the full box
-    anchor = { cx: full.x + FULL.width / 2, bottom: full.y + FULL.height + MARGIN };
-    fitBox();
+    anchor = { cx: full.x + FULL.width / 2, bottom: full.y + FULL.height };
+    placeBox();
     win.setIgnoreMouseEvents(true, { forward: true }); // clicks pass through until the renderer reports the mouse over the bar
   }
   win.loadFile(path.join(__dirname, '../renderer/index.html'));
+  if (compact) win.webContents.on('did-finish-load', () => {
+    releaseBox();
+    if (layout) win?.webContents.send('box:layout', layout); // a reload starts blank
+  });
 
   // Links in replies open in the default browser, never inside the box.
   const openWeb = (url: string) => {
@@ -156,12 +227,20 @@ function createWindow(): void {
   });
   w.on('hide', refreshTray);
   if (!compact) return;
+  // The box keeps its size in DIP, so a resize means its scale changed (another monitor, or the monitor's own setting).
+  w.on('resize', () => {
+    if (boxShape) setBoxShape(boxShape);
+  });
   // A click anywhere outside the box (it passes through the transparent margin) takes focus away: back to the bar.
   // The pet window can't take focus, so pressing the pet (to drag) leaves the box as it is.
   w.on('blur', () => {
-    if (mode !== 'collapsed') w.webContents.send('box:collapse', false);
+    if (mode !== 'collapsed' && w.isVisible()) w.webContents.send('box:collapse', false); // hide() blurs first on Windows
   });
-  w.on('hide', () => w.webContents.send('box:collapse', true)); // so it always reopens as the bar, with no morph left to play
+  // The renderer picks what it reopens as: the pill if a reply is still running, otherwise the bar with no morph left to play.
+  w.on('hide', () => {
+    releaseBox();
+    w.webContents.send('box:restore');
+  });
 }
 
 // focus() alone does nothing while the window is hidden in the tray, so show first.
@@ -449,6 +528,11 @@ async function runReply(id: string, text: string): Promise<void> {
         mood.event('text');
         continue;
       }
+      // Stage events only move the pill; send() already set the pet's thinking row.
+      if ('stage' in ev) {
+        if (ev.stage === 'started' || ev.stage === 'thinking') send('reply:stage', ev.stage);
+        continue;
+      }
       send('reply:tool', ev);
       if ('tool' in ev) {
         const { name, input } = ev.tool;
@@ -480,8 +564,13 @@ async function runReply(id: string, text: string): Promise<void> {
     }
   } finally {
     // Keep what streamed, even when Stop or an error cut it short; a chat deleted meanwhile stays deleted.
-    if ((reply || tools.size) && chats.some((c) => c.id === id))
+    if ((reply || tools.size) && chats.some((c) => c.id === id)) {
       appendMessage(id, { role: 'claude', text: reply, at: Date.now(), ...(tools.size ? { tools: [...tools.values()] } : {}) });
+      if (reply.trim()) {
+        chats = withPreview(chats, id, reply); // the list's line under the title
+        saveChats(chats);
+      }
+    }
     inflight = null;
     refreshTray();
   }
@@ -526,7 +615,9 @@ function savePetSetting(patch: Partial<typeof petSetting>): void {
 // Tray → Pet → Hide pet.
 export function togglePetHidden(): void {
   savePetSetting({ enabled: !petSetting.enabled });
+  if (compact) placeBox(); // the pet's height counts in the flip
   setPetEnabled(petSetting.enabled);
+  if (compact) placePet(true);
   refreshTray();
 }
 
@@ -635,9 +726,13 @@ export function toggleWindow(): void {
 
 // The global hotkey. Visible but behind another app: bring it forward instead of hiding it.
 // Pressed again on the focused, collapsed compact bar: open the new chat input.
+// On the focused Finished card it opens Reply.
+// On a visible, focused box in `working` this hides it (toggleWindow) and the reply keeps running; showing it again returns to the pill.
 export function onHotkey(): void {
-  if (win?.isVisible() && !win.isFocused()) showWindow();
-  else if (compact && win?.isVisible() && mode === 'collapsed') win.webContents.send('chat:compose');
+  const action = hotkeyAction({ visible: !!win?.isVisible(), focused: !!win?.isFocused(), compact, mode });
+  if (action === 'show') showWindow();
+  else if (action === 'compose') win?.webContents.send('chat:compose');
+  else if (action === 'reply') win?.webContents.send('chat:reply');
   else toggleWindow();
 }
 
@@ -731,10 +826,12 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.on('box:fit', (e, m: unknown, height: unknown) => {
       if (!fromBox(e) || !MODES.includes(m as Mode) || typeof height !== 'number' || !Number.isFinite(height)) return;
       mode = m as Mode;
-      drawnHeight = Math.min(Math.max(Math.round(height), BAR_HEIGHT), FULL.height);
-      fitBox();
+      drawnHeight = Math.min(Math.max(Math.round(height), BAR_HEIGHT), maxDrawnHeight(mode));
+      const changed = placeBox();
+      placePet(changed);
       if (firstFit) {
         firstFit = false;
+        if (layout) win!.webContents.send('box:layout', layout); // right before the first show
         win!.show();
       }
     });
@@ -746,16 +843,30 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.on('box:drag', (e, phase: unknown) => {
       if (fromBox(e)) dragBox(phase);
     });
-    // Windows moves the box off a removed monitor by itself; refit at once so the anchor and boxRect follow,
-    // or the next resize or drag would put it back where no screen is.
-    screen.on('display-removed', () => compact && fitBox());
+    // The renderer reports the drawn part's rect (window pixels); everything else in the window takes no clicks, even if the
+    // renderer freezes. A bad value is ignored (the last shape stays).
+    ipcMain.on('box:shape', (e, rect: unknown) => {
+      const r = asRect(rect);
+      if (fromBox(e) && r) setBoxShape(shapeRect(r, MARGIN, COMPACT_SIZE));
+    });
+    // Windows moves the box off a removed monitor by itself, and a resolution or scale change moves the work area: place it
+    // again at once, from where the window really is, so the next drag or placement starts from the truth. The anchor stays
+    // as the user left it, so the pill comes back when the monitor does.
+    const onDisplays = () => {
+      if (!compact || !win) return;
+      boxRect = win.getBounds();
+      if (placeBox()) placePet(true);
+    };
+    screen.on('display-removed', onDisplays);
+    screen.on('display-added', onDisplays);
+    screen.on('display-metrics-changed', onDisplays);
     ipcMain.handle('chat:load', (_e, id: unknown) => (isChatId(id) ? loadMessages(id) : []));
     ipcMain.handle('chats:list', async (_e, query: unknown) => {
       const q = typeof query === 'string' ? query.slice(0, 200) : '';
       const all = recent(chats, Infinity);
       // shortcut: reads every chat file on each search; keep messages in memory if the list gets slow
       const hits = q.trim() ? (await Promise.all(all.map(async (c) => matches(c, await readMessages(c.id), q)))).flatMap((ok, i) => (ok ? [all[i]] : [])) : all;
-      return hits.map(({ id, title, updatedAt }) => ({ id, title, updatedAt }));
+      return hits.map(({ id, title, updatedAt, preview }) => ({ id, title, updatedAt, ...(preview ? { preview } : {}) }));
     });
     createWindow();
     // After the box has loaded, so it is always the first window (e2e's firstWindow relies on it).
@@ -764,7 +875,7 @@ if (!app.requestSingleInstanceLock()) {
     petSetting = petSettings(loadSettings());
     showChosenPet();
     win?.webContents.on('did-finish-load', pushToolsState);
-    win?.webContents.once('did-finish-load', () => win && createPet(win, shownPet, petSetting.enabled, (p) => void installPetFromZip(p), (phase) => compact && dragBox(phase)));
+    win?.webContents.once('did-finish-load', () => win && createPet(win, shownPet, petSetting.enabled, (p) => void installPetFromZip(p), (phase) => compact && dragBox(phase), !compact));
     initPicker({ list: pickerItems, choose: choosePetById, done: keepChosenPet, closed: dropPetPreview, install: () => void installPetDialog(), drop: (p) => void installPetFromZip(p) });
     createTray({
       toggle: toggleWindow,

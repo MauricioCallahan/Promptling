@@ -12,6 +12,7 @@ export interface Chat {
   updatedAt: number;
   sessionId?: string; // Claude Code session to resume on follow-ups
   mode?: Mode; // missing = 'chat' (chats saved before modes existed)
+  preview?: string; // the start of the last reply as plain text, for the All chats list; missing on older chats
 }
 
 // A tool Claude used in a reply. at: where in the reply text it ran, so a reopened chat shows it in the same place.
@@ -54,7 +55,7 @@ export function parseChats(text: string): Chat[] {
         (c.createdAt === undefined || typeof c.createdAt === 'number') &&
         (c.sessionId === undefined || typeof c.sessionId === 'string') &&
         (c.mode === undefined || c.mode === 'chat' || c.mode === 'code'),
-    );
+    ).map((c) => (c.preview === undefined || typeof c.preview === 'string' ? c : { ...c, preview: undefined })); // a bad preview is dropped, never the chat
   } catch {
     return [];
   }
@@ -94,6 +95,22 @@ export function upsert(chats: Chat[], id: string, text: string, now: number): Ch
   const old = chats.find((c) => c.id === id);
   const next: Chat = { mode: 'chat', createdAt: now, ...old, id, title: old?.title ?? makeTitle(text), updatedAt: now };
   return [next, ...chats.filter((c) => c.id !== id)];
+}
+
+// The list's line under a title: the start of the reply as plain text (Markdown markers dropped), up to 80 characters.
+// An empty reply (only markers or spaces) and an unknown id leave the chats as they were.
+export function previewOf(text: string): string {
+  const t = text
+    .replace(/```[^\n]*/g, ' ') // fence lines
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1') // links and images keep their text
+    .replace(/[#*`>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return t.length > 80 ? t.slice(0, 79) + '…' : t;
+}
+export function withPreview(chats: Chat[], id: string, text: string): Chat[] {
+  const preview = previewOf(text);
+  return chats.map((c) => (c.id === id && preview ? { ...c, preview } : c));
 }
 
 export function setSession(chats: Chat[], id: string, sessionId: string | undefined): Chat[] {

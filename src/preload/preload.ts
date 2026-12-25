@@ -1,5 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
+import type { Layout } from '../main/bounds';
+import type { Mode } from '../main/modes';
+
 type ReplyError = { message: string; link?: string; retry?: boolean };
 
 // Expose narrow callbacks only, never ipcRenderer itself.
@@ -16,7 +19,7 @@ contextBridge.exposeInMainWorld('pet', {
   sendMessage: (chatId: string, text: string, retry: boolean): void => {
     ipcRenderer.send('chat:message', chatId, text, retry);
   },
-  listChats: (query = ''): Promise<{ id: string; title: string; updatedAt: number }[]> => ipcRenderer.invoke('chats:list', query),
+  listChats: (query = ''): Promise<{ id: string; title: string; updatedAt: number; preview?: string }[]> => ipcRenderer.invoke('chats:list', query),
   openChat: (id: string): void => {
     ipcRenderer.send('chat:open', id);
   },
@@ -48,6 +51,11 @@ contextBridge.exposeInMainWorld('pet', {
   onReplyChunk: (cb: (text: string) => void): void => {
     ipcRenderer.on('reply:chunk', (_e, text: string) => cb(text));
   },
+  onReplyStage: (cb: (stage: 'started' | 'thinking') => void): void => {
+    ipcRenderer.on('reply:stage', (_e, stage: unknown) => {
+      if (stage === 'started' || stage === 'thinking') cb(stage);
+    });
+  },
   onReplyTool: (cb: (event: unknown) => void): void => {
     ipcRenderer.on('reply:tool', (_e, event: unknown) => cb(event));
   },
@@ -66,8 +74,16 @@ contextBridge.exposeInMainWorld('pet', {
   },
   // Compact box (ui.compact): main sizes and moves the window, the renderer says what it needs.
   isCompact: (): Promise<boolean> => ipcRenderer.invoke('ui:compact'),
-  fitBox: (mode: 'collapsed' | 'compose' | 'chat', height: number): void => {
+  fitBox: (mode: Mode, height: number): void => {
     ipcRenderer.send('box:fit', mode, height);
+  },
+  // Where main put the pill inside the fixed window, and which way the surfaces grow.
+  onBoxLayout: (cb: (layout: Layout) => void): void => {
+    ipcRenderer.on('box:layout', (_e, layout: Layout) => cb(layout));
+  },
+  // The drawn part's rect in window pixels; main makes everything else click-through.
+  setShape: (rect: { x: number; y: number; width: number; height: number }): void => {
+    ipcRenderer.send('box:shape', rect);
   },
   setMouseInside: (inside: boolean): void => {
     ipcRenderer.send('box:mouse', inside);
@@ -85,7 +101,13 @@ contextBridge.exposeInMainWorld('pet', {
   onCompose: (cb: () => void): void => {
     ipcRenderer.on('chat:compose', () => cb());
   },
+  onReply: (cb: () => void): void => {
+    ipcRenderer.on('chat:reply', () => cb());
+  },
   onCollapse: (cb: (instant: boolean) => void): void => {
     ipcRenderer.on('box:collapse', (_e, instant: boolean) => cb(instant === true));
+  },
+  onRestore: (cb: () => void): void => {
+    ipcRenderer.on('box:restore', () => cb());
   },
 });

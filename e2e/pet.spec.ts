@@ -151,3 +151,25 @@ test.describe('the pet shows what Claude is doing', () => {
     await expect.poll(row, settles).toBe('0');
   });
 });
+
+test.describe('the pet shows the stage only through its rows', () => {
+  test.beforeAll(() => launch());
+  test.afterAll(quit);
+
+  test('pet.html has no text and no bubble element, idle or while a reply runs', async () => {
+    await expect.poll(async () => (await windows()).petVisible).toBe(true);
+    const inspect = () =>
+      app.evaluate(async ({ BrowserWindow }) => {
+        const pet = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('pet.html'))!;
+        return pet.webContents.executeJavaScript(
+          `({ text: document.body.innerText.trim(), ids: [...document.body.querySelectorAll('*')].filter((e) => e.tagName !== 'SCRIPT').map((e) => e.id) })`,
+        );
+      });
+    expect(await inspect()).toEqual({ text: '', ids: ['pet'] });
+    const row = () => app.windows().find((p) => p.url().endsWith('pet.html'))?.evaluate(() => document.getElementById('pet')!.dataset.row);
+    await page.fill('#input', 'hello pet');
+    await page.click('#send');
+    await expect.poll(row).toBe('7'); // the pet is on its thinking row: a reply is running
+    expect(await inspect()).toEqual({ text: '', ids: ['pet'] });
+  });
+});

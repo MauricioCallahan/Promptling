@@ -42,9 +42,16 @@ for (const compact of [false, true]) {
     const row = () => app.windows().find((p) => p.url().endsWith('pet.html'))?.evaluate(() => document.getElementById('pet')!.dataset.row);
     const card = () => page.locator('#approval');
     const reply = () => page.locator('#messages .msg.claude').last();
-    const idle = () => expect(page.locator('#send')).toHaveText('Send', { timeout: 30_000 });
+    // The reply has ended and, in the compact box, the stage pill has had its last 600ms and left.
+    const idle = async () => {
+      await expect(page.locator('#send')).toHaveText('Send', { timeout: 30_000 });
+      await expect.poll(() => page.evaluate(() => document.body.dataset.mode)).not.toBe('working');
+    };
     const ask = async (text: string) => {
-      if (compact && (await page.evaluate(() => document.body.dataset.mode)) !== 'chat') await page.click('#new-chat');
+      // From the Finished card, Reply keeps the same chat; from the pill, Ask starts one.
+      const m = compact ? await page.evaluate(() => document.body.dataset.mode) : 'chat';
+      if (m === 'finished') await page.click('#card-reply');
+      else if (m !== 'chat') await page.click('#ask');
       await page.fill('#input', text);
       await page.press('#input', 'Enter');
     };
@@ -80,7 +87,7 @@ for (const compact of [false, true]) {
       await page.keyboard.press('Escape');
       await expect(reply().locator('.part')).toHaveText(/denied/);
       await idle();
-      if (compact) expect(await page.evaluate(() => document.body.dataset.mode)).toBe('chat'); // Esc did not also collapse
+      if (compact) expect(await page.evaluate(() => document.body.dataset.mode)).toBe('chat'); // Esc did not also collapse: ask() sends from the chat box, so the reply ends there
     });
 
     // The two calls reach Promptling in either order, so the test follows whichever card comes first.
@@ -128,7 +135,7 @@ for (const compact of [false, true]) {
       await expect(card()).toBeVisible();
       await page.focus('#input'); // the cursor elsewhere, so the hotkey has to move it
       await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('index.html'))!.hide());
-      if (compact) await expect.poll(() => page.evaluate(() => document.body.dataset.mode)).toBe('collapsed'); // hiding collapses the bar
+      if (compact) await expect.poll(() => page.evaluate(() => document.body.dataset.mode)).toBe('chat'); // hiding keeps the chat box as it was
       await app.evaluate(({}, f) => process.mainModule!.require(f).onHotkey(), path.resolve('dist/main/main.js'));
       await expect(card().locator('[data-answer="once"]')).toBeFocused();
       if (compact) expect(await page.evaluate(() => document.body.dataset.mode)).toBe('chat');

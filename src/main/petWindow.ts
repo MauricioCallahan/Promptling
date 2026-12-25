@@ -11,14 +11,31 @@ let sprite: Pet | undefined;
 let shown = true; // pet.enabled: "Hide pet" in the tray turns it off
 let owner: BrowserWindow | null = null; // the chat box the pet stands on
 let ready = false; // the pet page has loaded and can take a sheet
+let top = 0; // where the drawn part starts inside the box window (compact: from surfaceRect; otherwise the box fills it)
+let cx: number | undefined; // the drawn part's middle inside the box window; undefined = the window's middle
+let moveTimer: ReturnType<typeof setTimeout> | undefined;
 let current = 0; // the row the pet state wants (see STATE_ROW)
 
 function place(box: BrowserWindow): void {
   const b = box.getBounds();
-  pet?.setBounds({ ...petPosition(b, PET_SIZE, screen.getDisplayMatching(b).workArea), ...PET_SIZE });
+  // Compact: the screen the drawn part is on, not the one holding most of the (mostly empty) window.
+  const display = cx === undefined ? screen.getDisplayMatching(b) : screen.getDisplayNearestPoint({ x: Math.round(b.x + cx), y: Math.round(b.y + top) });
+  pet?.setBounds({ ...petPosition(b, PET_SIZE, display.workArea, top, cx), ...PET_SIZE });
 }
 
-// Only once a drag or resize ends: moving the box inside Windows' drag loop makes it jitter.
+// Moves the pet to stand on a new drawn top and middle, at once or after delayMs (a bar still shrinking); a newer call cancels a pending one.
+export function setPetTop(t: number, middle: number, delayMs = 0): void {
+  clearTimeout(moveTimer);
+  const go = () => {
+    top = t;
+    cx = middle;
+    if (owner) place(owner);
+  };
+  if (delayMs > 0) moveTimer = setTimeout(go, delayMs);
+  else go();
+}
+
+// Compact off only (the compact window keeps its place, placeBox() counts the pet). Only once a drag or resize ends: moving the box inside Windows' drag loop makes it jitter.
 // Runs before main's debounced save, so the saved spot is the snapped one.
 function makeRoom(box: BrowserWindow): void {
   const b = box.getBounds();
@@ -29,7 +46,7 @@ function makeRoom(box: BrowserWindow): void {
 // A window of its own: the box would have to be transparent to hold the pet, and Windows can't resize transparent windows.
 // shortcut: the whole 96x104 rectangle takes clicks, even transparent pixels; add setIgnoreMouseEvents hit-testing if it gets in the way
 // Without a valid pet the window keeps the placeholder picture. A disabled pet's window exists but stays hidden.
-export function createPet(box: BrowserWindow, chosen: Pet | undefined, enabled: boolean, onDrop: (zipPath: string) => void, onDrag: (phase: unknown) => void): void {
+export function createPet(box: BrowserWindow, chosen: Pet | undefined, enabled: boolean, onDrop: (zipPath: string) => void, onDrag: (phase: unknown) => void, makesRoom: boolean): void {
   sprite = chosen;
   shown = enabled;
   owner = box;
@@ -56,18 +73,25 @@ export function createPet(box: BrowserWindow, chosen: Pet | undefined, enabled: 
     ready = true;
     setPet(sprite);
   });
-  makeRoom(box); // a saved spot from before the pet existed may be too high
+  if (makesRoom) makeRoom(box); // a saved spot from before the pet existed may be too high
   place(box);
   box.on('move', () => place(box));
   box.on('resize', () => place(box));
-  box.on('moved', () => makeRoom(box));
-  box.on('resized', () => makeRoom(box));
+  if (makesRoom) {
+    box.on('moved', () => makeRoom(box));
+    box.on('resized', () => makeRoom(box));
+  }
   // The pet is shown and hidden with the box (Show/Hide, hotkey, ×), and never on its own.
   box.on('show', () => {
     place(box);
     if (shown) pet?.showInactive();
   });
   box.on('hide', () => pet?.hide());
+  // A delayed move (setPetTop) must not reach a box that is gone: quitting within 250ms of a collapse crashed.
+  box.on('closed', () => {
+    clearTimeout(moveTimer);
+    owner = null;
+  });
   // Quit closes every window by itself, the pet included; this only drops the dead reference.
   pet.on('closed', () => (pet = null));
   pet.once('ready-to-show', () => {
