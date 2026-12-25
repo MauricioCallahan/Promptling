@@ -106,8 +106,12 @@ test('list rows have no rename pencil, hover shows only delete, and clicking the
   const row = page.locator('#chat-list li[data-id]').first();
   await expect(row).toBeVisible();
   await expect(page.locator('#chat-list li[data-id] button.rename')).toHaveCount(0);
-  await row.hover();
-  await expect(row.locator('button.delete')).toBeVisible();
+  // Again until it holds: when the input shape changes over the computer's real mouse, Windows sends one real move, which ends this hover.
+  await expect(async () => {
+    await page.mouse.move(0, 0);
+    await row.hover();
+    await expect(row.locator('button.delete')).toBeVisible({ timeout: 500 });
+  }).toPass({ timeout: 10_000 });
   const classes = await row.locator('button').evaluateAll((bs) => bs.map((b) => b.className).filter((c) => c && c !== 'open'));
   expect(classes).toEqual(['delete']);
   await row.locator('.title').click();
