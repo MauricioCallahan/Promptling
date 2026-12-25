@@ -264,7 +264,7 @@ Plan: docs/milestones/m2.7/bullet-15-fixed-window.md
   _Done when:_ by hand every mode looks as before, near the top the chat box opens below the pill with no jump, against a side it opens toward the middle, and empty parts pass clicks through.
 - [x] **M2.7-15.4 Update the compact specs.** Size checks move from the window to the drawn elements, and the window is checked to stay 384 x 424.
   _Done when:_ the 7 compact specs pass.
-- [ ] **M2.7-15.5 Smoke test.** `e2e/fixed-window.spec.ts` (bounds constant; top, sides and taskbar: 8px inside, the right direction, the pill back on its pixels; click-through; input shape) and README notes.
+- [x] **M2.7-15.5 Smoke test.** `e2e/fixed-window.spec.ts` (bounds constant; top, sides and taskbar: 8px inside, the right direction, the pill back on its pixels; click-through; input shape) and README notes.
   _Done when:_ the spec passes and `npm run e2e` is green apart from the known Linux-only failures.
 
 ## Bullet 9: step lines that fold into one

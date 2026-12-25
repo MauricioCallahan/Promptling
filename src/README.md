@@ -53,7 +53,7 @@ Everything Claude-specific sits behind the `Bridge` interface in `main/bridge.ts
 | `tray.ts` | The **Chats** tray icon and its menu (show/hide, new chat, recent chats, pet, quit). |
 | `petWindow.ts` | The pet window, which sits centered on top of the chat box and moves with it. |
 | `pickerWindow.ts` | The **Choose pet…** window. Only one is open at a time. |
-| `bounds.ts` | Keeps the saved window position on a screen, and places the pet on the box's top edge. |
+| `bounds.ts` | Keeps the saved window position on a screen, and places the pet on the box's top edge. In compact mode it also places the fixed box window: on the active monitor, opening above the pill or below it when there is no room, always 8px inside the work area. |
 
 **Talking to Claude**
 
@@ -101,7 +101,7 @@ Each page gets only the calls it needs, never `ipcRenderer` itself. `preload.ts`
 
 ## `renderer/`: the pages
 
-`renderer.ts` only wires the chat box to the DOM. In compact mode (`ui.compact`) the box is in one of five modes: `collapsed` (the pill), `chat` (the chat box, which starts as a home screen: starters, recent chats and All chats), `working` (the stage pill), `finished` (the reply card) and `chats` (All chats). The logic lives in small pure modules, each with a test next to it:
+`renderer.ts` only wires the chat box to the DOM. In compact mode (`ui.compact`) the box is in one of five modes: `collapsed` (the pill), `chat` (the chat box, which starts as a home screen: starters, recent chats and All chats), `working` (the stage pill), `finished` (the reply card) and `chats` (All chats). In compact mode the box is one fixed 384 x 424 see-through window that only a drag moves. Main works out where the pill sits in it and sends that to the page (`box:layout`); the renderer draws every mode inside the window, and reports the part it drew (`box:shape`) so clicks anywhere else reach the app underneath. The logic lives in small pure modules, each with a test next to it:
 
 | File | What it does |
 |---|---|
