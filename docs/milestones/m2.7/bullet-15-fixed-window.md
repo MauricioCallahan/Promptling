@@ -30,6 +30,22 @@ Decisions:
 - **Click-through, two layers.** Today's mouse forwarding stays (`checkInside()` hit-tests the drawn parts, and 15.3 makes it cover the card and the stage pill too). On top of it, main gives the window an input shape with Electron's public `win.setShape(rects)`, so Windows itself sends clicks outside the drawn part to the app underneath, even if the renderer freezes. On Windows the shape also clips drawing, so the shape is the drawn part plus a 12px margin for the shadow, and during a morph it is the union of the start and end rects (set before the morph starts, shrunk after it ends). The renderer reports the rect with `pet.setShape(rect, during)`; main validates it and keeps it inside the window. If `setShape` misbehaves on a machine (users report OpenAI's private input-shape path breaking on Windows; the public API worked in one user's test), the forwarding still works without it.
 - **Compact off** keeps the 360 x 480 framed box, untouched.
 
+## Corrections before building (2026-12-25)
+
+Found while checking the plan against the code. Where they differ from the decisions above, the tasks or the manifest steps, **these win**.
+
+1. **The anchor becomes the pill's bottom-center.** In the code before 15.2 `anchor.bottom` is the window's bottom (the pill's bottom + `MARGIN`). The saved `settings.x/y` keep their meaning, so `saveAnchor()` drops its `- MARGIN` and `createWindow()` its `+ MARGIN`; an existing saved spot opens the pill on the same pixels as before.
+2. **Room for the pet.** Without `roomForPet`, a pill at the very top of the screen would sit under the pet. So `clampAnchor(anchor, area, petHeight)` keeps the pill's top at least `max(8 + 12, petHeight)` below `area.y` (`petHeight` 0 while the pet is hidden).
+3. **Only a drop changes the anchor.** `placeBox()` clamps a local copy. A resolution change or an unplugged monitor moves the pill for as long as it lasts, and `display-added` / `display-metrics-changed` bring it back. `anchorOnScreen()` is no longer needed: `getDisplayNearestPoint()` plus `clampAnchor()` does its job.
+4. **Dropping an open box must not make it jump.** With the pill as the only reference, a chat box dropped where the direction flips would jump 356px. `dropAnchor(surface, size, area, petHeight)` in `bounds.ts` takes the drawn part's screen rect (`{ cx, top, bottom }`): the pill goes to its bottom edge if that places with `vertical: 'bottom'`, else to its top edge (`top + 44`). For a pill both are the same spot. A press that never moved the window changes nothing.
+5. **The pet stands on the drawn part, not on the window's middle.** Against a side wall the pill is off-center in the window. `surfaceRect()` returns `{ top, bottom, cx }` (`cx` = `pillX` in the pill modes, the window's middle in the others), `petPosition()` takes that `cx` (default: the box's middle) and `setPetTop()` passes it on.
+6. **`makeRoom()` and `roomForPet()` stay for `ui.compact` off only.** They also move the full 360 x 480 box down for the pet (`e2e/pet.spec.ts`, "a box dropped at the top of the screen moves down"), and compact off must not change. `createPet()` gets a flag; in compact mode it neither calls `makeRoom()` nor adds the `moved`/`resized` listeners.
+7. **Short screens.** On a work area under about 900px high (a 1080p laptop at 150% is 672) a box that opens below the pill does not always fit under it, because the window is clamped. The surface then keeps its full height and moves up inside the window (`top = min(pillY, 424 - 12 - height)`) instead of being cut to what is left below the pill. `surfaceRect()` and the renderer use the same rule.
+8. **No placement during a drag.** A streaming reply sends `box:fit` while the box is held; `placeBox()` would pull it back to the old anchor. It returns early while a drag is moving (a flag set on the first `move`, cleared on `end`; not `grab`, which a plain click on the Ask pill leaves set).
+9. **The stage pill stays inside the window.** It is wider than the Ask pill, so against a side wall its center is clamped to keep it inside the 12px margin.
+10. **`setShape(rect)` has no `during` argument.** Main would do nothing with it. When the layout changes main sets the shape back to the whole window, until the renderer reports the new rect.
+11. **How the renderer places things.** `#box` is the surface in every mode: `left/right: var(--margin)`, `top: var(--surface-top)`, `height: var(--surface-h)`, both set by `fit()` (44 high at `pillY` in the pill modes). `#bar` stays in the flow and is moved sideways in the pill modes with `left` (relative), so its morph stays one transition. The rect math (`surfaceTop`, `drawnRect`, `union`) is pure, in `morph.ts`, with tests in `morph.test.ts`.
+
 Branch: `m2.7-15-fixed-window`, stacked on bullet 14 (base `m2.7-14-ask-pill` at `8a29197`). Line numbers below are from `8a29197`.
 
 ## Tasks
@@ -82,7 +98,7 @@ Branch: `m2.7-15-fixed-window`, stacked on bullet 14 (base `m2.7-14-ask-pill` at
           "action": "edit",
           "anchor": "compactBounds(), roomForPet(), anchorOnScreen(), drawnTop()",
           "lines": "L25-77",
-          "why": "COMPACT_SIZE, SCREEN_MARGIN, placeCompact(), clampAnchor(), surfaceRect(), pure"
+          "why": "COMPACT_SIZE, SCREEN_MARGIN, placeCompact(), clampAnchor(), surfaceRect(), pure, dropAnchor(); petPosition() takes an optional cx"
         },
         {
           "path": "src/main/bounds.test.ts",
@@ -98,6 +114,7 @@ Branch: `m2.7-15-fixed-window`, stacked on bullet 14 (base `m2.7-14-ask-pill` at
         "src/main/main.ts"
       ],
       "steps": [
+        "First read \"Corrections before building\" in this plan file. It wins over the steps below; for this task: 2, 4, 5 and 7 (clampAnchor takes petHeight, dropAnchor, surfaceRect returns cx and moves the surface up instead of cutting it).",
         "bounds.ts: `export const COMPACT_SIZE = { width: 384, height: 424 }` (the 400 chat cap plus the 12px shadow margin twice) and `export const SCREEN_MARGIN = 8`.",
         "`export type Layout = { vertical: 'top' | 'bottom'; horizontal: 'left' | 'center' | 'right'; pillX: number; pillY: number }`.",
         "`placeCompact(anchor: { cx: number; bottom: number }, size, area: Rect, petHeight: number): { bounds: Rect; layout: Layout }`. The pill is 160 x 44 (PILL_W, PILL_H constants); its bottom-center is the anchor, its top is `anchor.bottom - 44`. Above (default): `y = anchor.bottom + BAR_TOP - size.height` (the pill's bottom 12px above the window's bottom, its shadow margin). Flip: if `y - petHeight < area.y + SCREEN_MARGIN`, use below: `y = anchor.bottom - 44 - BAR_TOP` (the pill's top 12px below the window's top). `x = anchor.cx - size.width / 2`.",
@@ -169,6 +186,7 @@ Branch: `m2.7-15-fixed-window`, stacked on bullet 14 (base `m2.7-14-ask-pill` at
         "src/preload/preload.ts"
       ],
       "steps": [
+        "First read \"Corrections before building\" in this plan file. It wins over the steps below; for this task: 1, 3, 4, 5, 6, 8 and 10. Keep roomForPet, its tests and makeRoom for compact off; remove compactBounds, drawnTop and anchorOnScreen.",
         "createWindow(): the compact shape uses `...COMPACT_SIZE` instead of `BAR_HEIGHT + 2 * MARGIN`.",
         "Rename fitBox() to placeBox(): `const display = screen.getDisplayNearestPoint({ x: Math.round(anchor.cx), y: Math.round(anchor.bottom) })`; `anchor = clampAnchor(anchorOnScreen(anchor, COMPACT_WIDTH, display), display.workArea)`; `const { bounds, layout } = placeCompact(anchor, COMPACT_SIZE, display.workArea, petSetting.enabled ? PET_SIZE.height : 0)`. Only `display.workArea`, never `display.bounds`, for placement.",
         "Apply atomically: if bounds differ from boxRect, one `win.setBounds({ x: Math.round(bounds.x), y: Math.round(bounds.y), width: Math.round(bounds.width), height: Math.round(bounds.height) })`; then read `win.getBounds()` and, if width or height drifted (mixed DPI), set once more. Send `win.webContents.send('box:layout', layout)` when the layout changed and once on did-finish-load.",
@@ -180,7 +198,7 @@ Branch: `m2.7-15-fixed-window`, stacked on bullet 14 (base `m2.7-14-ask-pill` at
         "Input shape: preload `setShape: (rect, during) => ipcRenderer.send('box:shape', rect, during)`. main.ts `ipcMain.on('box:shape')`: only from the box's webContents and only in compact; the rect must be 4 finite numbers; round it, grow it by MARGIN (12) on every side for the shadow, clamp it to `0..COMPACT_SIZE`, then `win.setShape([rect])`. Until the first report the shape is the whole window. A pure `shapeRect(rect, margin, size)` in bounds.ts with a test in bounds.test.ts.",
         "bounds.ts/bounds.test.ts: delete compactBounds, roomForPet, drawnTop, PILL_TOP/STAGE_TOP (if unused) and their tests."
       ],
-      "done_when": "npm test passes (with the shapeRect test), `grep -n \"compactBounds\\|roomForPet\\|makeRoom\" src` finds nothing, and by hand the compact window stays 384 x 424 in every mode, sits 8px inside the work area at every edge of each monitor and never covers the taskbar",
+      "done_when": "npm test passes (with the shapeRect test), `grep -n \"compactBounds\\|drawnTop\\|anchorOnScreen\" src` finds nothing, and by hand the compact window stays 384 x 424 in every mode, sits 8px inside the work area at every edge of each monitor and never covers the taskbar",
       "verify": [
         "npm test"
       ],
@@ -217,7 +235,14 @@ Branch: `m2.7-15-fixed-window`, stacked on bullet 14 (base `m2.7-14-ask-pill` at
           "action": "edit",
           "anchor": "morphMs()",
           "lines": "whole file",
-          "why": "only if a timing depended on the window resize"
+          "why": "surfaceTop(), drawnRect(), union(): the pure rect math, in step with surfaceRect() in bounds.ts"
+        },
+        {
+          "path": "src/renderer/morph.test.ts",
+          "action": "edit",
+          "anchor": "morphMs tests",
+          "lines": "whole file",
+          "why": "tests for the rect math"
         }
       ],
       "read_first": [
@@ -226,6 +251,7 @@ Branch: `m2.7-15-fixed-window`, stacked on bullet 14 (base `m2.7-14-ask-pill` at
         "src/main/bounds.ts"
       ],
       "steps": [
+        "First read \"Corrections before building\" in this plan file. It wins over the steps below; for this task: 5, 7, 9, 10 and 11.",
         "renderer.ts: `pet.onBoxLayout((l) => { layout = l; applyLayout(); })`. applyLayout() sets `--pill-x`, `--pill-y`, `document.body.dataset.vertical` and `.horizontal`, then re-runs fit() for the current mode.",
         "fit(): keep measuring the height per mode and sending pet.fitBox(mode, height) (main places the pet). Also set `--surface-h` to that height.",
         "style.css: in pill modes `#bar` is absolutely placed at `left: calc(var(--pill-x) - var(--pill-w) / 2); top: var(--pill-y)`. In card, chat and chats: with `body[data-vertical='bottom']` the surface's bottom is flush with the pill's bottom (`top: calc(var(--pill-y) + var(--pill-h) - var(--surface-h))`), with `'top'` its top is flush with the pill's top (`top: var(--pill-y)`); `left/right: var(--margin)`, `height: var(--surface-h)`. `#box` no longer fills the window (`inset: var(--margin)` at L85). Keep these formulas in step with surfaceRect in bounds.ts (comment both).",
@@ -308,6 +334,7 @@ Branch: `m2.7-15-fixed-window`, stacked on bullet 14 (base `m2.7-14-ask-pill` at
         "e2e/pet.spec.ts"
       ],
       "steps": [
+        "First read \"Corrections before building\" in this plan file. It wins over the steps below; for this task: 2, 5 and 6 (the compact-off tests in pet.spec.ts stay as they are).",
         "Wherever a spec reads the box window's height or width to check a mode's size, read the drawn element's rect instead (#bar for the pill, stage pill and card; #box for chat and All chats) and keep the same numbers minus the 24px margin.",
         "Add `expect(box).toMatchObject({ width: 384, height: 424 })` where the old checks expected 76 or 424.",
         "Pet checks: the pet's bottom is at the drawn part's top on screen (window y + rect top), not at the window top + PILL_TOP."
@@ -356,6 +383,7 @@ Branch: `m2.7-15-fixed-window`, stacked on bullet 14 (base `m2.7-14-ask-pill` at
         "e2e/ask-pill.spec.ts"
       ],
       "steps": [
+        "First read \"Corrections before building\" in this plan file. It wins over the steps below; for this task: 4, 7 and 10.",
         "fixed-window.spec.ts with compact on and the pet off: record the box window bounds, go collapsed → chat → All chats → chat → collapsed and /slow → Esc (working) → finished → collapsed; the bounds never change.",
         "Saved spots near the top (settings y about -330), against the left and right edges, and over the taskbar (xvfb's screen: compute them from `screen.getPrimaryDisplay().workArea` in the test): the window is 8px inside the work area, `box:layout` says top/bottom and left/center/right as expected, the chat box rect is fully inside the window, and the pill's screen position (window x/y + #bar rect) is the same before opening and after closing.",
         "Move the mouse over an empty spot of the window and check main ignores the mouse (expose it with an evaluate on the BrowserWindow, or spy box:mouse); over the pill it does not.",
