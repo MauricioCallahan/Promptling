@@ -2,7 +2,7 @@ import { test, expect, _electron, type ElectronApplication, type Page } from '@p
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { awayFromMouse } from './away';
+import { moveAwayFromMouse } from './away';
 
 // The Dec 20 UI tweaks (compact mode, in-process fake bridge): the Ask pill's size, no Enter/Send
 // hint, the centred Lucide send arrow, the chat box morph, and rows without a rename pencil. Reduced motion is on
@@ -15,12 +15,12 @@ let profile: string;
 
 test.beforeAll(async () => {
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-e2e-'));
-  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify(await awayFromMouse()));
   app = await _electron.launch({ args: ['.', `--user-data-dir=${profile}`], env: { ...process.env, PROMPTLING_BRIDGE: 'fake' } });
   page = await app.firstWindow();
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(() => mode()).toBe('collapsed');
   await expect.poll(async () => (await windows()).pet).toBeTruthy(); // the pet window has loaded pet.html (CI race)
+  await moveAwayFromMouse(app, page);
 });
 test.afterAll(async () => {
   await app?.close();

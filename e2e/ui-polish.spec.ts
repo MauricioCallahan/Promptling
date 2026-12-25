@@ -2,7 +2,7 @@ import { test, expect, _electron, type ElectronApplication, type Page } from '@p
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { awayFromMouse } from './away';
+import { moveAwayFromMouse } from './away';
 
 // Drawings and colours of the compact box that were there in the code but not on screen: the Finished check (a data: image the
 // CSP blocked), the list's search icon (display: none won) and the full box's grey bubble behind the card's reply.
@@ -16,12 +16,13 @@ const mode = () => page.evaluate(() => document.body.dataset.mode);
 
 test.beforeAll(async () => {
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-e2e-'));
-  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ...(await awayFromMouse()), ui: { compact: true }, pet: { enabled: false } }));
+  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { compact: true }, pet: { enabled: false } }));
   app = await _electron.launch({ args: ['.', `--user-data-dir=${profile}`], env: { ...process.env, PROMPTLING_BRIDGE: 'fake' } });
   page = await app.firstWindow();
   page.on('console', (m) => void (/Content Security Policy/.test(m.text()) && blocked.push(m.text())));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(mode).toBe('collapsed');
+  await moveAwayFromMouse(app, page);
 });
 test.afterAll(async () => {
   await app?.close();

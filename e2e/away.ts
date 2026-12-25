@@ -1,20 +1,27 @@
-import { _electron } from '@playwright/test';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
+import { expect, type ElectronApplication, type Page } from '@playwright/test';
 
-// A saved spot (settings.x/y) that opens the compact window on the half of the screen without the computer's real mouse. With the
-// real mouse inside the window's rectangle but outside its input shape, Windows answers every move a test makes with "the mouse
-// left", so nothing stays hovered. It takes a short launch, because only Electron knows the cursor and the work area in DIP.
-export async function awayFromMouse(): Promise<{ x: number; y: number }> {
-  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-e2e-'));
-  const app = await _electron.launch({ args: ['.', `--user-data-dir=${profile}`], env: { ...process.env, PROMPTLING_BRIDGE: 'fake' } });
-  await app.firstWindow();
-  const { cursor, area } = await app.evaluate(({ screen }) => ({ cursor: screen.getCursorScreenPoint(), area: screen.getPrimaryDisplay().workArea }));
-  await app.close();
-  // Windows can hold a file for a moment after a quick close. Not rmSync: it gives up at once, whatever maxRetries says.
-  await fs.promises.rm(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
-  const cx = area.x + area.width * (cursor.x < area.x + area.width / 2 ? 0.75 : 0.25);
-  const bottom = area.y + area.height - 60;
-  return { x: Math.round(cx - 180), y: Math.round(bottom - 480) }; // the pill's bottom-center, as main saves it
+// Moves the compact window to the half of the screen without the computer's real mouse. With the real mouse inside the window's
+// rectangle but outside its input shape, Windows answers every move a test makes with "the mouse left", so nothing stays hovered.
+// It is the app's own drag, with a cursor that jumps sideways once: at (0, 0) for 'start', then at (dx, 0).
+export async function moveAwayFromMouse(app: ElectronApplication, page: Page): Promise<void> {
+  const boxX = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('index.html'))!.getBounds().x);
+  const from = await boxX();
+  const dx = await app.evaluate(({ screen }, x) => {
+    const real = screen.getCursorScreenPoint;
+    const cursor = real.call(screen);
+    const { workArea: area } = screen.getPrimaryDisplay();
+    const left = area.x + area.width * (cursor.x < area.x + area.width / 2 ? 0.75 : 0.25) - 384 / 2;
+    const by = Math.round(left - x);
+    let calls = 0; // start, move, end: then the real cursor is back
+    screen.getCursorScreenPoint = () => {
+      if (++calls === 3) screen.getCursorScreenPoint = real;
+      return { x: calls === 1 ? 0 : by, y: 0 };
+    };
+    return by;
+  }, from);
+  await page.evaluate(() => {
+    const { pet } = window as unknown as { pet: { dragBox(phase: 'start' | 'move' | 'end'): void } };
+    for (const phase of ['start', 'move', 'end'] as const) pet.dragBox(phase);
+  });
+  await expect.poll(async () => Math.abs((await boxX()) - (from + dx))).toBeLessThanOrEqual(1); // Windows rounds at 125%, 150%... scaling
 }
