@@ -44,10 +44,11 @@ export function maxDrawnHeight(mode: string): number {
 
 // The pet stands centered on the box, its bottom edge `top` below the window top (the drawn part's top);
 // clamped so a box dragged past an edge never hides it.
-export function petPosition(box: Rect, pet: { width: number; height: number }, area: Rect, top = 0): { x: number; y: number } {
+// `cx` is the pet's centre inside the box (default: the box's middle; the pill's x when it sits off-center against a wall).
+export function petPosition(box: Rect, pet: { width: number; height: number }, area: Rect, top = 0, cx = box.width / 2): { x: number; y: number } {
   const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
   return {
-    x: clamp(Math.round(box.x + (box.width - pet.width) / 2), area.x, area.x + area.width - pet.width),
+    x: clamp(Math.round(box.x + cx - pet.width / 2), area.x, area.x + area.width - pet.width),
     y: clamp(box.y + top - pet.height, area.y, area.y + area.height - pet.height),
   };
 }
@@ -74,4 +75,87 @@ export function compactBounds(anchor: { cx: number; bottom: number }, size: { wi
 export function roomForPet(box: Rect, petHeight: number, area: Rect): Rect {
   const y = Math.max(box.y, area.y + petHeight);
   return { x: box.x, y, width: box.width, height: y === box.y ? box.height : Math.min(box.height, area.y + area.height - y) };
+}
+
+// ---- The fixed compact window: one size in every mode, kept inside the active monitor's work area. ----
+// The anchor is the PILL's bottom-center on screen (not the window's bottom). All numbers are DIP.
+export const COMPACT_SIZE = { width: 384, height: 424 }; // the 400 chat cap plus the 12px shadow margin twice
+export const SCREEN_MARGIN = 8;
+export const PILL_W = 160;
+export const PILL_H = 44;
+const SURFACE_MAX = 400;
+
+export type Layout = { vertical: 'top' | 'bottom'; horizontal: 'left' | 'center' | 'right'; pillX: number; pillY: number };
+
+const clampTo = (v: number, lo: number, hi: number) => (hi < lo ? lo : Math.min(Math.max(v, lo), hi)); // empty range: lower end
+
+// Opens above the pill (window bottom 12px under the pill's bottom); flips below (window top 12px above the pill's top)
+// when the window plus the pet would cross the top margin. Then x and y are clamped 8px inside the work area.
+export function placeCompact(
+  anchor: { cx: number; bottom: number },
+  size: { width: number; height: number },
+  area: Rect,
+  petHeight: number,
+): { bounds: Rect; layout: Layout } {
+  const pillTop = anchor.bottom - PILL_H;
+  let vertical: Layout['vertical'] = 'bottom';
+  let y = anchor.bottom + BAR_TOP - size.height;
+  if (y - petHeight < area.y + SCREEN_MARGIN) {
+    vertical = 'top';
+    y = pillTop - BAR_TOP;
+  }
+  const x0 = anchor.cx - size.width / 2;
+  const x = clampTo(x0, area.x + SCREEN_MARGIN, area.x + area.width - size.width - SCREEN_MARGIN);
+  y = clampTo(y, area.y + SCREEN_MARGIN, area.y + area.height - size.height - SCREEN_MARGIN);
+  const bounds = { x: Math.round(x), y: Math.round(y), width: Math.round(size.width), height: Math.round(size.height) };
+  const horizontal: Layout['horizontal'] = x === x0 ? 'center' : x > x0 ? 'left' : 'right';
+  const halfPill = PILL_W / 2 + BAR_TOP;
+  return {
+    bounds,
+    layout: {
+      vertical,
+      horizontal,
+      pillX: Math.round(clampTo(anchor.cx - bounds.x, halfPill, bounds.width - halfPill)),
+      pillY: Math.round(clampTo(pillTop - bounds.y, BAR_TOP, bounds.height - BAR_TOP - PILL_H)),
+    },
+  };
+}
+
+// A dropped pill moves onto the work area: the whole pill and its shadow inside the 8px margin, and its top at
+// least max(8 + 12, petHeight) below the top so the pet fits above it.
+export function clampAnchor(anchor: { cx: number; bottom: number }, area: Rect, petHeight: number): { cx: number; bottom: number } {
+  const side = SCREEN_MARGIN + BAR_TOP + PILL_W / 2;
+  return {
+    cx: clampTo(anchor.cx, area.x + side, area.x + area.width - side),
+    bottom: clampTo(
+      anchor.bottom,
+      area.y + PILL_H + Math.max(SCREEN_MARGIN + BAR_TOP, petHeight),
+      area.y + area.height - SCREEN_MARGIN - BAR_TOP,
+    ),
+  };
+}
+
+// Where a drawn part sits inside the COMPACT_SIZE window, in window pixels (`cx` is its middle). Pill modes (collapsed,
+// working) are the pill itself; the others are `height` tall (capped at 400), flush with the pill's bottom (grows up)
+// or top (grows down), then shifted, never cut, to stay inside the 12px margin.
+// Keep in step with the surface rules in src/renderer/style.css.
+export function surfaceRect(layout: Layout, mode: string, height: number): { top: number; bottom: number; cx: number } {
+  if (mode === 'collapsed' || mode === 'working') return { top: layout.pillY, bottom: layout.pillY + PILL_H, cx: layout.pillX };
+  const h = Math.min(height, SURFACE_MAX);
+  let top = layout.vertical === 'bottom' ? layout.pillY + PILL_H - h : layout.pillY;
+  top = Math.max(Math.min(top, COMPACT_SIZE.height - BAR_TOP - h), BAR_TOP);
+  return { top, bottom: top + h, cx: COMPACT_SIZE.width / 2 };
+}
+
+// The anchor after dropping a window whose drawn part (`surface`, on screen) is where the user let go, so an open
+// box does not jump: the pill goes to the surface's bottom edge if that opens upward, else to its top edge.
+export function dropAnchor(
+  surface: { cx: number; top: number; bottom: number },
+  size: { width: number; height: number },
+  area: Rect,
+  petHeight: number,
+): { cx: number; bottom: number } {
+  const bottomEdge = clampAnchor({ cx: surface.cx, bottom: surface.bottom }, area, petHeight);
+  if (placeCompact(bottomEdge, size, area, petHeight).layout.vertical === 'bottom') return bottomEdge;
+  return clampAnchor({ cx: surface.cx, bottom: surface.top + PILL_H }, area, petHeight);
 }

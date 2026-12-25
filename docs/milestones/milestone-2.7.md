@@ -256,7 +256,7 @@ Plan: docs/milestones/m2.7/bullet-15-fixed-window.md
 
 **Done when** with `ui.compact` on the box window stays 384 x 424 in every mode; dragged to the top, a side or the taskbar of any monitor, it stays 8px inside that monitor's work area, the chat box opens above the pill or (near the top) below it, and opening and closing leaves the pill on the same pixels; clicks on the transparent parts reach the app underneath, even while the app is frozen (an input shape through `win.setShape`); the pet stands on whatever is drawn; and with `ui.compact` off nothing changes.
 
-- [ ] **M2.7-15.1 Placement math.** `COMPACT_SIZE`, `SCREEN_MARGIN = 8`, `placeCompact()` (flip and clamp against the work area, rounded, with the layout), `clampAnchor()` and `surfaceRect()` in `bounds.ts`, pure, with `bounds.test.ts`.
+- [x] **M2.7-15.1 Placement math.** `COMPACT_SIZE`, `SCREEN_MARGIN = 8`, `placeCompact()` (flip and clamp against the work area, rounded, with the layout), `clampAnchor()` and `surfaceRect()` in `bounds.ts`, pure, with `bounds.test.ts`.
   _Done when:_ `bounds.test.ts` passes for the middle, the top (flip), the top with the pet, both side walls, the taskbar, monitors at negative x and y, a 150% monitor, and a work area smaller than the window.
 - [ ] **M2.7-15.2 Main keeps one window size.** `placeBox()` uses `getDisplayNearestPoint(anchor).workArea` and `placeCompact()`, applies one rounded `setBounds` (skipped when unchanged), and sends `box:layout`; it runs at start, on every mode switch, at drag end and on display changes; `makeRoom()` goes; `onBoxLayout` and `setShape` in preload, main sets the input shape.
   _Done when:_ `npm test` passes and by hand the window stays 384 x 424 in every mode and 8px inside the work area at every edge.
