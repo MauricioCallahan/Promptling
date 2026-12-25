@@ -128,9 +128,11 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), h
 // The saved spot is the pill's bottom-center minus (180, 480), as before the window stopped resizing.
 const saved = (cx: number, bottom: number, extra: object = {}) => ({ x: Math.round(cx - 180), y: Math.round(bottom - 480), ...extra });
 let area: Area; // the work area of the display the app opens on
+let realCursor: { x: number; y: number }; // the user's own mouse: over the window it is forwarded to the page and beats the test's moves
 test.beforeAll(async () => {
   await launch();
   area = (await windows()).area;
+  realCursor = await app.evaluate(({ screen }) => screen.getCursorScreenPoint());
   await quit();
 });
 
@@ -233,7 +235,8 @@ for (const s of spots) {
 }
 
 test.describe('the mouse and the input shape', () => {
-  test.beforeAll(() => launch({ pet: { enabled: false } }));
+  // On the half of the screen without the real mouse.
+  test.beforeAll(() => launch(saved(area.x + area.width * (realCursor.x < area.x + area.width / 2 ? 0.75 : 0.25), area.y + area.height - 60, { pet: { enabled: false } })));
   test.afterAll(quit);
 
   test('the window ignores the mouse over an empty spot and takes it over the pill', async () => {
