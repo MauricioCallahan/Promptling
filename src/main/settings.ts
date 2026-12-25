@@ -13,6 +13,7 @@ export interface Settings {
   tools?: unknown; // read through toolSettings on every send; saveSettings merges shallowly, so save the whole object
   hooks?: unknown; // { enabled, port, token }, read through hookSettings; save the whole object (bullet 2 writes it)
   alerts?: unknown; // { level, snoozeUntil }, read through alertSettings; save the whole object
+  companion?: unknown; // false = just the chat bar: no pet and no alerts (the pet and alerts keep their own settings)
   connectors?: unknown; // { "<server in mcp.json or claude.ai <Name>>": { enabled, approval } }, read through connectorSettings / connectorsOff / approvalRules on every send; save the whole object
 }
 
@@ -65,6 +66,17 @@ export function alertSettings(s: Settings): { level: AlertLevel; snoozeUntil: nu
     level: (ALERT_LEVELS as readonly unknown[]).includes(a.level) ? (a.level as AlertLevel) : 'needs-you',
     snoozeUntil: typeof a.snoozeUntil === 'number' && Number.isFinite(a.snoozeUntil) && a.snoozeUntil > 0 ? a.snoozeUntil : undefined,
   };
+}
+
+// The companion is the pet plus the alerts, so one switch can hide both and leave just the chat bar (Mauricio,
+// 2026-12-24). On by default; only a real false turns it off. pet.enabled and alerts.level stay their own toggles and
+// only count while the companion is on.
+export function companionOn(s: Settings): boolean {
+  return s.companion !== false;
+}
+export function companionView(s: Settings): { petShown: boolean; alertLevel: AlertLevel } {
+  const on = companionOn(s);
+  return { petShown: on && petSettings(s).enabled, alertLevel: on ? alertSettings(s).level : 'off' };
 }
 
 // The read-only web tools are on by default; only a real false turns one off (a typo, "false" or null leaves it on).

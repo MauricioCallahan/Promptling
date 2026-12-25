@@ -10,7 +10,7 @@ import { asRect, clampAnchor, COMPACT_SIZE, dropAnchor, fitPosition, maxDrawnHei
 import { isWebUrl } from './links';
 import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, resolveServers, type McpServer, type McpStatus } from './mcpConfig';
 import { MODES, type Mode } from './modes';
-import { alertSettings, ALERT_LEVELS, type AlertLevel, APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, hookSettings, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
+import { alertSettings, ALERT_LEVELS, type AlertLevel, APPROVAL_MODES, companionOn, companionView, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, hookSettings, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
 import { parseToolsAction, toolsMenu, toolsState, type ToolsMenuState } from './toolsMenu';
 import { ApprovalPipe, Approvals } from './approvals';
 import { createPet, PET_SIZE, playRow, setPet, setPetEnabled, setPetTop } from './petWindow';
@@ -59,7 +59,7 @@ let layout: Layout | undefined; // where the pill sits in the window, as last se
 let lastTop = 0; // the drawn top last given to the pet
 let firstFit = true; // the compact box shows once the renderer has drawn its first mode
 
-const petHeight = () => (petSetting.enabled ? PET_SIZE.height : 0);
+const petHeight = () => (companionView(loadSettings()).petShown ? PET_SIZE.height : 0);
 const sameLayout = (a: Layout | undefined, b: Layout) => !!a && a.vertical === b.vertical && a.horizontal === b.horizontal && a.pillX === b.pillX && a.pillY === b.pillY;
 const sameRect = (a: Rect | undefined, b: Rect) => !!a && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
 
@@ -273,8 +273,9 @@ const approvalPipe = new ApprovalPipe();
 let shownCard: string | undefined; // the card on screen, so a repeat of it does not balloon again
 const alerts = createAlerts({ now: Date.now });
 function alertNow() {
-  const s = alertSettings(loadSettings());
-  return { level: s.level, snoozed: isSnoozed(s.snoozeUntil, Date.now()) };
+  const all = loadSettings();
+  const s = alertSettings(all);
+  return { level: companionView(all).alertLevel, snoozed: isSnoozed(s.snoozeUntil, Date.now()) };
 }
 // Push the pill's alert to the box (no id, only kind, source, fixed label and the raise counter). 4.4 sends toasts from alertsChanged.
 let alertExpiryTimer: NodeJS.Timeout | undefined;
@@ -880,8 +881,20 @@ function savePetSetting(patch: Partial<typeof petSetting>): void {
 export function togglePetHidden(): void {
   savePetSetting({ enabled: !petSetting.enabled });
   if (compact) placeBox(); // the pet's height counts in the flip
-  setPetEnabled(petSetting.enabled);
+  setPetEnabled(companionView(loadSettings()).petShown);
   if (compact) placePet(true);
+  refreshTray();
+}
+
+// Tray → Companion: off hides the pet and silences the bell and toasts in one go (just the chat bar is left); on
+// brings back whatever the Pet and Alerts toggles say. Exported for e2e.
+export function setCompanion(on: unknown): void {
+  if (typeof on !== 'boolean') return;
+  saveSettings({ companion: on });
+  if (compact) placeBox();
+  setPetEnabled(companionView(loadSettings()).petShown);
+  if (compact) placePet(true);
+  alertsChanged();
   refreshTray();
 }
 
@@ -1171,7 +1184,7 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
     showChosenPet();
     win?.webContents.on('did-finish-load', pushToolsState);
     win?.webContents.on('did-finish-load', pushAlert);
-    win?.webContents.once('did-finish-load', () => win && createPet(win, shownPet, petSetting.enabled, (p) => void installPetFromZip(p), (phase) => compact && dragBox(phase), !compact));
+    win?.webContents.once('did-finish-load', () => win && createPet(win, shownPet, companionView(loadSettings()).petShown, (p) => void installPetFromZip(p), (phase) => compact && dragBox(phase), !compact));
     initPicker({ list: pickerItems, choose: choosePetById, done: keepChosenPet, closed: dropPetPreview, install: () => void installPetDialog(), drop: (p) => void installPetFromZip(p) });
     // Before the tray, so a tray that fails to load can't leave the listener off; notify() keeps a balloon until the tray exists.
     repairHooks();
@@ -1196,6 +1209,8 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
       installPet: () => void installPetDialog(),
       refreshPets,
       isPetHidden: () => !petSetting.enabled,
+      isCompanionOn: () => companionOn(loadSettings()),
+      toggleCompanion: () => setCompanion(!companionOn(loadSettings())),
       togglePetHidden,
       toolsMenu: () => toolsMenu(toolsMenuState()),
       onToolsAction,
