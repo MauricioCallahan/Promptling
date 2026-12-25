@@ -187,7 +187,7 @@ Open points (suggested defaults): the two snap shapes and their sizes; whether t
 
 _Added 2026-12-23, planning only. Another redesign, with more functionality: the AI chat patterns from shadcn AI Elements (https://ui.shadcn.com/docs/ai-elements), in the Clay look. They come after bullet 7._
 
-_Bullet 15 (added 2026-12-24) comes right after 14: the compact box becomes one fixed see-through window, so nothing jumps when it changes mode._
+_Bullet 15 (added 2026-12-24, placement spec 2026-12-25) comes right after 14: the compact box becomes one fixed see-through window that stays on screen on every monitor, so nothing jumps when it changes mode._
 
 _Bullet 14 (added 2026-12-24) comes right after 8: the collapsed pill becomes one Ask pill and the empty chat becomes a home screen with your recent chats (Figma "Ask pill + home screen · animated", node `141:117`). It is the one bullet here that changes the pill._
 
@@ -248,23 +248,23 @@ Plan: docs/milestones/m2.7/bullet-14-ask-pill.md
 **Out of scope:** the full box (`ui.compact` off), bridge or main logic apart from `PILL_TOP`, the pet, the All chats list itself, the `list-open` morph code, a hotkey chip.
 **Open questions:** see the plan file (spark icon path, the now unreachable `list-open` morph, time under a minute, home screen paddings).
 
-## Bullet 15: one fixed see-through window
+## Bullet 15: one fixed see-through window, kept on screen on every monitor
 
-In compact mode the box window stops resizing per mode. It keeps one size (384 x 424), only a drag moves it, and every mode is drawn inside it, with clicks passing through the empty parts (the way users describe OpenAI's pet). The window always stays fully on screen: near the top the chat box opens downward over the pill's spot, and near a side or the taskbar it opens toward the middle of the screen, so the pill never jumps and the box never hangs off an edge. Branch: `m2.7-15-fixed-window`.
+In compact mode the box window stops resizing per mode. It keeps one size (384 x 424), only a drag moves it, and every mode is drawn inside it, with clicks passing through the empty parts (the way users describe OpenAI's pet). Placement follows Mauricio's spec of 2026-12-25: the active monitor from `screen.getDisplayNearestPoint()` on the pill's anchor, bounds against `display.workArea` only (never over the taskbar), open above the pill by default and flip below it when the top would cross the work area, clamp x and y 8px inside the work area, one rounded `setBounds`, and the direction (`top`/`bottom`, `left`/`center`/`right`) sent to the renderer so the drawn UI sits flush with the pill. Works on monitors at negative coordinates and with mixed DPI. Branch: `m2.7-15-fixed-window`.
 
 Plan: docs/milestones/m2.7/bullet-15-fixed-window.md
 
-**Done when** with `ui.compact` on the box window stays 384 x 424 in every mode; near the top, a side or the taskbar, opening and closing the chat box leaves the pill on the same pixels and the box fully on screen; clicks on the transparent parts reach the app underneath, even while the app is frozen (an input shape through `win.setShape`); the pet stands on whatever is drawn; and with `ui.compact` off nothing changes.
+**Done when** with `ui.compact` on the box window stays 384 x 424 in every mode; dragged to the top, a side or the taskbar of any monitor, it stays 8px inside that monitor's work area, the chat box opens above the pill or (near the top) below it, and opening and closing leaves the pill on the same pixels; clicks on the transparent parts reach the app underneath, even while the app is frozen (an input shape through `win.setShape`); the pet stands on whatever is drawn; and with `ui.compact` off nothing changes.
 
-- [ ] **M2.7-15.1 Layout math.** `COMPACT_SIZE`, `fixedBounds()`, `layoutIn()` and `surfaceRect()` in `bounds.ts`, pure, with `bounds.test.ts`.
-  _Done when:_ `bounds.test.ts` passes for the middle of the screen, near the top, the pet shown or hidden, a second monitor and a short screen.
-- [ ] **M2.7-15.2 Main keeps one window size.** `placeBox()` sets the fixed bounds only at start, drag end, display change and pet toggle, and sends `box:layout`; `box:fit` only places the pet; `makeRoom()` goes; `onBoxLayout` and `setShape` in preload, main sets the input shape.
-  _Done when:_ `npm test` passes and by hand the window stays 384 x 424 in every mode.
-- [ ] **M2.7-15.3 The renderer places every surface.** `--pill-bottom`, `--surface-bottom` and `--surface-h` position the pill, stage pill, card, chat box and All chats; `holdFit` goes; `checkInside()` hit-tests every mode's drawn part; the renderer reports the input shape (the union of both rects during a morph).
-  _Done when:_ by hand every mode looks as before, near the top the chat box opens downward with no pill jump, and empty parts pass clicks through.
+- [ ] **M2.7-15.1 Placement math.** `COMPACT_SIZE`, `SCREEN_MARGIN = 8`, `placeCompact()` (flip and clamp against the work area, rounded, with the layout), `clampAnchor()` and `surfaceRect()` in `bounds.ts`, pure, with `bounds.test.ts`.
+  _Done when:_ `bounds.test.ts` passes for the middle, the top (flip), the top with the pet, both side walls, the taskbar, monitors at negative x and y, a 150% monitor, and a work area smaller than the window.
+- [ ] **M2.7-15.2 Main keeps one window size.** `placeBox()` uses `getDisplayNearestPoint(anchor).workArea` and `placeCompact()`, applies one rounded `setBounds` (skipped when unchanged), and sends `box:layout`; it runs at start, on every mode switch, at drag end and on display changes; `makeRoom()` goes; `onBoxLayout` and `setShape` in preload, main sets the input shape.
+  _Done when:_ `npm test` passes and by hand the window stays 384 x 424 in every mode and 8px inside the work area at every edge.
+- [ ] **M2.7-15.3 The renderer places every surface.** `box:layout` sets `--pill-x`, `--pill-y`, `data-vertical` and `data-horizontal`; the pill sits there and the card, chat box and All chats stay flush with it, growing up or down; `holdFit` goes; `checkInside()` hit-tests every mode's drawn part; the renderer reports the input shape (the union of both rects during a morph).
+  _Done when:_ by hand every mode looks as before, near the top the chat box opens below the pill with no jump, against a side it opens toward the middle, and empty parts pass clicks through.
 - [ ] **M2.7-15.4 Update the compact specs.** Size checks move from the window to the drawn elements, and the window is checked to stay 384 x 424.
   _Done when:_ the 7 compact specs pass.
-- [ ] **M2.7-15.5 Smoke test.** `e2e/fixed-window.spec.ts` (bounds constant, near-top open and close, click-through) and README notes.
+- [ ] **M2.7-15.5 Smoke test.** `e2e/fixed-window.spec.ts` (bounds constant; top, sides and taskbar: 8px inside, the right direction, the pill back on its pixels; click-through; input shape) and README notes.
   _Done when:_ the spec passes and `npm run e2e` is green apart from the known Linux-only failures.
 
 ## Bullet 9: step lines that fold into one
