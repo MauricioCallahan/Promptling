@@ -601,7 +601,7 @@ async function renderList(): Promise<void> {
     time.dateTime = new Date(c.updatedAt).toISOString();
     time.textContent = compact ? rowTime(c.updatedAt, now) : new Date(c.updatedAt).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
     if (!compact) open.append(time); // the full box keeps the time inside the row's button, as before
-    li.append(open, ...(compact ? [time] : [button('rename', '✎', 'Rename')]), button('delete', '🗑', 'Delete')); // the compact list has no Rename: a click on the row opens it
+    li.append(open, ...(compact ? [time] : [button('rename', '✎', 'Rename')]), compact ? binButton() : button('delete', '🗑', 'Delete')); // the compact list has no Rename: a click on the row opens it
     return li;
   };
   const rows: HTMLElement[] = [];
@@ -641,6 +641,18 @@ function button(className: string, text: string, label = text): HTMLButtonElemen
   b.className = className;
   b.textContent = text;
   b.setAttribute('aria-label', label);
+  return b;
+}
+// The compact list's Delete: a line drawing like the other icons, not an emoji.
+function binButton(): HTMLButtonElement {
+  const b = button('delete', '', 'Delete');
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5');
+  svg.append(path);
+  b.append(svg);
   return b;
 }
 // Rename and delete swap the row's content in place; any re-render puts the normal row back.

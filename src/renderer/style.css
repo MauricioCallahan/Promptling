@@ -81,8 +81,10 @@ form button { padding: 0 12px; cursor: pointer; }
   --clay-line: #d8d5cb;
   --clay-ink: #2f2c24;
   --clay-accent: #c96442;
+  --clay-accent-fill: #b85433; /* the accent behind white text and as link text: 4.5:1, which #c96442 misses (3.9) */
   --clay-bubble: #efeae0;
-  --clay-muted: #73726c;
+  --clay-muted: #6b6a64; /* 4.5:1 on the bubble colour too */
+  --clay-danger: #b3412a;
   --shadow: 0 2px 10px rgb(0 0 0 / 18%), 0 0 0 1px rgb(0 0 0 / 6%);
 }
 .compact-only { display: none; }
@@ -166,16 +168,17 @@ body[data-mode] #card { display: flex; }
 body[data-vertical="top"][data-mode] #card { top: 0; bottom: auto; } /* the card hangs from the bar's top when it grows down */
 body[data-mode]:not([data-mode="finished"]) #card { opacity: 0; visibility: hidden; transition: opacity 100ms linear, visibility 0s 100ms; }
 .card-head { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; }
-#card-status[data-tone="ok"] { color: #5f7f55; }
-#card-status[data-tone="ok"]::before { content: ''; display: inline-block; width: 13px; height: 13px; margin-right: 5px; vertical-align: -2px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3E%3Cpath d='M2.5 6.8l2.7 2.7 5.3-5.8' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3E%3Cpath d='M2.5 6.8l2.7 2.7 5.3-5.8' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat center / contain; }
+#card-status[data-tone="ok"] { color: #55734b; }
+.card-check { flex: none; width: 13px; height: 13px; margin: 1px 5px 0 0; fill: none; stroke: #55734b; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; } /* inline in index.html: the CSP blocks data: images */
+.card-head:not(:has([data-tone="ok"])) .card-check { display: none; }
 #card-status[data-tone="muted"] { color: var(--clay-muted); }
-#card-status[data-tone="error"] { color: #b3412a; }
-#card-time { color: var(--clay-muted); }
+#card-status[data-tone="error"] { color: var(--clay-danger); }
+#card-time { margin-left: auto; color: var(--clay-muted); }
 #card-body { max-height: var(--card-body-max, none); overflow-y: auto; overflow-wrap: anywhere; font-size: 14px; line-height: 20px; user-select: text; }
 #card-body > :first-child { margin-top: 0; }
 #card-body > :last-child { margin-bottom: 0; }
 .card-actions { display: flex; justify-content: flex-end; gap: 8px; }
-#card-reply { height: 32px; width: 65px; padding: 0; border: 0; border-radius: 16px; background: var(--clay-accent); color: #fff; font: inherit; font-size: 13px; line-height: 18px; font-weight: 500; cursor: pointer; }
+#card-reply { height: 32px; width: 65px; padding: 0; border: 0; border-radius: 16px; background: var(--clay-accent-fill); color: #fff; font: inherit; font-size: 13px; line-height: 18px; font-weight: 500; cursor: pointer; }
 #stop { position: relative; flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: var(--clay-bubble); font-size: 0; cursor: pointer; }
 #stop::before { content: ''; position: absolute; left: 9px; top: 9px; width: 10px; height: 10px; background: var(--clay-ink); }
 #stop:hover { background: var(--clay-line); }
@@ -227,10 +230,10 @@ body[data-mode="chats"][data-morph="list"] #chats { animation: list-fade 150ms l
 body[data-mode="chats"] #box { background: var(--clay-surface); color: var(--clay-ink); }
 body[data-mode="chats"] #chats { position: relative; display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
 body[data-mode="chats"] #list-head { display: flex; flex: none; align-items: center; justify-content: space-between; height: 35px; box-sizing: border-box; padding: 0 10px 0 16px; border-bottom: 1px solid var(--clay-line); font-size: 13px; font-weight: 500; }
-#list-new { height: 24px; padding: 0 11px; border: 0; border-radius: 12px; background: var(--clay-accent); color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+#list-new { height: 24px; padding: 0 11px; border: 0; border-radius: 12px; background: var(--clay-accent-fill); color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
 body[data-mode="chats"] #search-wrap { display: block; position: relative; flex: none; margin: 8px 10px 4px; }
 #search-wrap { display: contents; }
-body[data-mode="chats"] #search-wrap svg { position: absolute; left: 10px; top: 9px; width: 16px; height: 16px; fill: none; stroke: var(--clay-muted); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+body[data-mode="chats"] #search-wrap svg { display: block; position: absolute; left: 10px; top: 9px; width: 16px; height: 16px; fill: none; stroke: var(--clay-muted); stroke-width: 2; stroke-linecap: round; pointer-events: none; }
 #search-wrap svg { display: none; }
 body[data-mode="chats"] #search { height: 34px; margin: 0; padding: 0 10px 0 34px; border: 1px solid var(--clay-line); border-radius: 17px; background: var(--clay-bubble); color: inherit; outline: none; }
 body[data-mode="chats"] #search:focus-visible { border-color: var(--clay-accent); }
@@ -251,7 +254,7 @@ body[data-mode="chats"] #chat-list li > button:not(.open):hover { background: va
 body[data-mode="chats"] #chat-list li > button:is(.yes, .no) { padding: 0 10px; }
 body[data-mode="chats"] #chat-list li > span { padding: 7px 10px; }
 body[data-mode="chats"] #chat-list li.empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 10px; font-size: 13px; }
-body[data-mode="chats"] #chat-list li.empty .start { height: 32px; padding: 0 15px; border: 0; border-radius: 16px; background: var(--clay-accent); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
+body[data-mode="chats"] #chat-list li.empty .start { height: 32px; padding: 0 15px; border: 0; border-radius: 16px; background: var(--clay-accent-fill); color: #fff; font: inherit; font-size: 13px; cursor: pointer; }
 
 /* v2 Clay (M2.7-5.4): the bar, messages and View chat box. Every rule is under body[data-mode], so ui.compact off is unchanged. */
 body[data-mode="chat"] #bar { background: var(--clay-surface); }
@@ -259,7 +262,7 @@ body[data-mode] #input { color: var(--clay-ink); font-size: 14px; }
 body[data-mode] #input::placeholder { color: var(--clay-muted); }
 body[data-mode] #plus { color: var(--clay-muted); }
 body[data-mode] #plus:hover { background: var(--clay-bubble); }
-body[data-mode] #send { width: 34px; height: 34px; background: var(--clay-accent); }
+body[data-mode] #send { width: 34px; height: 34px; background: var(--clay-accent-fill); }
 body[data-mode] #send:hover { filter: brightness(0.94); }
 body[data-mode="chat"] #box { border-radius: 26px; border: 1px solid var(--clay-line); background: var(--clay-surface); color: var(--clay-ink); box-shadow: 0 8px 24px rgb(0 0 0 / 10%); }
 body[data-mode="chat"] #bar { border-top: 1px solid var(--clay-line); border-radius: 0; }
@@ -297,3 +300,31 @@ body[data-mode="chat"] .claude pre code { background: none; }
 @keyframes slide-close { from { top: var(--from-top); height: var(--from-h); } }
 body[data-vertical="top"][data-slide="open"] #box { justify-content: flex-end; animation: slide-open var(--morph) var(--ease); }
 body[data-vertical="top"][data-slide="close"] #box { justify-content: flex-end; animation: slide-close var(--morph) var(--ease); }
+
+/* Compact polish: what still had the browser's own look. Under body[data-mode], so ui.compact off is unchanged. */
+body[data-mode] :is(#messages, #chat-list, #card-body, #approval-input, #tools, #input) { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--clay-muted) 60%, transparent) transparent; }
+body[data-mode] .claude a { color: var(--clay-accent-fill); }
+body[data-mode] .tool:is(.done, .failed) { color: var(--clay-muted); }
+body[data-mode] #card-body .claude { background: none; } /* the full box's grey bubble */
+body[data-mode] #card-body .claude :is(code, pre) { background: var(--clay-bubble); }
+body[data-mode] #card-body .claude pre code { background: none; }
+/* The input is a rounded field like the list's search, and focus colours its border the same way. */
+body[data-mode] #input { padding: 7px 12px; border: 1px solid var(--clay-line); border-radius: 18px; outline: none; }
+body[data-mode] #input:focus-visible { border-color: var(--clay-accent); }
+body[data-mode] #approval { border-color: var(--clay-line); border-radius: 14px; background: none; color: var(--clay-ink); }
+body[data-mode] :is(#approval-count, #approval-details) { color: var(--clay-muted); }
+body[data-mode] #approval-input { background: var(--clay-bubble); }
+body[data-mode] #approval .actions button { height: 30px; padding: 0 12px; border: 1px solid var(--clay-line); border-radius: 15px; background: none; color: var(--clay-ink); }
+body[data-mode] #approval .actions button:hover { background: var(--clay-bubble); }
+body[data-mode] #approval .actions [data-answer="once"] { border-color: transparent; background: var(--clay-accent-fill); color: #fff; }
+body[data-mode] #approval .actions [data-answer="once"]:hover { background: var(--clay-accent-fill); filter: brightness(0.94); }
+body[data-mode] #approval .actions button:focus-visible { outline: 2px solid var(--clay-ink); outline-offset: 2px; }
+body[data-mode="chats"] #chat-list li > button.delete svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+body[data-mode="chats"] #chat-list li > button:is(.yes, .no) { font: inherit; font-size: 13px; }
+body[data-mode="chats"] #chat-list li > button.yes { color: var(--clay-danger); font-weight: 600; }
+body[data-mode="chats"] #chat-list li > button.yes:hover { background: var(--clay-danger); color: #fff; }
+/* Closing the chat box: its surface and the input's parts fade out with the messages (body.leaving, 150ms) and the bar gets its round corners
+   back, so the shrinking bar has nothing left to cut through. After the v2 #box and #bar rules, which would win over body.leaving. */
+body.leaving[data-mode="chat"] #box { border-color: transparent; background: transparent; box-shadow: none; transition: background-color 150ms, border-color 150ms, box-shadow 150ms; }
+body.leaving[data-mode="chat"] #box #bar { border-radius: 26px; border-top-color: transparent; transition: border-radius 150ms var(--ease), border-top-color 150ms; }
+body.leaving[data-mode="chat"] #form { opacity: 0; transition: opacity 150ms linear; }
