@@ -28,7 +28,8 @@ async function launch(settings?: object): Promise<void> {
 }
 async function quit(): Promise<void> {
   await app.close();
-  fs.rmSync(profile, { recursive: true, force: true });
+  // Windows can hold a file for a moment after a quick close. Not rmSync: it gives up at once, whatever maxRetries says.
+  await fs.promises.rm(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 }
 
 const windows = () =>

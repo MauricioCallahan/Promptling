@@ -12,7 +12,8 @@ export async function awayFromMouse(): Promise<{ x: number; y: number }> {
   await app.firstWindow();
   const { cursor, area } = await app.evaluate(({ screen }) => ({ cursor: screen.getCursorScreenPoint(), area: screen.getPrimaryDisplay().workArea }));
   await app.close();
-  fs.rmSync(profile, { recursive: true, force: true });
+  // Windows can hold a file for a moment after a quick close. Not rmSync: it gives up at once, whatever maxRetries says.
+  await fs.promises.rm(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   const cx = area.x + area.width * (cursor.x < area.x + area.width / 2 ? 0.75 : 0.25);
   const bottom = area.y + area.height - 60;
   return { x: Math.round(cx - 180), y: Math.round(bottom - 480) }; // the pill's bottom-center, as main saves it
