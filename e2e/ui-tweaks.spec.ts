@@ -2,6 +2,7 @@ import { test, expect, _electron, type ElectronApplication, type Page } from '@p
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { awayFromMouse } from './away';
 
 // The Dec 20 UI tweaks (compact mode, in-process fake bridge): the Ask pill's size, no Enter/Send
 // hint, the centred Lucide send arrow, the chat box morph, and rows without a rename pencil. Reduced motion is on
@@ -14,6 +15,7 @@ let profile: string;
 
 test.beforeAll(async () => {
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-e2e-'));
+  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify(await awayFromMouse()));
   app = await _electron.launch({ args: ['.', `--user-data-dir=${profile}`], env: { ...process.env, PROMPTLING_BRIDGE: 'fake' } });
   page = await app.firstWindow();
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -106,12 +108,8 @@ test('list rows have no rename pencil, hover shows only delete, and clicking the
   const row = page.locator('#chat-list li[data-id]').first();
   await expect(row).toBeVisible();
   await expect(page.locator('#chat-list li[data-id] button.rename')).toHaveCount(0);
-  // Again until it holds: when the input shape changes over the computer's real mouse, Windows sends one real move, which ends this hover.
-  await expect(async () => {
-    await page.mouse.move(0, 0);
-    await row.hover();
-    await expect(row.locator('button.delete')).toBeVisible({ timeout: 500 });
-  }).toPass({ timeout: 10_000 });
+  await row.hover();
+  await expect(row.locator('button.delete')).toBeVisible();
   const classes = await row.locator('button').evaluateAll((bs) => bs.map((b) => b.className).filter((c) => c && c !== 'open'));
   expect(classes).toEqual(['delete']);
   await row.locator('.title').click();
