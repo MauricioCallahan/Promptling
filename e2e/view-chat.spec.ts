@@ -75,6 +75,17 @@ test('a reply sent in the chat box stays there and fills no card; Esc then shows
   await expect(page.locator('#send')).toHaveText('Send', { timeout: 30_000 });
   await expect(msgs()).toHaveCount(8);
   expect(await mode()).toBe('chat');
+  // Your messages are on the right, Claude's replies on the left.
+  const off = await page.evaluate(() => {
+    const m = document.getElementById('messages')!;
+    const s = getComputedStyle(m);
+    const edge = m.getBoundingClientRect().left + m.clientLeft;
+    const user = m.querySelector('.msg.user')!.getBoundingClientRect();
+    const claude = m.querySelector('.msg.claude')!.getBoundingClientRect();
+    return { user: Math.abs(user.right - (edge + m.clientWidth - parseFloat(s.paddingRight))), claude: Math.abs(claude.left - (edge + parseFloat(s.paddingLeft))) };
+  });
+  expect(off.user).toBeLessThanOrEqual(1);
+  expect(off.claude).toBeLessThanOrEqual(1);
   await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
   await expect(page.locator('#alert-bell')).toBeHidden();

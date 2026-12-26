@@ -10,6 +10,7 @@ import { ago, recentChats } from './recent.js';
 import { morphMs, pillToList, surfaceTop, drawnRect, union, slide, type Layout, type Rect } from './morph.js';
 import { STARTERS } from './suggestions.js';
 import { iconSvg } from './icons.js';
+import { parseAlert, stripAction, ALERT_ICON, PILL_TEXT, type AlertView } from './alertView.js';
 
 const purify = DOMPurify(window);
 
@@ -269,6 +270,7 @@ declare const pet: {
   onAlert(cb: (a: unknown) => void): void;
   onAlertOpen(cb: (source: 'approval' | 'reply') => void): void;
   openAlert(): void;
+  dismissAlert(n: number): void;
   onToolsState(cb: (state: ToolsState) => void): void;
   setToolOn(key: string, on: boolean): void;
 };
@@ -452,43 +454,71 @@ let replyEl: HTMLElement | null = null; // the bubble of the reply that just end
 const doneBody = document.getElementById('card-body')!;
 const doneStatus_ = document.getElementById('card-status')!;
 const doneTime_ = document.getElementById('card-time')!;
-// The alert bell on the Ask pill: main decides which alert shows (a reply that ended unseen, an approval, an outside session).
-type AlertView = { kind: 'needs-you' | 'error' | 'ready'; source: 'approval' | 'reply' | 'outside'; label: string; n: number };
+// The chat bar alert, on the Ask pill and in the chat box's strip: main decides which alert shows (a reply that ended
+// unseen, an approval, an outside session).
+const askButton = document.getElementById('ask')!;
+const askLabel = askButton.querySelector('.ask-label')!;
+const askText = askLabel.textContent; // what the pill says without an alert, as index.html has it
+const askName = askButton.getAttribute('aria-label')!;
 const alertBell = document.getElementById('alert-bell')!;
+const strip = document.getElementById('alert-strip')!;
+const stripIcon = document.getElementById('strip-icon')!;
+const stripText = document.getElementById('strip-text')!;
+const stripButton = document.getElementById('strip-action')!;
 let shownAlert: AlertView | null = null;
-let rung = 0; // the last alert that rang, so each new one rings once
-function ringBell(): void {
-  if (!shownAlert || shownAlert.kind !== 'needs-you' || shownAlert.n === rung || mode !== 'collapsed' || reducedMotion()) return;
-  rung = shownAlert.n;
-  alertBell.removeAttribute('data-ring');
-  void alertBell.offsetWidth; // restart the animation
-  alertBell.setAttribute('data-ring', '');
-}
-alertBell.addEventListener('animationend', () => alertBell.removeAttribute('data-ring'));
+let heard = 0; // the raise counter of the last alert a screen reader was told about
+let announced = '';
 function showAlert(a: unknown): void {
-  const o = a as Partial<AlertView> | null;
-  const ok =
-    !!o && typeof o === 'object' &&
-    (o.kind === 'needs-you' || o.kind === 'error' || o.kind === 'ready') &&
-    (o.source === 'approval' || o.source === 'reply' || o.source === 'outside') &&
-    typeof o.label === 'string' && typeof o.n === 'number';
-  shownAlert = ok ? { kind: o.kind!, source: o.source!, label: o.label!.slice(0, 120), n: o.n! } : null;
-  alertBell.hidden = !shownAlert;
+  shownAlert = parseAlert(a);
+  showPillAlert(shownAlert);
+  showStrip(shownAlert);
   if (!shownAlert) {
+    if (announced && live.textContent === announced) live.textContent = ''; // not a stage label written since
+  } else if (shownAlert.n !== heard) {
+    heard = shownAlert.n;
+    live.textContent = announced = shownAlert.label;
+  }
+}
+function showPillAlert(a: AlertView | null): void {
+  alertBell.hidden = !a;
+  askLabel.textContent = a ? PILL_TEXT[a.kind] : askText;
+  askButton.setAttribute('aria-label', a ? `${PILL_TEXT[a.kind]}: ${a.label}` : askName);
+  if (!a) {
+    askButton.removeAttribute('title');
     delete document.body.dataset.alert;
-    alertBell.removeAttribute('data-ring');
+    delete alertBell.dataset.kind;
     alertBell.replaceChildren();
     return;
   }
-  alertBell.dataset.kind = shownAlert.kind;
-  alertBell.setAttribute('aria-label', shownAlert.label);
-  alertBell.title = shownAlert.label;
-  alertBell.replaceChildren(iconSvg(shownAlert.kind === 'needs-you' ? 'bell-ring' : shownAlert.kind === 'ready' ? 'bell-dot' : 'triangle-alert', document));
-  document.body.dataset.alert = '';
-  ringBell();
+  askButton.title = a.label;
+  document.body.dataset.alert = a.kind;
+  alertBell.dataset.kind = a.kind;
+  const arcs = ['left', 'right'].map((side) => {
+    const arc = document.createElement('span');
+    arc.className = `arc ${side}`;
+    return arc;
+  });
+  alertBell.replaceChildren(iconSvg(ALERT_ICON[a.kind], document), ...arcs);
 }
-// What main opens after a click on the pet, the bell or a notification. It does not read shownAlert: that is null when the
-// pet has the alert.
+function showStrip(a: AlertView | null): void {
+  const action = a && stripAction(a);
+  const focused = strip.contains(document.activeElement); // asked before hiding, which drops the focus
+  strip.hidden = !action;
+  if (a && action) {
+    strip.dataset.kind = a.kind;
+    stripIcon.replaceChildren(iconSvg(ALERT_ICON[a.kind], document));
+    stripText.textContent = a.label; // holds a folder name: textContent only
+    stripButton.textContent = action;
+  } else if (focused) input.focus();
+  refit(); // the strip is part of the chat box's height
+}
+stripButton.addEventListener('click', () => {
+  if (!shownAlert) return;
+  if (stripAction(shownAlert) === 'Open') pet.openAlert();
+  else pet.dismissAlert(shownAlert.n);
+});
+// What main opens after a click on the pet, the pill, the strip or a notification. It does not read shownAlert: that is
+// null when the pet has the alert.
 function openAlert(source: 'approval' | 'reply'): void {
   // The full box has no modes: showing the window (main already did) is enough, and setMode would apply compact styling.
   if (!compact) return;
@@ -983,7 +1013,6 @@ function setMode(m: Mode): void {
   if (m === 'collapsed' || m === 'working' || m === 'finished') input.blur(); // keys must not type into the hidden input
   fit(from);
   checkInside();
-  if (m === 'collapsed') ringBell(); // an alert that came while the box was open rings when the pill is back
 }
 // Chat mode: the box is as tall as its messages, up to CHAT_MAX (then #messages scrolls). Measured from the
 // bottom of the last message, not scrollHeight, which never drops below the box's current height.
@@ -1007,7 +1036,8 @@ function chatHeight(): number {
   const box = chatHead.parentElement!; // #box: its border takes height from #messages too
   const border = box.offsetHeight - box.clientHeight;
   const card = approval.hidden ? 0 : approval.offsetHeight + parseFloat(getComputedStyle(approval).marginBottom);
-  return border + chatHead.offsetHeight + content + card + thinking.offsetHeight + chatStage.offsetHeight + form.offsetHeight; // the form, not the bar: the bar may still be morphing
+  const alert = strip.hidden ? 0 : strip.offsetHeight + parseFloat(getComputedStyle(strip).marginTop);
+  return border + chatHead.offsetHeight + alert + content + card + thinking.offsetHeight + chatStage.offsetHeight + form.offsetHeight; // the form, not the bar: the bar may still be morphing
 }
 // The All chats list: its header, search and rows, up to MODE_MAX.chats (then #chat-list scrolls). Measured from the last row.
 function listHeight(): number {
@@ -1133,12 +1163,12 @@ function openList(): void {
 }
 document.getElementById('plus')!.addEventListener('click', openList);
 document.getElementById('head-chats')!.addEventListener('click', openList); // the way to the list from View chat
-// The Ask pill opens the empty chat; the bell beside it opens what raised the alert.
-document.getElementById('ask')!.addEventListener('click', () => {
+// The Ask pill opens the empty chat, or, while it shows an alert, what raised it.
+askButton.addEventListener('click', () => {
   if (askHeld) return void (askHeld = false); // the press was a hold or a drag: it moved the box instead
+  if (shownAlert) return pet.openAlert();
   compose();
 });
-alertBell.addEventListener('click', () => pet.openAlert());
 pet.onAlert(showAlert);
 pet.onAlertOpen(openAlert);
 document.addEventListener('keydown', (e) => {

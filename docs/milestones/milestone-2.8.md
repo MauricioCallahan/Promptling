@@ -244,7 +244,7 @@ Plan: docs/milestones/m2.8/bullet-5-one-alert.md
   _Done when:_ the listener answers 204 with no decision, startup repair adds the hook to existing installs, and by hand the alert shows as soon as the prompt does.
 - [x] **M2.8-5.3 Pet alert.** The pet holds the waiting, error or replied animation until the alert is seen (a reply is seen when its own chat is showing); a press without a drag opens it.
   _Done when:_ each kind holds until seen, a click opens the right place and dragging still moves the box.
-- [ ] **M2.8-5.4 Chat bar alert.** Status labels on the pill, the looping "Needs you" bell, the one-line strip in the open chat box, and your messages on the right, as in the Figma draft.
+- [x] **M2.8-5.4 Chat bar alert.** Status labels on the pill, the looping "Needs you" bell, the one-line strip in the open chat box, and your messages on the right, as in the Figma draft.
   _Done when:_ it matches the draft, the bell does not move with reduced motion, and `bell-alerts.spec.ts` is updated.
 - [ ] **M2.8-5.5 Settings, tests and docs (#50).** Remove the Companion switch (a saved `companion: false` is ignored); test that a snooze ends on its own (also after a restart) and that nothing rocks with reduced motion; fix `docs/tools.md`.
   _Done when:_ `npm test`, `npm run e2e` and `npm run e2e:real` pass.

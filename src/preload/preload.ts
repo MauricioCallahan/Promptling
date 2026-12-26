@@ -122,4 +122,8 @@ contextBridge.exposeInMainWorld('pet', {
   openAlert: (): void => {
     ipcRenderer.send('alert:click');
   },
+  // The strip's Dismiss: n says which alert, so main never drops a newer one.
+  dismissAlert: (n: number): void => {
+    ipcRenderer.send('alert:dismiss', n);
+  },
 });

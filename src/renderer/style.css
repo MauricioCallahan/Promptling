@@ -81,6 +81,8 @@ form button { padding: 0 12px; cursor: pointer; }
   --clay-line: #d8d5cb;
   --clay-ink: #2f2c24;
   --clay-accent: #c96442;
+  --clay-accent-soft: #f8e9e2; /* behind the alert strip: needs you */
+  --clay-danger-soft: #f6e3de; /* behind the alert strip: failed */
   --clay-accent-fill: #b85433; /* the accent behind white text and as link text: 4.5:1, which #c96442 misses (3.9) */
   --clay-bubble: #efeae0;
   --clay-muted: #6b6a64; /* 4.5:1 on the bubble colour too */
@@ -106,19 +108,26 @@ body[data-mode] .pill { position: absolute; inset: 0; display: flex; }
 #ask { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 0 16px; border: 0; border-radius: inherit; background: none; color: var(--clay-ink); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 #ask .spark { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--clay-muted); transition: color 150ms; }
 #ask:is(:hover, :focus-visible) .spark { color: var(--clay-accent); }
-/* The alert bell (main pushes it), inside the right end of the Ask pill, which keeps its 160px (PILL_W). Colour by
-   kind; needs-you rings once per new alert. */
-#alert-bell { position: absolute; top: 7px; right: 7px; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
-#alert-bell:hover { background: var(--clay-bubble); }
-#alert-bell[hidden] { display: none; }
-#alert-bell svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-#alert-bell[data-kind="needs-you"] { color: var(--clay-accent); }
-#alert-bell[data-kind="ready"] { color: var(--clay-muted); }
-#alert-bell[data-kind="error"] { color: #b3412a; }
-body[data-alert] #ask { gap: 6px; padding: 0 40px 0 12px; }
-body[data-alert] #ask .ask-label { overflow: hidden; text-overflow: ellipsis; }
-@keyframes bell-ring { 0%, 100% { transform: rotate(0); } 16% { transform: rotate(12deg); } 33% { transform: rotate(-12deg); } 50% { transform: rotate(12deg); } 66% { transform: rotate(-12deg); } 83% { transform: rotate(0); } }
-#alert-bell[data-ring] svg { transform-origin: 50% 2px; animation: bell-ring 600ms ease-in-out 1; }
+/* An alert on the Ask pill (main pushes it): its icon takes the spark's place and its words the label's, in the same
+   160px (PILL_W). data-alert on body is the kind. */
+#alert-bell { position: relative; flex: none; width: 18px; height: 18px; color: var(--clay-accent); }
+#alert-bell[data-kind="error"] { color: var(--clay-danger); }
+#alert-bell svg { display: block; width: 18px; height: 18px; }
+body[data-alert] #ask .spark { display: none; }
+body[data-alert="error"] #ask .ask-label { font-weight: 700; }
+/* An outline, not a border: it follows the radius, shifts nothing and leaves the shadow and hover lift alone. */
+body[data-mode="collapsed"][data-alert="needs-you"] #bar { outline: 1.5px solid var(--clay-accent); outline-offset: -1.5px; }
+/* "Needs you" rocks until it is seen: a 400ms rest, then lean left and lean right, 100ms a swing. Each lean shows a
+   short motion arc on the other side. The reduced-motion block below stops all of it. */
+#alert-bell .arc { position: absolute; top: 4px; width: 4px; height: 10px; box-sizing: border-box; opacity: 0; }
+#alert-bell .arc.left { left: -6px; border-left: 1.5px solid; border-radius: 100% 0 0 100% / 50% 0 0 50%; }
+#alert-bell .arc.right { right: -6px; border-right: 1.5px solid; border-radius: 0 100% 100% 0 / 0 50% 50% 0; }
+body[data-mode="collapsed"][data-alert="needs-you"] #alert-bell svg { animation: bell-swing 700ms ease-in-out infinite; }
+body[data-mode="collapsed"][data-alert="needs-you"] #alert-bell .arc.right { animation: arc-right 700ms linear infinite; }
+body[data-mode="collapsed"][data-alert="needs-you"] #alert-bell .arc.left { animation: arc-left 700ms linear infinite; }
+@keyframes bell-swing { 0%, 57%, 100% { transform: none; } 71.5% { transform: rotate(-12deg); } 86% { transform: rotate(12deg); } }
+@keyframes arc-right { 0%, 57%, 86%, 100% { opacity: 0; } 71.5% { opacity: 1; } }
+@keyframes arc-left { 0%, 71.5%, 100% { opacity: 0; } 86% { opacity: 1; } }
 /* The input bar keeps its full width inside the pill, centered, so growing the pill reveals it from the middle. */
 body[data-mode] #form { position: absolute; left: 50%; bottom: 0; width: var(--bar-w); height: var(--bar-h); transform: translateX(-50%); box-sizing: border-box; padding: 0 10px; border-top: 0; align-items: center; }
 body[data-mode] #plus { display: grid; }
@@ -194,7 +203,6 @@ body[data-mode]:not([data-mode="finished"]) #card { opacity: 0; visibility: hidd
 #stop:hover { background: var(--clay-line); }
 @media (prefers-reduced-motion: reduce) {
   body[data-mode] * { transition: none !important; animation: none !important; }
-  #alert-bell[data-ring] svg { animation: none; }
 }
 body.instant * { transition: none !important; } /* collapsing while hidden, or placing after a drop: nothing to watch. Not `animation`: every message would fade in again once the class goes */
 
@@ -212,7 +220,22 @@ body[data-mode="chat"] :is(#messages, #thinking) { transition: opacity 150ms; }
 body.leaving #box { background: transparent; box-shadow: none; }
 body.leaving :is(#messages, #thinking) { opacity: 0; }
 body.leaving #card { opacity: 0; transition: opacity 150ms linear; }
-body.leaving :is(#chat-head, #chat-stage) { opacity: 0; }
+body.leaving :is(#chat-head, #chat-stage, #alert-strip) { opacity: 0; }
+
+/* The alert strip, under the header of an open chat box (compact View chat, and the full box, which has no pill). */
+#alert-strip { display: flex; flex: none; align-items: center; gap: 10px; margin: 8px 10px 0; padding: 8px 8px 8px 12px; border-radius: 14px; background: var(--clay-accent-soft); color: var(--clay-ink); font-size: 12px; font-weight: 500; line-height: 16px; transition: opacity 150ms; }
+body[data-mode]:not([data-mode="chat"]) #alert-strip { display: none; }
+#alert-strip[data-kind="ready"] { background: var(--clay-bubble); }
+#alert-strip[data-kind="error"] { background: var(--clay-danger-soft); }
+#strip-icon { flex: none; width: 18px; height: 18px; color: var(--clay-accent); }
+#alert-strip[data-kind="error"] #strip-icon { color: var(--clay-danger); }
+#strip-icon svg { display: block; width: 18px; height: 18px; }
+#strip-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* folder names can be long */
+#alert-strip[data-kind="error"] #strip-text { font-weight: 700; }
+#strip-action { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: var(--surface); color: var(--clay-ink); font: inherit; cursor: pointer; }
+#alert-strip[data-kind="ready"] #strip-action { background: var(--clay-accent-fill); color: #fff; }
+#strip-action:hover { filter: brightness(0.94); }
+#strip-action:focus-visible { outline: 2px solid var(--clay-ink); outline-offset: 2px; }
 
 /* View chat (compact chat mode): the v2 header row, a rule, the messages, the stage line while a reply runs, then the Reply bar. */
 body[data-mode="chat"] #chat-head { display: flex; flex: none; align-items: center; gap: 8px; height: 35px; box-sizing: border-box; padding: 0 8px 0 16px; border-bottom: 1px solid var(--clay-line); color: var(--clay-ink); transition: opacity 150ms; }
@@ -279,7 +302,7 @@ body[data-mode="chat"] #box { border-radius: 26px; border: 1px solid var(--clay-
 body[data-mode="chat"] #bar { border-top: 1px solid var(--clay-line); border-radius: 0; }
 body[data-mode="chat"] #messages { padding: 12px 16px; gap: 10px; font-size: 13px; line-height: 19px; }
 body[data-mode="chat"] .msg { max-width: 100%; padding: 0; border-radius: 0; background: none; }
-body[data-mode="chat"] .user { align-self: flex-start; max-width: 85%; padding: 6px 12px; border-radius: 14px; background: var(--clay-bubble); } /* v2 puts the user's bubble on the left (decision 4) */
+body[data-mode="chat"] .user { align-self: flex-end; max-width: 85%; padding: 6px 12px; border-radius: 14px; background: var(--clay-bubble); } /* yours on the right, Claude's replies left and plain */
 body[data-mode="chat"] .claude code { background: var(--clay-bubble); }
 body[data-mode="chat"] .claude pre { background: var(--clay-bubble); border-radius: 10px; padding: 8px 10px; }
 body[data-mode="chat"] .claude pre code { background: none; }

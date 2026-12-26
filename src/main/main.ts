@@ -1186,6 +1186,16 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
       if (targetOf(alerts.current()) !== 'bell') return alertsChanged();
       openAlert();
     });
+    // The strip's Dismiss. n is the raise counter of the alert it showed: a newer one must not be dropped unseen, and an
+    // approval only goes when its card is answered.
+    ipcMain.on('alert:dismiss', (e, n: unknown) => {
+      if (!win || e.sender !== win.webContents) return;
+      const a = alerts.current();
+      if (!a || n !== a.n || a.source === 'approval' || targetOf(a) !== 'bell') return alertsChanged();
+      alerts.clear(a.id);
+      if (a.source === 'outside') outside.seen(a.id.slice('outside:'.length));
+      alertsChanged();
+    });
     ipcMain.on('box:mouse', (e, inside: unknown) => {
       if (fromBox(e) && typeof inside === 'boolean') win!.setIgnoreMouseEvents(!inside, { forward: true });
     });

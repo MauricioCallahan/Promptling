@@ -31,6 +31,11 @@ let port: number;
 const call = (fn: string, ...a: unknown[]) => app.evaluate(({}, [f, name, args]) => process.mainModule!.require(f as string)[name as string](...(args as unknown[])), [MAIN, fn, a] as const);
 const status = () => call('alertStatus') as Promise<Status>;
 const bell = () => page.locator('#alert-bell');
+const ask = () => page.locator('#ask');
+const pillText = () => page.locator('#ask .ask-label');
+const style = (sel: string, prop: string) => page.evaluate(([s, p]) => getComputedStyle(document.querySelector(s)!).getPropertyValue(p), [sel, prop]);
+// What moves on the pill: the bell and its two arcs.
+const moving = () => Promise.all(['#alert-bell svg', '#alert-bell .arc.left', '#alert-bell .arc.right'].map((s) => style(s, 'animation-name')));
 const mode = () => page.evaluate(() => document.body.dataset.mode);
 const barWidth = () => page.evaluate(() => Math.round(document.getElementById('bar')!.getBoundingClientRect().width));
 const visible = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('index.html'))!.isVisible());
@@ -101,20 +106,35 @@ test.afterAll(async () => {
   fs.rmSync(profile, { recursive: true, force: true });
 });
 
-test('an outside permission prompt rings the bell on the pill, and a click clears it', async () => {
+test('an outside permission prompt says "Needs you" on the pill with a rocking bell, and a click clears it', async () => {
   await expect(bell()).toBeHidden();
+  await expect(pillText()).toHaveText('Ask Promptling…');
   expect(await barWidth()).toBe(160);
   await perm(A, ALPHA);
   await expect(bell()).toBeVisible();
   await expect(bell()).toHaveAttribute('data-kind', 'needs-you');
-  await expect(bell()).toHaveAttribute('aria-label', 'Claude in alpha needs you');
-  await expect.poll(() => page.locator('#alert-bell[data-ring]').count(), { intervals: [20, 20, 20, 50], timeout: 5_000 }).toBe(1);
-  await expect.poll(barWidth).toBe(160); // the bell sits inside the Ask pill
+  await expect(page.locator('#alert-bell svg')).toHaveAttribute('data-icon', 'bell-ring');
+  await expect(page.locator('#ask .spark')).toBeHidden();
+  await expect(pillText()).toHaveText('Needs you');
+  await expect(ask()).toHaveAttribute('aria-label', 'Needs you: Claude in alpha needs you');
+  await expect(page.locator('#stage-live')).toHaveText('Claude in alpha needs you');
+  expect(await style('#bar', 'outline-style')).toBe('solid');
+  expect(await style('#bar', 'outline-color')).toBe('rgb(201, 100, 66)');
+  expect(await moving()).toEqual(['bell-swing', 'arc-left', 'arc-right']);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await moving()).toEqual(['none', 'none', 'none']);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect.poll(barWidth).toBe(160); // the alert sits inside the Ask pill
   const s = await status();
   expect(s.current?.kind).toBe('needs-you');
   expect(s.toasts).toEqual([]); // the box is visible: no toast
   await bell().click();
   await expect(bell()).toBeHidden();
+  await expect(pillText()).toHaveText('Ask Promptling…');
+  await expect(ask()).toHaveAttribute('aria-label', 'Ask Promptling');
+  await expect(page.locator('#stage-live')).toHaveText('');
+  expect(await style('#bar', 'outline-style')).toBe('none');
+  expect(await mode()).toBe('collapsed'); // the click opened the alert, not a new chat
   expect((await status()).current).toBeNull();
   await endSession(A);
 });
@@ -151,7 +171,13 @@ test('a reply that ends on the pill shows bell-dot, and a click opens the Finish
   await expect(bell()).toBeVisible({ timeout: 30_000 });
   await expect(bell()).toHaveAttribute('data-kind', 'ready');
   await expect(page.locator('#alert-bell svg')).toHaveAttribute('data-icon', 'bell-dot');
-  await expect(page.locator('#alert-bell[data-ring]')).toHaveCount(0);
+  await expect(pillText()).toHaveText('Reply ready');
+  await expect(ask()).toHaveAttribute('aria-label', 'Reply ready: Claude in Promptling has a reply ready');
+  expect(await barWidth()).toBe(160);
+  expect(await style('#bar', 'outline-style')).toBe('none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  expect(await moving()).toEqual(['none', 'none', 'none']); // only "Needs you" rocks
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await bell().click();
   await expect.poll(mode).toBe('finished');
   await expect(page.locator('#card-body')).toContainText('word20');
@@ -169,6 +195,10 @@ test('a failed reply shows triangle-alert, and a click opens the card', async ()
   await expect(bell()).toBeVisible({ timeout: 30_000 });
   await expect(bell()).toHaveAttribute('data-kind', 'error');
   await expect(page.locator('#alert-bell svg')).toHaveAttribute('data-icon', 'triangle-alert');
+  await expect(pillText()).toHaveText('Reply failed');
+  await expect(ask()).toHaveAttribute('aria-label', 'Reply failed: Claude in Promptling stopped');
+  expect(await style('#ask .ask-label', 'font-weight')).toBe('700');
+  expect(await barWidth()).toBe(160);
   await bell().click();
   await expect.poll(mode).toBe('finished');
   await expect(page.locator('#card-status')).toHaveText("Couldn't reply");
@@ -235,6 +265,73 @@ test('levels and snooze', async () => {
   await endSession(A);
 });
 
+test('an open chat box shows the alert as a strip: Dismiss drops it, Open brings back the chat of the reply', async () => {
+  const strip = page.locator('#alert-strip');
+  const text = page.locator('#strip-text');
+  const action = page.locator('#strip-action');
+  const boxHeight = () => page.evaluate(() => document.getElementById('box')!.getBoundingClientRect().height);
+  // What the tray's New chat does: the chat box opens on an empty chat, so the last reply stays unseen.
+  const trayNewChat = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('index.html'))!.webContents.send('chat:new'));
+  // A reply that ends on the pill: from the list, because Esc in the chat box shows the stage pill.
+  const leaveToPill = async (kind: string) => {
+    await expect(page.locator('#send')).toHaveText('Stop');
+    await page.click('#head-chats');
+    await page.keyboard.press('Escape');
+    await expect.poll(mode).toBe('collapsed');
+    await expect.poll(async () => (await status()).current?.kind, { timeout: 30_000 }).toBe(kind);
+  };
+
+  await expect.poll(mode).toBe('collapsed');
+  await page.click('#ask');
+  await expect.poll(mode).toBe('chat');
+  await expect(strip).toBeHidden();
+  await perm(A, ALPHA);
+  await expect(strip).toBeVisible();
+  await expect(strip).toHaveAttribute('data-kind', 'needs-you');
+  await expect(text).toHaveText('Claude in alpha needs you');
+  await expect(action).toHaveText('Dismiss');
+  expect(await style('#alert-strip', 'background-color')).toBe('rgb(248, 233, 226)');
+  expect(await style('#strip-action', 'height')).toBe('28px');
+  expect(await boxHeight()).toBeLessThanOrEqual(400);
+  // A Dismiss for some other alert (a stale strip) drops nothing.
+  await page.evaluate(() => (window as unknown as { pet: { dismissAlert(n: number): void } }).pet.dismissAlert(-1));
+  await page.waitForTimeout(300);
+  expect((await status()).current?.kind).toBe('needs-you');
+  await action.click();
+  await expect(strip).toBeHidden();
+  await expect(page.locator('#input')).toBeFocused();
+  expect((await status()).current).toBeNull();
+  await endSession(A);
+
+  await send('/slow strip');
+  await leaveToPill('ready');
+  await trayNewChat();
+  await expect.poll(mode).toBe('chat');
+  await expect(text).toHaveText('Claude in Promptling has a reply ready');
+  await expect(action).toHaveText('Open');
+  expect(await style('#alert-strip', 'background-color')).toBe('rgb(239, 234, 224)');
+  expect(await style('#strip-action', 'background-color')).toBe('rgb(184, 84, 51)');
+  await action.click();
+  await expect(page.locator('#chat-title')).toHaveText('/slow strip');
+  await expect(page.locator('#messages')).toContainText('word20');
+  await expect(strip).toBeHidden();
+  expect((await status()).current).toBeNull();
+
+  await send('/fail');
+  await leaveToPill('error');
+  await trayNewChat();
+  await expect.poll(mode).toBe('chat');
+  await expect(text).toHaveText('Claude in Promptling stopped');
+  await expect(action).toHaveText('Dismiss');
+  expect(await style('#alert-strip', 'background-color')).toBe('rgb(246, 227, 222)');
+  expect(await style('#strip-text', 'font-weight')).toBe('700');
+  await action.click();
+  await expect(strip).toBeHidden();
+  expect((await status()).current).toBeNull();
+  await page.keyboard.press('Escape');
+  await expect.poll(mode).toBe('collapsed');
+});
+
 test('Companion off hides the pet and the alerts in one go; on brings both back', async () => {
   const petVisible = () => app.evaluate(({ BrowserWindow }) => !!BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('pet.html'))?.isVisible());
   const saved = () => JSON.parse(fs.readFileSync(path.join(profile, 'settings.json'), 'utf8')).companion;
@@ -286,7 +383,8 @@ test('nothing from a hook body or a reply reaches the alert status', async () =>
   expect(json).not.toContain('/home/u');
   expect(json).not.toContain('word20');
   for (const id of SESSIONS) expect(json).not.toContain(id);
-  expect((await bell().getAttribute('aria-label')) ?? '').not.toContain('/');
+  await expect(ask()).toHaveAttribute('aria-label', /Claude in (alpha|beta) needs you/);
+  expect(await ask().getAttribute('aria-label')).not.toContain('/');
   for (const s of SESSIONS) await endSession(s);
 });
 
