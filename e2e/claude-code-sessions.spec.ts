@@ -115,6 +115,20 @@ test('an API error shows failed, then settles', async () => {
   await idle();
 });
 
+test('a PermissionRequest waits at once, and the late Notification for it adds nothing', async () => {
+  expect(await hook('PermissionRequest', A)).toBe(204);
+  await expect.poll(row).toBe('6');
+  expect((await status()).lines).toEqual(['alpha: waiting for you']);
+  const before = await received();
+  await perm(A, BETA); // another folder, so it would rename the line if it were not skipped
+  await expect.poll(received).toBe(before + 1);
+  expect((await status()).lines).toEqual(['alpha: waiting for you']);
+  expect(await row()).toBe('6');
+  await hook('PostToolUse', A);
+  await expect.poll(row).toBe('7');
+  await idle();
+});
+
 test('with two sessions the most urgent one shows', async () => {
   await hook('PreToolUse', A, { cwd: ALPHA });
   await expect.poll(row).toBe('1');

@@ -74,7 +74,7 @@ Before the first task: done. The hook-on-quit fix (#49) is committed on its own 
 
 - [x] **M2.8-5.1 Alert routing.** `alerts.ts`: `alertTarget()` returns pet, bell, toast or none. `main.ts` routes every alert through it and re-routes when the pet or box is shown or hidden. Each alert notifies at most once. Alert text says "Claude in <folder or Promptling>".
   _Done when:_ `alerts.test.ts` covers every combination of pet visible, box hidden, level and snooze.
-- [ ] **M2.8-5.2 Instant permission prompts (#48).** Install a `PermissionRequest` hook, map it to `waiting` in `hookState()`, keep `Notification` as a fallback. The late `Notification` for the same prompt adds nothing. Update the event list in tests and docs.
+- [x] **M2.8-5.2 Instant permission prompts (#48).** Install a `PermissionRequest` hook, map it to `waiting` in `hookState()`, keep `Notification` as a fallback. The late `Notification` for the same prompt adds nothing. Update the event list in tests and docs.
   _Done when:_ the listener answers 204 with no decision, startup repair adds the hook to existing installs, and by hand the alert shows as soon as the prompt does.
 - [ ] **M2.8-5.3 Pet alert.** Hold the alert row; treat a press without a drag as a click. One `openAlert()` in main serves the pet, the bell and the notification. A reply counts as seen only when its own chat is showing.
   _Done when:_ each kind holds until seen, a click opens the right place and dragging still moves the box.

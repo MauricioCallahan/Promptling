@@ -38,7 +38,7 @@ The hooks are in the file only while Promptling runs. Quitting takes them out an
 
 Promptling edits one file: `%CLAUDE_CONFIG_DIR%\settings.json` if that variable is set, else `%USERPROFILE%\.claude\settings.json`.
 
-It adds one `http` hook for each of these 9 events: `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Notification`, `Stop`, `StopFailure`, `Interrupt` and `SessionEnd`. Each one looks like this:
+It adds one `http` hook for each of these 10 events: `UserPromptSubmit`, `PreToolUse`, `PermissionRequest`, `PostToolUse`, `PostToolUseFailure`, `Notification`, `Stop`, `StopFailure`, `Interrupt` and `SessionEnd`. Each one looks like this:
 
 ```json
 {
@@ -50,7 +50,7 @@ It adds one `http` hook for each of these 9 events: `UserPromptSubmit`, `PreTool
 }
 ```
 
-- The `Notification` hook only fires for permission prompts.
+- `PermissionRequest` fires as soon as a permission prompt shows. `Notification` is a fallback that comes a few seconds later. Promptling only watches: it never answers a prompt.
 - The token is made by Promptling. It stops other programs on this PC from sending fake events.
 - Before the first change, a backup is kept as `settings.json.promptling-backup`.
 - Your other settings and hooks are left as they are.

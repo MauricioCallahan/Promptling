@@ -141,6 +141,16 @@ test('hasPromptlingHooks', () => {
   assert.equal(hasPromptlingHooks(noMatcher, P, T), false);
 });
 
+test('an install from before PermissionRequest is seen as incomplete and repaired', () => {
+  const old = withPromptlingHooks({}, P, T) as any;
+  delete old.hooks.PermissionRequest;
+  assert.equal(hasPromptlingHooks(old, P, T), false);
+  const fixed = withPromptlingHooks(old, P, T) as any;
+  for (const ev of HOOK_EVENTS) assert.equal(fixed.hooks[ev].length, 1, ev);
+  assert.deepEqual(fixed.hooks.PermissionRequest, [{ hooks: [promptlingHook(P, T)] }]);
+  assert.ok(hasPromptlingHooks(fixed, P, T));
+});
+
 // ---- file tests (temp folders only) ----
 // The plain node:fs module (the `* as fs` import is a read-only copy of it): mocks go here, and claudeHooks sees them.
 // eslint-disable-next-line @typescript-eslint/no-require-imports

@@ -79,6 +79,20 @@ test('ended removes and clear empties', () => {
   o.event('zzz', 'ended'); // unknown session is harmless
 });
 
+test('isWaiting is true only for a known, unexpired session that is waiting', () => {
+  const { o, at } = make();
+  assert.equal(o.isWaiting('a'), false);
+  o.event('a', 'waiting');
+  o.event('b', 'working');
+  assert.equal(o.isWaiting('a'), true);
+  assert.equal(o.isWaiting('b'), false);
+  assert.equal(o.isWaiting('zzz'), false);
+  at(9999);
+  assert.equal(o.isWaiting('a'), true);
+  at(10_000);
+  assert.equal(o.isWaiting('a'), false);
+});
+
 test('maxSessions drops the least recent', () => {
   const { o, tick } = make({ maxSessions: 2 });
   o.event('a', 'working', 'A');

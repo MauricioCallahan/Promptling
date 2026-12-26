@@ -7,6 +7,7 @@ import type { PetState } from './petState';
 export const HOOK_EVENTS = [
   'UserPromptSubmit',
   'PreToolUse',
+  'PermissionRequest',
   'PostToolUse',
   'PostToolUseFailure',
   'Notification',
@@ -102,6 +103,8 @@ export function hookState(e: Pick<HookEvent, 'event' | 'notification'>): PetStat
       return 'thinking';
     case 'PreToolUse':
       return 'working';
+    case 'PermissionRequest':
+      return 'waiting';
     case 'Notification':
       return e.notification === 'permission_prompt' ? 'waiting' : undefined;
     case 'Stop':

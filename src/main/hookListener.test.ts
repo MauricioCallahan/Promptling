@@ -54,6 +54,30 @@ test('the right token reaches the callback with only the kept fields', async () 
   await l.close();
 });
 
+// An empty 204 is no decision: Promptling only watches, the prompt stays with Claude Code.
+test('a PermissionRequest gets 204 with an empty body, so no decision', async () => {
+  const { l, events } = make();
+  const { port } = await l.apply({ enabled: true, port: 0, token: TOKEN });
+  const body = JSON.stringify({ hook_event_name: 'PermissionRequest', session_id: 'sess-1', cwd: '/tmp/x', tool_name: 'Bash', tool_input: { command: 'SECRET' } });
+  const res = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const req = http.request(
+      { host: '127.0.0.1', port, agent: false, method: 'POST', path: '/hook', headers: { 'Content-Type': 'application/json', 'X-Promptling-Token': TOKEN } },
+      (r) => {
+        let text = '';
+        r.setEncoding('utf8');
+        r.on('data', (c: string) => (text += c));
+        r.on('end', () => resolve({ status: r.statusCode ?? 0, body: text }));
+      },
+    );
+    req.on('error', reject);
+    req.end(body);
+  });
+  assert.deepEqual(res, { status: 204, body: '' });
+  await until(() => events.length > 0);
+  assert.deepEqual(events, [{ event: 'PermissionRequest', session: 'sess-1', cwd: '/tmp/x' }]);
+  await l.close();
+});
+
 test('a wrong token gets 403, an Origin 403, GET 405, other path 404, and nothing reaches the callback', async () => {
   const { l, events } = make();
   const { port } = await l.apply({ enabled: true, port: 0, token: TOKEN });

@@ -9,7 +9,7 @@ import path from 'node:path';
 test.describe.configure({ mode: 'serial' });
 
 const MAIN = path.resolve('dist/main/main.js');
-const EVENTS = ['UserPromptSubmit', 'PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'Notification', 'Stop', 'StopFailure', 'Interrupt', 'SessionEnd'];
+const EVENTS = ['UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'PostToolUse', 'PostToolUseFailure', 'Notification', 'Stop', 'StopFailure', 'Interrupt', 'SessionEnd'];
 const ORIGINAL =
   JSON.stringify(
     {

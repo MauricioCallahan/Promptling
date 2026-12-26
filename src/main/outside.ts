@@ -63,6 +63,10 @@ export function createOutside(o: { now: () => number; settleMs?: number; expireM
       map.set(session, { state, at: o.now(), folder: folder ?? old?.folder ?? 'session' });
       while (map.size > maxSessions) map.delete(map.keys().next().value as string);
     },
+    isWaiting(session: string): boolean {
+      prune();
+      return map.get(session)?.state === 'waiting';
+    },
     current(): PetState {
       prune();
       let best: PetState = 'idle';

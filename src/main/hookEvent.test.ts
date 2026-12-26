@@ -115,6 +115,7 @@ test('hookState maps every event to a pet state', () => {
     hookState({ event: event as never, ...(notification ? { notification } : {}) });
   assert.equal(s('UserPromptSubmit'), 'thinking');
   assert.equal(s('PreToolUse'), 'working');
+  assert.equal(s('PermissionRequest'), 'waiting');
   assert.equal(s('PostToolUse'), 'thinking');
   assert.equal(s('PostToolUseFailure'), 'thinking');
   assert.equal(s('Stop'), 'replied');
@@ -135,4 +136,15 @@ test('hookState on the parsed fixtures', () => {
   assert.equal(st('notification-permission'), 'waiting');
   assert.equal(st('stop-failure'), 'error');
   assert.equal(st('pre-tool-use'), 'working');
+});
+
+test('a PermissionRequest keeps only event, session and cwd, and waits', () => {
+  const r = parseHookRequest(req({}, fixture('permission-request')), TOKEN);
+  assert.deepEqual(r, {
+    event: 'PermissionRequest',
+    session: '5b1f6c2e-8a41-4d7e-9c35-0a1b2c3d4e5f',
+    cwd: '/home/u/project',
+  });
+  assert.ok(!JSON.stringify(r).includes('SECRET'));
+  assert.equal(hookState(r!), 'waiting');
 });

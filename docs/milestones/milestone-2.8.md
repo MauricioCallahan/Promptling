@@ -240,7 +240,7 @@ Plan: docs/milestones/m2.8/bullet-5-one-alert.md
 
 - [x] **M2.8-5.1 Alert routing.** `alertTarget()` in `alerts.ts` (pet, bell, toast or none); `main.ts` routes every alert through it and re-routes when the pet or box is shown or hidden. Alert text uses the AI's name ("Claude"), never the model name.
   _Done when:_ `alerts.test.ts` covers every combination of pet visible, box hidden, level and snooze.
-- [ ] **M2.8-5.2 Instant permission prompts (#48).** Also install a `PermissionRequest` hook and map it to `waiting`, keeping `Notification` as a fallback that adds nothing for a prompt already shown. Watch only.
+- [x] **M2.8-5.2 Instant permission prompts (#48).** Also install a `PermissionRequest` hook and map it to `waiting`, keeping `Notification` as a fallback that adds nothing for a prompt already shown. Watch only.
   _Done when:_ the listener answers 204 with no decision, startup repair adds the hook to existing installs, and by hand the alert shows as soon as the prompt does.
 - [ ] **M2.8-5.3 Pet alert.** The pet holds the waiting, error or replied animation until the alert is seen (a reply is seen when its own chat is showing); a press without a drag opens it.
   _Done when:_ each kind holds until seen, a click opens the right place and dragging still moves the box.

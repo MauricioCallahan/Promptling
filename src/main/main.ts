@@ -439,6 +439,8 @@ const hookListener = createHookListener({
     if (fromPromptling(e, chats.map((c) => c.sessionId), workspace)) return;
     const s = hookState(e);
     if (s === undefined) return;
+    // Claude Code sends this seconds after PermissionRequest for the same prompt, and a dismissed alert must not come back.
+    if (e.event === 'Notification' && outside.isWaiting(e.session)) return;
     const folder = folderName(e.cwd);
     outside.event(e.session, s, e.cwd === undefined ? undefined : folder);
     const id = `outside:${e.session}`;
