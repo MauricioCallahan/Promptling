@@ -13,11 +13,11 @@ import { MODES, type Mode } from './modes';
 import { alertSettings, ALERT_LEVELS, type AlertLevel, APPROVAL_MODES, companionOn, companionView, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, hookSettings, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
 import { parseToolsAction, toolsMenu, toolsState, type ToolsMenuState } from './toolsMenu';
 import { ApprovalPipe, Approvals } from './approvals';
-import { createPet, PET_SIZE, playRow, setPet, setPetEnabled, setPetTop } from './petWindow';
+import { createPet, petCanShow, PET_SIZE, playRow, setPet, setPetEnabled, setPetTop } from './petWindow';
 import { createMood, STATE_ROW, type PetState } from './petState';
 import { hookState } from './hookEvent';
 import { createOutside, folderName, fromPromptling, OUTSIDE_EXPIRE_MS, pickShown, sessionLines } from './outside';
-import { type AlertKind, type AlertSource, createAlerts, isSnoozed, LABEL, outsideLabel, pillAlert, shouldToast, SNOOZE_MS, toastText } from './alerts';
+import { type Alert, ALERT_STATE, type AlertKind, alertLabel, type AlertSource, type AlertTarget, alertTarget, createAlerts, isSnoozed, SNOOZE_MS, toastText } from './alerts';
 import { COLUMNS, sheetUrl, type Pet } from './petFormat';
 import { initPicker, openPicker, pickerChanged, pickerWindow, type PickerItem } from './pickerWindow';
 import { builtInPetsDir, ensurePetsDir, logPets, petsTmpDir, pickPet, scanPets, userPetsDir, type PetScan } from './pets';
@@ -231,8 +231,12 @@ function createWindow(): void {
     refreshTray();
     mood.shown();
     seenCheck();
+    alertsChanged();
   });
-  w.on('hide', refreshTray);
+  w.on('hide', () => {
+    refreshTray();
+    alertsChanged();
+  });
   if (!compact) return;
   // The box keeps its size in DIP, so a resize means its scale changed (another monitor, or the monitor's own setting).
   w.on('resize', () => {
@@ -277,19 +281,25 @@ function alertNow() {
   const s = alertSettings(all);
   return { level: companionView(all).alertLevel, snoozed: isSnoozed(s.snoozeUntil, Date.now()) };
 }
-// Push the pill's alert to the box (no id, only kind, source, fixed label and the raise counter). 4.4 sends toasts from alertsChanged.
+function targetOf(a: Alert | undefined): AlertTarget {
+  if (!a) return 'none';
+  return alertTarget(a.kind, { ...alertNow(), boxHidden: !win?.isVisible(), petShows: petCanShow(STATE_ROW[ALERT_STATE[a.kind]]) });
+}
+// Puts the most urgent alert in its one place, so call it whenever an alert, the level, the snooze, the box or the pet
+// changes. The box only gets an alert meant for the bell (no id, only kind, source, label and the raise counter).
 let alertExpiryTimer: NodeJS.Timeout | undefined;
-function pushAlert(): void {
-  const { level, snoozed } = alertNow();
-  const p = pillAlert(alerts.current(), level, snoozed);
-  win?.webContents.send('alert:show', p ? { kind: p.kind, source: p.source, label: p.label, n: p.n } : null);
+function alertsChanged(): void {
+  const a = alerts.current();
+  const target = targetOf(a);
+  if (a && target === 'toast' && !a.toasted) {
+    a.toasted = true;
+    toast(a.kind, toastText(a.kind, a.source, a.where));
+  }
+  win?.webContents.send('alert:show', a && target === 'bell' ? { kind: a.kind, source: a.source, label: alertLabel(a.kind, a.where), n: a.n } : null);
   // An outside alert that expires (often a StopFailure with no later event) must leave the pill too.
   clearTimeout(alertExpiryTimer);
   const at = alerts.nextExpiry();
-  if (at !== undefined) alertExpiryTimer = setTimeout(pushAlert, Math.min(Math.max(at - Date.now(), 0) + 50, 2 ** 31 - 1));
-}
-function alertsChanged(): void {
-  pushAlert();
+  if (at !== undefined) alertExpiryTimer = setTimeout(alertsChanged, Math.min(Math.max(at - Date.now(), 0) + 50, 2 ** 31 - 1));
 }
 // Toasts: recorded (last 20, for alertStatus) and shown by Electron unless PROMPTLING_TOASTS=off (e2e).
 const toastsShown = new Set<Notification>(); // kept until closed, so Windows keeps the click handler
@@ -310,9 +320,8 @@ export function onToastClick(): void {
   showWindow();
   win?.webContents.send('alert:open');
 }
-// Raise an alert; a new one (or a changed kind) also toasts when the level, snooze and a hidden box say so.
-function raiseAlert(kind: AlertKind, source: AlertSource, id: string, label: string, folder?: string, until?: number): void {
-  if (alerts.raise(kind, source, id, label, until) && shouldToast(kind, { ...alertNow(), hidden: !win?.isVisible() })) toast(kind, toastText(kind, source, folder));
+function raiseAlert(kind: AlertKind, source: AlertSource, id: string, where: string, until?: number): void {
+  alerts.raise(kind, source, id, where, until);
   alertsChanged();
 }
 export function setAlertLevel(level: unknown): void {
@@ -354,7 +363,7 @@ const approvals = new Approvals(
       if (alerts.clearSource('approval')) alertsChanged();
     } else if (card.id !== shownCard) {
       alerts.clearSource('approval');
-      raiseAlert('needs-you', 'approval', `approval:${card.id}`, LABEL.approval);
+      raiseAlert('needs-you', 'approval', `approval:${card.id}`, 'Promptling');
     }
     shownCard = card?.id;
   },
@@ -434,8 +443,8 @@ const hookListener = createHookListener({
     outside.event(e.session, s, e.cwd === undefined ? undefined : folder);
     const id = `outside:${e.session}`;
     const until = Date.now() + OUTSIDE_EXPIRE_MS;
-    if (s === 'waiting') raiseAlert('needs-you', 'outside', id, outsideLabel('needs-you', folder), folder, until);
-    else if (s === 'error') raiseAlert('error', 'outside', id, outsideLabel('error', folder), folder, until);
+    if (s === 'waiting') raiseAlert('needs-you', 'outside', id, folder, until);
+    else if (s === 'error') raiseAlert('error', 'outside', id, folder, until);
     else if (alerts.clear(id)) alertsChanged();
     showPet(false);
   },
@@ -469,8 +478,9 @@ export function hookStatus() {
 export function alertStatus() {
   const a = alerts.current();
   const { level, snoozed } = alertNow();
-  const view = (x: typeof a) => (x ? { kind: x.kind, source: x.source, label: x.label } : null);
-  return { current: view(a), pill: view(pillAlert(a, level, snoozed)), level, snoozed, toasts: toastLog };
+  const target = targetOf(a);
+  const current = a ? { kind: a.kind, source: a.source, label: alertLabel(a.kind, a.where) } : null;
+  return { current, target, pill: target === 'bell' ? current : null, level, snoozed, toasts: toastLog };
 }
 export function outsideStatus() {
   const o = outside.current();
@@ -818,7 +828,7 @@ async function runReply(id: string, text: string): Promise<void> {
     send('reply:end');
     mood.event('end');
     if ((reply.trim() || tools.size) && unseen()) {
-      raiseAlert('ready', 'reply', 'reply', LABEL.ready);
+      raiseAlert('ready', 'reply', 'reply', 'Promptling');
     }
   } catch (err) {
     // Stop and New chat abort on purpose: that is an ordinary end, not an error.
@@ -830,7 +840,7 @@ async function runReply(id: string, text: string): Promise<void> {
       send('reply:error', e.info);
       mood.event('error');
       if (unseen()) {
-        raiseAlert('error', 'reply', 'reply', LABEL.error);
+        raiseAlert('error', 'reply', 'reply', 'Promptling');
       }
       logError(e);
     }
@@ -869,6 +879,7 @@ function showChosenPet(): void {
   if (reason) logPets(reason);
   shownPet = pet;
   setPet(pet);
+  alertsChanged(); // the new sheet may lack the alert's row, or have it
 }
 
 // Tray → Pet → Refresh pets: picks up pets added or removed since startup.
@@ -1143,7 +1154,7 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
       if (!win || e.sender !== win.webContents) return;
       const a = alerts.current();
       if (a?.source !== 'outside') {
-        pushAlert(); // the bell was stale (its alert expired or changed): redraw it
+        alertsChanged(); // the bell was stale (its alert expired or changed): redraw it
         return;
       }
       alerts.clear(a.id);
@@ -1191,8 +1202,11 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
     showChosenPet();
     win?.on('session-end', removeHooksOnExit); // Windows shutdown and logout skip before-quit
     win?.webContents.on('did-finish-load', pushToolsState);
-    win?.webContents.on('did-finish-load', pushAlert);
-    win?.webContents.once('did-finish-load', () => win && createPet(win, shownPet, companionView(loadSettings()).petShown, (p) => void installPetFromZip(p), (phase) => compact && dragBox(phase), !compact));
+    win?.webContents.on('did-finish-load', alertsChanged);
+    const petChanged = () => {
+      if (!isQuitting) alertsChanged();
+    };
+    win?.webContents.once('did-finish-load', () => win && createPet(win, shownPet, companionView(loadSettings()).petShown, (p) => void installPetFromZip(p), (phase) => compact && dragBox(phase), !compact, { change: petChanged }));
     initPicker({ list: pickerItems, choose: choosePetById, done: keepChosenPet, closed: dropPetPreview, install: () => void installPetDialog(), drop: (p) => void installPetFromZip(p) });
     // Before the tray, so a tray that fails to load can't leave the listener off; notify() keeps a balloon until the tray exists.
     repairHooks();

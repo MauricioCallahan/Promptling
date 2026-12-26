@@ -46,7 +46,8 @@ function makeRoom(box: BrowserWindow): void {
 // A window of its own: the box would have to be transparent to hold the pet, and Windows can't resize transparent windows.
 // shortcut: the whole 96x104 rectangle takes clicks, even transparent pixels; add setIgnoreMouseEvents hit-testing if it gets in the way
 // Without a valid pet the window keeps the placeholder picture. A disabled pet's window exists but stays hidden.
-export function createPet(box: BrowserWindow, chosen: Pet | undefined, enabled: boolean, onDrop: (zipPath: string) => void, onDrag: (phase: unknown) => void, makesRoom: boolean): void {
+// on.change: the pet appeared, disappeared, loaded or broke, so main has to route its alert again.
+export function createPet(box: BrowserWindow, chosen: Pet | undefined, enabled: boolean, onDrop: (zipPath: string) => void, onDrag: (phase: unknown) => void, makesRoom: boolean, on: { change: () => void }): void {
   sprite = chosen;
   shown = enabled;
   owner = box;
@@ -72,7 +73,14 @@ export function createPet(box: BrowserWindow, chosen: Pet | undefined, enabled: 
   pet.webContents.once('did-finish-load', () => {
     ready = true;
     setPet(sprite);
+    on.change();
   });
+  pet.webContents.on('render-process-gone', () => {
+    ready = false;
+    on.change();
+  });
+  pet.on('show', () => on.change());
+  pet.on('hide', () => on.change());
   if (makesRoom) makeRoom(box); // a saved spot from before the pet existed may be too high
   place(box);
   box.on('move', () => place(box));
@@ -122,6 +130,11 @@ export function setPetEnabled(on: boolean): void {
     place(owner);
     pet?.showInactive();
   } else pet?.hide();
+}
+
+// Whether the pet can act out a row right now: on screen, its page loaded, and a sheet that has the row (not idle instead).
+export function petCanShow(row: number): boolean {
+  return !!pet && ready && !!sprite && pet.isVisible() && playableRow(row, sprite.rows) === row;
 }
 
 // Plays one row of the sheet (0 = idle, see ROWS); a row the sheet doesn't have plays idle instead.

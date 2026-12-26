@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createAlerts, isSnoozed, LABEL, outsideLabel, pillAlert, shouldToast, SNOOZE_MS, toastText } from './alerts';
+import { ALERT_STATE, alertLabel, alertTarget, createAlerts, isSnoozed, SNOOZE_MS, toastText, type AlertKind, type AlertTarget } from './alerts';
+import type { AlertLevel } from './settings';
 
 const make = () => {
   let t = 1000;
@@ -22,16 +23,26 @@ test('ties go to the newest raise', () => {
   const { a } = make();
   a.raise('needs-you', 'outside', 'o1', 'one');
   a.raise('needs-you', 'outside', 'o2', 'two');
-  assert.equal(a.current()?.label, 'two');
+  assert.equal(a.current()?.where, 'two');
 });
-test('same id and kind returns false, keeps n and updates the label; a new kind returns true', () => {
+test('same id and kind returns false, keeps n and updates where; a new kind returns true', () => {
   const { a } = make();
   assert.equal(a.raise('needs-you', 'outside', 'o1', 'one'), true);
   a.raise('needs-you', 'outside', 'o2', 'two');
   assert.equal(a.raise('needs-you', 'outside', 'o1', 'uno'), false);
-  assert.equal(a.current()?.label, 'two'); // o1 kept its older n
+  assert.equal(a.current()?.where, 'two'); // o1 kept its older n
   assert.equal(a.raise('error', 'outside', 'o1', 'err'), true);
-  assert.equal(a.current()?.label, 'two'); // needs-you still beats error
+  assert.equal(a.current()?.where, 'two'); // needs-you still beats error
+});
+test('a repeated raise keeps the toasted mark; a new kind drops it, so it can notify again', () => {
+  const { a } = make();
+  a.raise('needs-you', 'outside', 'o1', 'one');
+  a.current()!.toasted = true;
+  a.raise('needs-you', 'outside', 'o1', 'one', 9000);
+  assert.equal(a.current()?.toasted, true);
+  assert.equal(a.current()?.until, 9000);
+  a.raise('error', 'outside', 'o1', 'one');
+  assert.equal(a.current()?.toasted, undefined);
 });
 test('clear and clearSource', () => {
   const { a } = make();
@@ -68,29 +79,59 @@ test('isSnoozed edge cases', () => {
   assert.equal(isSnoozed(1000 + SNOOZE_MS, 1000), true);
   assert.equal(isSnoozed(1000 + 3 * SNOOZE_MS, 1000), false);
 });
-test('pillAlert is hidden when off or snoozed', () => {
-  assert.equal(pillAlert('a', 'off', false), undefined);
-  assert.equal(pillAlert('a', 'all', true), undefined);
-  assert.equal(pillAlert('a', 'needs-you', false), 'a');
-  assert.equal(pillAlert(undefined, 'all', false), undefined);
+// Every combination, written out: level, snoozed, box hidden, pet shows -> where needs-you, error and ready go.
+const TARGETS: [AlertLevel, boolean, boolean, boolean, AlertTarget, AlertTarget, AlertTarget][] = [
+  ['all', false, false, true, 'pet', 'pet', 'pet'],
+  ['all', false, false, false, 'bell', 'bell', 'bell'],
+  ['all', false, true, true, 'toast', 'toast', 'toast'],
+  ['all', false, true, false, 'toast', 'toast', 'toast'],
+  ['all', true, false, true, 'none', 'none', 'none'],
+  ['all', true, false, false, 'none', 'none', 'none'],
+  ['all', true, true, true, 'none', 'none', 'none'],
+  ['all', true, true, false, 'none', 'none', 'none'],
+  ['needs-you', false, false, true, 'pet', 'pet', 'pet'],
+  ['needs-you', false, false, false, 'bell', 'bell', 'bell'],
+  ['needs-you', false, true, true, 'toast', 'none', 'none'],
+  ['needs-you', false, true, false, 'toast', 'none', 'none'],
+  ['needs-you', true, false, true, 'none', 'none', 'none'],
+  ['needs-you', true, false, false, 'none', 'none', 'none'],
+  ['needs-you', true, true, true, 'none', 'none', 'none'],
+  ['needs-you', true, true, false, 'none', 'none', 'none'],
+  ['off', false, false, true, 'none', 'none', 'none'],
+  ['off', false, false, false, 'none', 'none', 'none'],
+  ['off', false, true, true, 'none', 'none', 'none'],
+  ['off', false, true, false, 'none', 'none', 'none'],
+  ['off', true, false, true, 'none', 'none', 'none'],
+  ['off', true, false, false, 'none', 'none', 'none'],
+  ['off', true, true, true, 'none', 'none', 'none'],
+  ['off', true, true, false, 'none', 'none', 'none'],
+];
+test('alertTarget: every kind, pet, box, level and snooze', () => {
+  const seen = new Set<string>();
+  for (const [level, snoozed, boxHidden, petShows, ...want] of TARGETS) {
+    (['needs-you', 'error', 'ready'] as AlertKind[]).forEach((kind, i) => {
+      const o = { level, snoozed, boxHidden, petShows };
+      const what = `${kind} ${JSON.stringify(o)}`;
+      seen.add(what);
+      assert.equal(alertTarget(kind, o), want[i], what);
+    });
+  }
+  assert.equal(seen.size, 72);
 });
-test('shouldToast table', () => {
-  const o = (level: 'all' | 'needs-you' | 'off', snoozed = false, hidden = true) => ({ level, snoozed, hidden });
-  assert.equal(shouldToast('needs-you', o('needs-you', false, false)), false); // visible never
-  assert.equal(shouldToast('needs-you', o('needs-you')), true);
-  assert.equal(shouldToast('ready', o('needs-you')), false);
-  assert.equal(shouldToast('error', o('needs-you')), false);
-  assert.equal(shouldToast('ready', o('all')), true);
-  assert.equal(shouldToast('error', o('all')), true);
-  assert.equal(shouldToast('needs-you', o('off')), false);
-  assert.equal(shouldToast('needs-you', o('all', true)), false);
+test('each kind has its pet row', () => assert.deepEqual(ALERT_STATE, { 'needs-you': 'waiting', error: 'error', ready: 'replied' }));
+test('labels name the AI and where it happened', () => {
+  for (const where of ['alpha', 'Promptling']) {
+    assert.equal(alertLabel('needs-you', where), `Claude in ${where} needs you`);
+    assert.equal(alertLabel('ready', where), `Claude in ${where} has a reply ready`);
+    assert.equal(alertLabel('error', where), `Claude in ${where} stopped`);
+    for (const kind of ['needs-you', 'error', 'ready'] as const) assert.doesNotMatch(alertLabel(kind, where), /[\\/]/);
+  }
 });
-test('labels and toast texts carry the folder and no path', () => {
-  assert.match(outsideLabel('needs-you', 'proj'), /proj needs you/);
-  assert.match(outsideLabel('error', 'proj'), /proj stopped/);
+test('toast texts carry the folder and no path', () => {
   const texts = [toastText('needs-you', 'outside', 'proj'), toastText('error', 'outside', 'proj'), toastText('needs-you', 'approval'), toastText('ready', 'reply'), toastText('error', 'reply')];
-  for (const t of texts) assert.doesNotMatch(t.title + t.body + Object.values(LABEL).join(), /[\\/]/);
+  for (const t of texts) assert.doesNotMatch(t.title + t.body, /[\\/]/);
   assert.match(toastText('needs-you', 'outside', 'proj').body, /proj/);
+  assert.match(toastText('error', 'outside', 'proj').body, /proj/);
   assert.equal(toastText('needs-you', 'approval').title, 'Claude is waiting');
 });
 

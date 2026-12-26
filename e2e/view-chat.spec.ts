@@ -14,7 +14,7 @@ let profile: string;
 
 test.beforeAll(async () => {
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-e2e-'));
-  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { compact: true } }));
+  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { compact: true }, pet: { enabled: false } })); // with the pet shown, the ready alert goes to it, not the bell
   const env = { ...process.env, PROMPTLING_CLAUDE: process.env.FAKE_CLAUDE_PATH ?? path.join(__dirname, 'fixtures', 'fake-claude.cmd') };
   delete (env as NodeJS.ProcessEnv).PROMPTLING_BRIDGE;
   app = await _electron.launch({ args: ['.', `--user-data-dir=${profile}`], env });

@@ -238,7 +238,7 @@ Every alert shows in exactly one place: on the pet when you can see it, otherwis
 
 Plan: docs/milestones/m2.8/bullet-5-one-alert.md
 
-- [ ] **M2.8-5.1 Alert routing.** `alertTarget()` in `alerts.ts` (pet, bell, toast or none); `main.ts` routes every alert through it and re-routes when the pet or box is shown or hidden. Alert text uses the AI's name ("Claude"), never the model name.
+- [x] **M2.8-5.1 Alert routing.** `alertTarget()` in `alerts.ts` (pet, bell, toast or none); `main.ts` routes every alert through it and re-routes when the pet or box is shown or hidden. Alert text uses the AI's name ("Claude"), never the model name.
   _Done when:_ `alerts.test.ts` covers every combination of pet visible, box hidden, level and snooze.
 - [ ] **M2.8-5.2 Instant permission prompts (#48).** Also install a `PermissionRequest` hook and map it to `waiting`, keeping `Notification` as a fallback that adds nothing for a prompt already shown. Watch only.
   _Done when:_ the listener answers 204 with no decision, startup repair adds the hook to existing installs, and by hand the alert shows as soon as the prompt does.

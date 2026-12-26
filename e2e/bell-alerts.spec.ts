@@ -21,7 +21,7 @@ const SESSIONS = [A, B, C];
 
 type Toast = { kind: string; title: string; body: string };
 type View = { kind: string; source: string; label: string } | null;
-type Status = { current: View; pill: View; level: string; snoozed: boolean; toasts: Toast[] };
+type Status = { current: View; target: string; pill: View; level: string; snoozed: boolean; toasts: Toast[] };
 
 let app: ElectronApplication;
 let page: Page;
@@ -79,7 +79,8 @@ test.beforeAll(async () => {
   port = (s.address() as net.AddressInfo).port;
   await new Promise((r) => s.close(r));
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-e2e-'));
-  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { compact: true }, hooks: { enabled: true, port, token: TOKEN } }));
+  // The pet is off: with it on screen an alert goes to the pet, not the bell.
+  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { compact: true }, pet: { enabled: false }, hooks: { enabled: true, port, token: TOKEN } }));
   const env = { ...process.env, PROMPTLING_BRIDGE: 'fake', CLAUDE_CONFIG_DIR: path.join(profile, 'claude') };
   delete (env as NodeJS.ProcessEnv).ELECTRON_RUN_AS_NODE;
   app = await _electron.launch({ args: ['.', `--user-data-dir=${profile}`], env });
@@ -106,7 +107,7 @@ test('an outside permission prompt rings the bell on the pill, and a click clear
   await perm(A, ALPHA);
   await expect(bell()).toBeVisible();
   await expect(bell()).toHaveAttribute('data-kind', 'needs-you');
-  await expect(bell()).toHaveAttribute('aria-label', 'Claude Code in alpha needs you');
+  await expect(bell()).toHaveAttribute('aria-label', 'Claude in alpha needs you');
   await expect.poll(() => page.locator('#alert-bell[data-ring]').count(), { intervals: [20, 20, 20, 50], timeout: 5_000 }).toBe(1);
   await expect.poll(barWidth).toBe(160); // the bell sits inside the Ask pill
   const s = await status();
@@ -209,6 +210,8 @@ test('levels and snooze', async () => {
   await call('setAlertLevel', 'needs-you');
 
   // Snooze silences the toast and the bell; resuming brings the alert back.
+  await page.keyboard.press('Escape'); // the chat box is still open, and the bell shows on the collapsed pill only
+  await expect.poll(mode).toBe('collapsed');
   const n = (await status()).toasts.length;
   await call('snoozeAlerts', true);
   expect((await status()).snoozed).toBe(true);
@@ -220,10 +223,15 @@ test('levels and snooze', async () => {
   expect(s.pill).toBeNull();
   expect(s.toasts.length).toBe(n);
   await call('snoozeAlerts', false);
-  expect((await status()).snoozed).toBe(false);
-  expect((await status()).pill?.kind).toBe('needs-you');
+  const r = await status();
+  expect(r.snoozed).toBe(false);
+  expect(r.target).toBe('toast'); // the box is still hidden: the alert notifies now
+  expect(r.pill).toBeNull();
+  expect(r.toasts.length).toBe(n + 1);
   await call('toggleWindow');
   await expect.poll(visible).toBe(true);
+  await expect(bell()).toBeVisible();
+  expect((await status()).target).toBe('bell');
   await endSession(A);
 });
 
@@ -236,6 +244,7 @@ test('Companion off hides the pet and the alerts in one go; on brings both back'
     await page.waitForTimeout(300);
   }
   await expect.poll(mode).toBe('collapsed');
+  await call('togglePetHidden'); // this spec launches with the pet off
   await expect.poll(petVisible).toBe(true);
   await call('setCompanion', false);
   expect(saved()).toBe(false);
@@ -256,7 +265,13 @@ test('Companion off hides the pet and the alerts in one go; on brings both back'
   await call('setCompanion', true);
   expect(saved()).toBe(true);
   await expect.poll(petVisible).toBe(true);
+  // Back on the pet, so no bell; hiding the pet moves the alert to the pill.
+  await expect.poll(async () => (await status()).target).toBe('pet');
+  await expect(bell()).toBeHidden();
+  await call('togglePetHidden');
+  await expect.poll(petVisible).toBe(false);
   await expect(bell()).toBeVisible();
+  expect((await status()).target).toBe('bell');
   await endSession(B);
   await endSession(C);
   await expect(bell()).toBeHidden();

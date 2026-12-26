@@ -1,6 +1,7 @@
-// The bell alerts: which one is the most urgent, when the pill shows it and when a toast goes out. Electron-free, so
-// node --test can load it. Ids (they hold card and session ids) stay in main; labels and toast texts are fixed text plus
-// a folder name from folderName, never a prompt, tool input, path or reply text.
+// The alerts: which one is the most urgent, and the one place it shows (the pet, the chat bar, a Windows notification or
+// nowhere). Electron-free, so node --test can load it. Ids (they hold card and session ids) stay in main; labels and toast
+// texts are fixed text plus a folder name from folderName, never a prompt, tool input, path or reply text.
+import type { PetState } from './petState';
 import type { AlertLevel } from './settings';
 
 export type AlertKind = 'needs-you' | 'error' | 'ready';
@@ -9,29 +10,36 @@ export interface Alert {
   id: string;
   kind: AlertKind;
   source: AlertSource;
-  label: string;
+  where: string; // 'Promptling', or the outside session's folder name
   n: number; // raise counter, newest is highest
   until?: number; // epoch ms: dropped from then on
+  toasted?: true; // it has had its one Windows notification
 }
 
 const RANK: Record<AlertKind, number> = { 'needs-you': 3, error: 2, ready: 1 };
 export const SNOOZE_MS = 60 * 60_000;
 
-export const LABEL = {
-  approval: 'Claude needs you: allow a tool',
-  ready: 'Reply ready: open it',
-  error: 'Reply failed: open it',
-} as const;
+// The row the pet plays for each kind.
+export const ALERT_STATE: Record<AlertKind, PetState> = { 'needs-you': 'waiting', error: 'error', ready: 'replied' };
 
-export const outsideLabel = (kind: 'needs-you' | 'error', folder: string): string =>
-  kind === 'needs-you' ? `Claude Code in ${folder} needs you` : `Claude Code in ${folder} stopped on an error`;
+export type AlertTarget = 'pet' | 'bell' | 'toast' | 'none';
+// petShows: the pet is on screen and can play this kind's row. With the box hidden the pet hides too, so the box comes first.
+export function alertTarget(kind: AlertKind, o: { level: AlertLevel; snoozed: boolean; boxHidden: boolean; petShows: boolean }): AlertTarget {
+  if (o.level === 'off' || o.snoozed) return 'none';
+  if (o.boxHidden) return kind === 'needs-you' || o.level === 'all' ? 'toast' : 'none';
+  return o.petShows ? 'pet' : 'bell';
+}
 
-export function toastText(kind: AlertKind, source: AlertSource, folder = 'session'): { title: string; body: string } {
+export const AI_NAME = 'Claude'; // the AI behind the chat bar, never the model name
+const PHRASE: Record<AlertKind, string> = { 'needs-you': 'needs you', ready: 'has a reply ready', error: 'stopped' };
+export const alertLabel = (kind: AlertKind, where: string): string => `${AI_NAME} in ${where} ${PHRASE[kind]}`;
+
+export function toastText(kind: AlertKind, source: AlertSource, where = 'session'): { title: string; body: string } {
   if (source === 'approval') return { title: 'Claude is waiting', body: 'Claude wants to use a tool. Open Promptling to allow or deny it.' };
   if (source === 'outside') {
     return kind === 'error'
-      ? { title: 'Claude Code stopped', body: `${folder} stopped on an error.` }
-      : { title: 'Claude Code needs you', body: `${folder} is waiting for your answer.` };
+      ? { title: 'Claude Code stopped', body: `${where} stopped on an error.` }
+      : { title: 'Claude Code needs you', body: `${where} is waiting for your answer.` };
   }
   return kind === 'error'
     ? { title: "Claude couldn't reply", body: 'Open Promptling to see what went wrong.' }
@@ -42,15 +50,15 @@ export function createAlerts(o: { now: () => number }) {
   const map = new Map<string, Alert>();
   let counter = 0;
   return {
-    // true only when the id is new or its kind changed (that is what rings and toasts)
-    raise(kind: AlertKind, source: AlertSource, id: string, label: string, until?: number): boolean {
+    // true only when the id is new or its kind changed (that is a new alert: it rings and can notify again)
+    raise(kind: AlertKind, source: AlertSource, id: string, where: string, until?: number): boolean {
       const old = map.get(id);
       if (old && old.kind === kind) {
-        old.label = label;
+        old.where = where;
         old.until = until;
         return false;
       }
-      map.set(id, { id, kind, source, label, n: ++counter, ...(until === undefined ? {} : { until }) });
+      map.set(id, { id, kind, source, where, n: ++counter, ...(until === undefined ? {} : { until }) });
       return true;
     },
     clear(id: string): boolean {
@@ -73,7 +81,7 @@ export function createAlerts(o: { now: () => number }) {
       }
       return best;
     },
-    // The earliest until still ahead, so main can redraw the pill when an alert runs out (nothing else would).
+    // The earliest until still ahead, so main can route again when an alert runs out (nothing else would).
     nextExpiry(): number | undefined {
       let at: number | undefined;
       for (const a of map.values()) if (a.until !== undefined && (at === undefined || a.until < at)) at = a.until;
@@ -85,12 +93,4 @@ export function createAlerts(o: { now: () => number }) {
 // A hand-edited far-future snoozeUntil is ignored: at most an hour (and a minute of slack) ahead counts.
 export function isSnoozed(until: number | undefined, now: number): boolean {
   return until !== undefined && until > now && until - now <= SNOOZE_MS + 60_000;
-}
-
-export function pillAlert<T>(a: T | undefined, level: AlertLevel, snoozed: boolean): T | undefined {
-  return level === 'off' || snoozed ? undefined : a;
-}
-
-export function shouldToast(kind: AlertKind, o: { level: AlertLevel; snoozed: boolean; hidden: boolean }): boolean {
-  return o.level !== 'off' && !o.snoozed && o.hidden && (kind === 'needs-you' || o.level === 'all');
 }
