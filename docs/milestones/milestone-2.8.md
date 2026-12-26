@@ -228,6 +228,27 @@ Plan: docs/milestones/m2.8/bullet-4-bell-alerts.md
 
 Open points: decided (default level Only when Claude needs me; `ready` does not ring). Open questions on the tray `bell-off` icon, the toast icon and the installer's AppUserModelId are in the plan.
 
+## Bullet 5: one alert at a time, pet or chat bar
+
+_Added 2026-12-26. Takes in #48, #49 and #50 (closed on GitHub and moved here)._
+
+Every alert shows in exactly one place: on the pet when you can see it, otherwise in the chat bar. Branch: `m2.8-hooks`.
+
+**Done when** with the pet visible only the pet alerts; with the pet hidden or broken only the chat bar does; with the whole box hidden a Windows notification does; and Off or Snooze silences all three.
+
+Plan: docs/milestones/m2.8/bullet-5-one-alert.md
+
+- [ ] **M2.8-5.1 Alert routing.** `alertTarget()` in `alerts.ts` (pet, bell, toast or none); `main.ts` routes every alert through it and re-routes when the pet or box is shown or hidden. Alert text uses the AI's name ("Claude"), never the model name.
+  _Done when:_ `alerts.test.ts` covers every combination of pet visible, box hidden, level and snooze.
+- [ ] **M2.8-5.2 Instant permission prompts (#48).** Also install a `PermissionRequest` hook and map it to `waiting`, keeping `Notification` as a fallback that adds nothing for a prompt already shown. Watch only.
+  _Done when:_ the listener answers 204 with no decision, startup repair adds the hook to existing installs, and by hand the alert shows as soon as the prompt does.
+- [ ] **M2.8-5.3 Pet alert.** The pet holds the waiting, error or replied animation until the alert is seen (a reply is seen when its own chat is showing); a press without a drag opens it.
+  _Done when:_ each kind holds until seen, a click opens the right place and dragging still moves the box.
+- [ ] **M2.8-5.4 Chat bar alert.** Status labels on the pill, the looping "Needs you" bell, the one-line strip in the open chat box, and your messages on the right, as in the Figma draft.
+  _Done when:_ it matches the draft, the bell does not move with reduced motion, and `bell-alerts.spec.ts` is updated.
+- [ ] **M2.8-5.5 Settings, tests and docs (#50).** Remove the Companion switch (a saved `companion: false` is ignored); test that a snooze ends on its own (also after a restart) and that nothing rocks with reduced motion; fix `docs/tools.md`.
+  _Done when:_ `npm test`, `npm run e2e` and `npm run e2e:real` pass.
+
 ---
 
 ## Risks and fallbacks
