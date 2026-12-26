@@ -267,8 +267,8 @@ declare const pet: {
   onCollapse(cb: (instant: boolean) => void): void;
   onRestore(cb: () => void): void;
   onAlert(cb: (a: unknown) => void): void;
-  onAlertOpen(cb: () => void): void;
-  dismissAlert(): void;
+  onAlertOpen(cb: (source: 'approval' | 'reply') => void): void;
+  openAlert(): void;
   onToolsState(cb: (state: ToolsState) => void): void;
   setToolOn(key: string, on: boolean): void;
 };
@@ -487,16 +487,19 @@ function showAlert(a: unknown): void {
   document.body.dataset.alert = '';
   ringBell();
 }
-function openAlert(): void {
-  if (!shownAlert) return;
+// What main opens after a click on the pet, the bell or a notification. It does not read shownAlert: that is null when the
+// pet has the alert.
+function openAlert(source: 'approval' | 'reply'): void {
   // The full box has no modes: showing the window (main already did) is enough, and setMode would apply compact styling.
-  if (!compact && shownAlert.source !== 'outside') return;
-  if (shownAlert.source === 'approval') expand('chat');
-  else if (shownAlert.source === 'reply') {
-    if (ending && !doneKept && replyEl?.isConnected) fillDone(replyEl); // the bell can beat the stage pill's last 600ms: build the card now
-    doneKept ? setMode('finished') : openList();
+  if (!compact) return;
+  if (source === 'approval') {
+    if (mode !== 'chat') setMode('chat');
+    allowOnce.focus();
+    return;
   }
-  else pet.dismissAlert();
+  if (mode === 'chat' || mode === 'finished') return; // the reply is on screen
+  if (ending && !doneKept && replyEl?.isConnected) fillDone(replyEl); // a click can beat the stage pill's last 600ms: build the card now
+  doneKept ? setMode('finished') : expand('chat');
 }
 function fillDone(el: HTMLElement): void {
   const copy = el.cloneNode(true) as HTMLElement; // the rendered Markdown, tool lines and Copy buttons come along
@@ -1135,7 +1138,7 @@ document.getElementById('ask')!.addEventListener('click', () => {
   if (askHeld) return void (askHeld = false); // the press was a hold or a drag: it moved the box instead
   compose();
 });
-alertBell.addEventListener('click', openAlert);
+alertBell.addEventListener('click', () => pet.openAlert());
 pet.onAlert(showAlert);
 pet.onAlertOpen(openAlert);
 document.addEventListener('keydown', (e) => {

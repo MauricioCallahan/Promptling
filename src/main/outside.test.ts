@@ -129,6 +129,25 @@ test('pickShown: the in-app state wins unless idle', () => {
   assert.deepEqual(seq, ['thinking', 'replied', 'working']);
 });
 
+test('pickShown: a held alert wins over the in-app and the outside state', () => {
+  assert.equal(pickShown('thinking', 'working', 'waiting'), 'waiting');
+  assert.equal(pickShown('idle', 'idle', 'replied'), 'replied');
+  assert.equal(pickShown('thinking', 'working', undefined), 'thinking');
+});
+
+test('a seen session counts as idle until its next event, and the list still says what it does', () => {
+  const { o } = make();
+  o.event('a', 'waiting', 'alpha');
+  o.event('b', 'working', 'beta');
+  o.seen('a');
+  o.seen('zzz'); // unknown session is harmless
+  assert.equal(o.current(), 'working');
+  assert.equal(o.isWaiting('a'), true); // so the late Notification stays skipped
+  assert.deepEqual(o.sessions()[0], { folder: 'alpha', state: 'waiting' });
+  o.event('a', 'waiting');
+  assert.equal(o.current(), 'waiting');
+});
+
 test('folderName of Windows and POSIX paths', () => {
   assert.equal(folderName('C:\\Users\\me\\alpha\\'), 'alpha');
   assert.equal(folderName('/home/u/beta'), 'beta');

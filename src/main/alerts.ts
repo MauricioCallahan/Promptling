@@ -30,6 +30,12 @@ export function alertTarget(kind: AlertKind, o: { level: AlertLevel; snoozed: bo
   return o.petShows ? 'pet' : 'bell';
 }
 
+// Whether the user can see a reply that ended: not behind a hidden box or the pill, and in an open chat only its own.
+export function replySeen(o: { visible: boolean; compact: boolean; mode: string; sameChat: boolean }): boolean {
+  if (!o.visible || (o.compact && o.mode === 'collapsed')) return false;
+  return !o.compact || o.mode === 'chat' ? o.sameChat : true;
+}
+
 export const AI_NAME = 'Claude'; // the AI behind the chat bar, never the model name
 const PHRASE: Record<AlertKind, string> = { 'needs-you': 'needs you', ready: 'has a reply ready', error: 'stopped' };
 export const alertLabel = (kind: AlertKind, where: string): string => `${AI_NAME} in ${where} ${PHRASE[kind]}`;

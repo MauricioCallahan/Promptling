@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ALERT_STATE, alertLabel, alertTarget, createAlerts, isSnoozed, SNOOZE_MS, toastText, type AlertKind, type AlertTarget } from './alerts';
+import { ALERT_STATE, alertLabel, alertTarget, createAlerts, isSnoozed, replySeen, SNOOZE_MS, toastText, type AlertKind, type AlertTarget } from './alerts';
 import type { AlertLevel } from './settings';
 
 const make = () => {
@@ -150,4 +150,22 @@ test('nextExpiry gives the earliest until still held, and nothing once it is dro
   t = 5000;
   assert.equal(a.current()?.id, 'r');
   assert.equal(a.nextExpiry(), undefined);
+});
+
+test('replySeen: a hidden box or the pill never, an open chat only its own, anything else yes', () => {
+  // visible, compact, mode, sameChat -> seen
+  const table: [boolean, boolean, string, boolean, boolean][] = [
+    [false, true, 'chat', true, false],
+    [false, false, 'collapsed', true, false],
+    [true, true, 'collapsed', true, false],
+    [true, true, 'collapsed', false, false],
+    [true, true, 'chat', true, true],
+    [true, true, 'chat', false, false],
+    [true, false, 'collapsed', true, true], // the full box has no modes: main's mode stays 'collapsed'
+    [true, false, 'collapsed', false, false],
+    [true, true, 'working', false, true],
+    [true, true, 'finished', false, true],
+    [true, true, 'chats', false, true],
+  ];
+  for (const [visible, compact, mode, sameChat, want] of table) assert.equal(replySeen({ visible, compact, mode, sameChat }), want, `${visible} ${compact} ${mode} ${sameChat}`);
 });

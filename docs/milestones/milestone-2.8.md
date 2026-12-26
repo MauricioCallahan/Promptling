@@ -242,7 +242,7 @@ Plan: docs/milestones/m2.8/bullet-5-one-alert.md
   _Done when:_ `alerts.test.ts` covers every combination of pet visible, box hidden, level and snooze.
 - [x] **M2.8-5.2 Instant permission prompts (#48).** Also install a `PermissionRequest` hook and map it to `waiting`, keeping `Notification` as a fallback that adds nothing for a prompt already shown. Watch only.
   _Done when:_ the listener answers 204 with no decision, startup repair adds the hook to existing installs, and by hand the alert shows as soon as the prompt does.
-- [ ] **M2.8-5.3 Pet alert.** The pet holds the waiting, error or replied animation until the alert is seen (a reply is seen when its own chat is showing); a press without a drag opens it.
+- [x] **M2.8-5.3 Pet alert.** The pet holds the waiting, error or replied animation until the alert is seen (a reply is seen when its own chat is showing); a press without a drag opens it.
   _Done when:_ each kind holds until seen, a click opens the right place and dragging still moves the box.
 - [ ] **M2.8-5.4 Chat bar alert.** Status labels on the pill, the looping "Needs you" bell, the one-line strip in the open chat box, and your messages on the right, as in the Figma draft.
   _Done when:_ it matches the draft, the bell does not move with reduced motion, and `bell-alerts.spec.ts` is updated.

@@ -17,7 +17,7 @@ import { createPet, petCanShow, PET_SIZE, playRow, setPet, setPetEnabled, setPet
 import { createMood, STATE_ROW, type PetState } from './petState';
 import { hookState } from './hookEvent';
 import { createOutside, folderName, fromPromptling, OUTSIDE_EXPIRE_MS, pickShown, sessionLines } from './outside';
-import { type Alert, ALERT_STATE, type AlertKind, alertLabel, type AlertSource, type AlertTarget, alertTarget, createAlerts, isSnoozed, SNOOZE_MS, toastText } from './alerts';
+import { type Alert, ALERT_STATE, type AlertKind, alertLabel, type AlertSource, type AlertTarget, alertTarget, createAlerts, isSnoozed, replySeen, SNOOZE_MS, toastText } from './alerts';
 import { COLUMNS, sheetUrl, type Pet } from './petFormat';
 import { initPicker, openPicker, pickerChanged, pickerWindow, type PickerItem } from './pickerWindow';
 import { builtInPetsDir, ensurePetsDir, logPets, petsTmpDir, pickPet, scanPets, userPetsDir, type PetScan } from './pets';
@@ -229,8 +229,8 @@ function createWindow(): void {
   w.on('closed', () => (win = null));
   w.on('show', () => {
     refreshTray();
+    seenCheck(); // first, so the pet does not replay an alert that showing the box just cleared
     mood.shown();
-    seenCheck();
     alertsChanged();
   });
   w.on('hide', () => {
@@ -300,6 +300,7 @@ function alertsChanged(): void {
   clearTimeout(alertExpiryTimer);
   const at = alerts.nextExpiry();
   if (at !== undefined) alertExpiryTimer = setTimeout(alertsChanged, Math.min(Math.max(at - Date.now(), 0) + 50, 2 ** 31 - 1));
+  showPet(false); // an alert on the pet is held there, and let go once it is elsewhere
 }
 // Toasts: recorded (last 20, for alertStatus) and shown by Electron unless PROMPTLING_TOASTS=off (e2e).
 const toastsShown = new Set<Notification>(); // kept until closed, so Windows keeps the click handler
@@ -317,8 +318,24 @@ function toast(kind: AlertKind, text: { title: string; body: string }): void {
   n.show();
 }
 export function onToastClick(): void {
+  openAlert();
+}
+// Opens the current alert, for a click on the pet, the bell or a notification.
+export function openAlert(): void {
+  if (!win) return;
+  const a = alerts.current();
+  if (!a) return showWindow(); // a notification clicked after its alert was gone
+  if (a.source === 'outside') {
+    if (!win.isVisible()) showWindow();
+    alerts.clear(a.id);
+    outside.seen(a.id.slice('outside:'.length));
+    alertsChanged();
+    popUpTray(); // Promptling can't open the terminal: the tray menu lists the sessions
+    return;
+  }
+  if (a.source === 'reply' && replyChat && shownChat !== replyChat) return void openChat(replyChat);
   showWindow();
-  win?.webContents.send('alert:open');
+  win.webContents.send('alert:open', a.source);
 }
 function raiseAlert(kind: AlertKind, source: AlertSource, id: string, where: string, until?: number): void {
   alerts.raise(kind, source, id, where, until);
@@ -348,10 +365,10 @@ export function snoozeAlerts(on: unknown): void {
   alertsChanged();
   refreshTray();
 }
-// A reply alert is for a reply the user has not seen: the box is hidden, or it is the collapsed pill.
-const unseen = () => !win?.isVisible() || (compact && mode === 'collapsed');
+// A reply alert is for a reply the user has not seen (see replySeen).
+const onScreen = () => replySeen({ visible: !!win?.isVisible(), compact, mode, sameChat: shownChat === replyChat });
 function seenCheck(): void {
-  if (!unseen() && alerts.clear('reply')) alertsChanged();
+  if (onScreen() && alerts.clear('reply')) alertsChanged();
 }
 const approvals = new Approvals(
   approvalPipe,
@@ -413,19 +430,28 @@ let hookLogged = '';
 // What the pet shows: the in-app reply (own) wins while it is not idle, else the busiest outside session.
 const outside = createOutside({ now: Date.now });
 let own: PetState = 'idle';
-let lastRow = -1;
+let lastKey = ''; // the row the pet was last told to play, and whether it was held
 let outsideTimer: NodeJS.Timeout | undefined;
 let drawnLines = '';
+// The row of an alert that is on the pet, held until the alert is seen.
+function heldState(): PetState | undefined {
+  const a = alerts.current();
+  return a && targetOf(a) === 'pet' ? ALERT_STATE[a.kind] : undefined;
+}
+// Never call alertsChanged() from here: it calls this.
 function showPet(force: boolean): void {
   const lines = sessionLines(outside.sessions()).join('\n');
   if (lines !== drawnLines) {
     drawnLines = lines;
     refreshTray();
   }
-  const row = STATE_ROW[pickShown(own, outside.current())];
-  if (force || row !== lastRow) {
-    lastRow = row;
-    playRow(row); // restarts the row, so only call it when the row changed (or the in-app mood asks)
+  const held = heldState();
+  const row = STATE_ROW[pickShown(own, outside.current(), held)];
+  const key = `${row} ${!!held}`;
+  // Restarts the row, so only when it changed, or when the in-app mood asks (which must not restart a held row).
+  if (key !== lastKey || (force && !held)) {
+    lastKey = key;
+    playRow(row, !!held);
   }
   clearTimeout(outsideTimer);
   const at = outside.nextAt();
@@ -486,7 +512,7 @@ export function alertStatus() {
 }
 export function outsideStatus() {
   const o = outside.current();
-  return { own, outside: o, shown: pickShown(own, o), lines: sessionLines(outside.sessions()) };
+  return { own, outside: o, shown: pickShown(own, o, heldState()), lines: sessionLines(outside.sessions()) };
 }
 
 // Turning on writes the hooks first and saves the setting only when that worked (a failed write saves nothing, not even a
@@ -648,6 +674,7 @@ function showChat(id: string | undefined): void {
   if (shownChat === id) return;
   shownChat = id;
   refreshTray();
+  seenCheck();
 }
 const isConnector = (name: unknown): name is string =>
   typeof name === 'string' && (Object.hasOwn(knownServers, name) || claudeAiState.some((s) => s.claudeAi && s.name === name));
@@ -829,7 +856,7 @@ async function runReply(id: string, text: string): Promise<void> {
     }
     send('reply:end');
     mood.event('end');
-    if ((reply.trim() || tools.size) && unseen()) {
+    if ((reply.trim() || tools.size) && !onScreen()) {
       raiseAlert('ready', 'reply', 'reply', 'Promptling');
     }
   } catch (err) {
@@ -841,7 +868,7 @@ async function runReply(id: string, text: string): Promise<void> {
       const e = err instanceof BridgeError ? err : new BridgeError({ case: 'unknown', message: err instanceof Error ? err.message : String(err) });
       send('reply:error', e.info);
       mood.event('error');
-      if (unseen()) {
+      if (!onScreen()) {
         raiseAlert('error', 'reply', 'reply', 'Promptling');
       }
       logError(e);
@@ -992,6 +1019,7 @@ async function deleteChat(id: string): Promise<void> {
   }
   const chat = chats.find((c) => c.id === id);
   if (!chat) return;
+  if (replyChat === id && alerts.clear('reply')) alertsChanged(); // a click must never open a deleted chat
   chats = chats.filter((c) => c !== chat);
   saveChats(chats);
   refreshTray();
@@ -1152,16 +1180,11 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
         win!.show();
       }
     });
-    ipcMain.on('alert:dismiss', (e) => {
+    ipcMain.on('alert:click', (e) => {
       if (!win || e.sender !== win.webContents) return;
-      const a = alerts.current();
-      if (a?.source !== 'outside') {
-        alertsChanged(); // the bell was stale (its alert expired or changed): redraw it
-        return;
-      }
-      alerts.clear(a.id);
-      alertsChanged();
-      popUpTray();
+      // The bell was stale (its alert expired or moved): redraw it.
+      if (targetOf(alerts.current()) !== 'bell') return alertsChanged();
+      openAlert();
     });
     ipcMain.on('box:mouse', (e, inside: unknown) => {
       if (fromBox(e) && typeof inside === 'boolean') win!.setIgnoreMouseEvents(!inside, { forward: true });
@@ -1205,10 +1228,15 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
     win?.on('session-end', removeHooksOnExit); // Windows shutdown and logout skip before-quit
     win?.webContents.on('did-finish-load', pushToolsState);
     win?.webContents.on('did-finish-load', alertsChanged);
-    const petChanged = () => {
-      if (!isQuitting) alertsChanged();
+    const petEvents = {
+      change: () => {
+        if (!isQuitting) alertsChanged();
+      },
+      click: () => {
+        if (targetOf(alerts.current()) === 'pet') openAlert(); // with no alert on the pet a click does nothing
+      },
     };
-    win?.webContents.once('did-finish-load', () => win && createPet(win, shownPet, companionView(loadSettings()).petShown, (p) => void installPetFromZip(p), (phase) => compact && dragBox(phase), !compact, { change: petChanged }));
+    win?.webContents.once('did-finish-load', () => win && createPet(win, shownPet, companionView(loadSettings()).petShown, (p) => void installPetFromZip(p), (phase) => compact && dragBox(phase), !compact, petEvents));
     initPicker({ list: pickerItems, choose: choosePetById, done: keepChosenPet, closed: dropPetPreview, install: () => void installPetDialog(), drop: (p) => void installPetFromZip(p) });
     // Before the tray, so a tray that fails to load can't leave the listener off; notify() keeps a balloon until the tray exists.
     repairHooks();

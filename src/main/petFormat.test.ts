@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkSheet, loadPet, parsePetJson, ROWS, sheetSize } from './petFormat';
+import { checkSheet, HOLD_REST_MS, holdDurations, loadPet, parsePetJson, ROWS, sheetSize } from './petFormat';
 
 // Shaped like a real Codex pet.json, extra fields included.
 const codexPet = {
@@ -123,6 +123,16 @@ test('ROWS follows the Codex row order and frame counts', () => {
       ['review', 6, true],
     ],
   );
+});
+
+test('holdDurations rests on the last frame and keeps the others', () => {
+  const waving = ROWS[3].durations;
+  const held = holdDurations(waving);
+  assert.equal(held.length, waving.length);
+  assert.deepEqual(held.slice(0, -1), waving.slice(0, -1));
+  assert.equal(held.at(-1), HOLD_REST_MS);
+  assert.equal(HOLD_REST_MS, 1500);
+  assert.equal(waving.at(-1), 280); // ROWS itself is not changed
 });
 
 test('loadPet reads a pet folder and finds its rows', () => {

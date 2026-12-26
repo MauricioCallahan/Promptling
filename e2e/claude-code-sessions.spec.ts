@@ -108,10 +108,11 @@ test('one terminal session moves the pet through thinking, running, waiting, wav
   await expect.poll(async () => (await status()).lines).toEqual([]);
 });
 
-test('an API error shows failed, then settles', async () => {
+test('an API error holds the failed row until the session ends', async () => {
   await hook('StopFailure', A, { error: 'SECRET ERROR' });
   await expect.poll(row).toBe('5');
-  await expect.poll(row, { timeout: 10_000 }).toBe('0');
+  await page.waitForTimeout(4000); // longer than an outside error lasts without its alert
+  expect(await row()).toBe('5');
   await idle();
 });
 

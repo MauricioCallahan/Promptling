@@ -110,14 +110,16 @@ contextBridge.exposeInMainWorld('pet', {
   onRestore: (cb: () => void): void => {
     ipcRenderer.on('box:restore', () => cb());
   },
-  // Main pushes the bell; the box can only dismiss an outside one.
+  // Main pushes the bell and decides what a click on it opens.
   onAlert: (cb: (a: unknown) => void): void => {
     ipcRenderer.on('alert:show', (_e, a: unknown) => cb(a));
   },
-  onAlertOpen: (cb: () => void): void => {
-    ipcRenderer.on('alert:open', () => cb());
+  onAlertOpen: (cb: (source: 'approval' | 'reply') => void): void => {
+    ipcRenderer.on('alert:open', (_e, source: unknown) => {
+      if (source === 'approval' || source === 'reply') cb(source);
+    });
   },
-  dismissAlert: (): void => {
-    ipcRenderer.send('alert:dismiss');
+  openAlert: (): void => {
+    ipcRenderer.send('alert:click');
   },
 });

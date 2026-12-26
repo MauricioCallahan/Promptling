@@ -76,7 +76,7 @@ Before the first task: done. The hook-on-quit fix (#49) is committed on its own 
   _Done when:_ `alerts.test.ts` covers every combination of pet visible, box hidden, level and snooze.
 - [x] **M2.8-5.2 Instant permission prompts (#48).** Install a `PermissionRequest` hook, map it to `waiting` in `hookState()`, keep `Notification` as a fallback. The late `Notification` for the same prompt adds nothing. Update the event list in tests and docs.
   _Done when:_ the listener answers 204 with no decision, startup repair adds the hook to existing installs, and by hand the alert shows as soon as the prompt does.
-- [ ] **M2.8-5.3 Pet alert.** Hold the alert row; treat a press without a drag as a click. One `openAlert()` in main serves the pet, the bell and the notification. A reply counts as seen only when its own chat is showing.
+- [x] **M2.8-5.3 Pet alert.** Hold the alert row; treat a press without a drag as a click. One `openAlert()` in main serves the pet, the bell and the notification. A reply counts as seen only when its own chat is showing.
   _Done when:_ each kind holds until seen, a click opens the right place and dragging still moves the box.
 - [ ] **M2.8-5.4 Chat bar alert.** Build "The chat bar alert" above.
   _Done when:_ it matches the Figma draft, the bell does not move with reduced motion, and `bell-alerts.spec.ts` is updated.
