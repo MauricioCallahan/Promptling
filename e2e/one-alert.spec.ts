@@ -38,11 +38,11 @@ const send = async (text: string) => {
   await page.press('#input', 'Enter');
 };
 
-function hook(event: string, extra: Record<string, unknown> = {}): Promise<number> {
+function hook(event: string, extra: Record<string, unknown> = {}, to = port): Promise<number> {
   const body = JSON.stringify({ session_id: A, cwd: '/home/u/secret-path/alpha', hook_event_name: event, ...extra });
   return new Promise((resolve, reject) => {
     const req = http.request(
-      { host: '127.0.0.1', port, method: 'POST', path: '/hook', headers: { 'Content-Type': 'application/json', 'X-Promptling-Token': TOKEN } },
+      { host: '127.0.0.1', port: to, method: 'POST', path: '/hook', headers: { 'Content-Type': 'application/json', 'X-Promptling-Token': TOKEN } },
       (res) => {
         res.resume();
         res.on('end', () => resolve(res.statusCode!));
@@ -77,11 +77,16 @@ const toPill = async () => {
   await expect.poll(mode).toBe('collapsed');
 };
 
-test.beforeAll(async () => {
+const freePort = async () => {
   const s = net.createServer();
   await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
-  port = (s.address() as net.AddressInfo).port;
+  const free = (s.address() as net.AddressInfo).port;
   await new Promise((r) => s.close(r));
+  return free;
+};
+
+test.beforeAll(async () => {
+  port = await freePort();
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-e2e-'));
   fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { compact: true }, hooks: { enabled: true, port, token: TOKEN } }));
   const env = { ...process.env, PROMPTLING_BRIDGE: 'fake', CLAUDE_CONFIG_DIR: path.join(profile, 'claude') };
@@ -243,6 +248,110 @@ test('hiding the pet moves a held alert to the bell, and showing it takes it bac
   await expect.poll(async () => (await status()).target).toBe('pet');
   await expect.poll(row).toBe('6');
   await endSession();
+});
+
+// A profile saved while the tray still had its Companion switch, turned off. Its own launches: the last one starts in the
+// middle of a snooze.
+test.describe('an old companion: false, and a snooze across a restart', () => {
+  let old: ElectronApplication | undefined;
+  let box: Page;
+  let dir: string;
+  let to: number;
+  const ask = (fn: string, ...a: unknown[]) => old!.evaluate(({}, [f, name, args]) => process.mainModule!.require(f as string)[name as string](...(args as unknown[])), [MAIN, fn, a] as const);
+  const state = () => ask('alertStatus') as Promise<Status & { level: string; snoozed: boolean }>;
+  const perm = (session: string) => hook('PermissionRequest', { session_id: session }, to);
+  const end = async (session: string) => void (await hook('SessionEnd', { session_id: session }, to));
+  const petVisible = () => old!.evaluate(({ BrowserWindow }) => !!BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('pet.html'))?.isVisible());
+  const boxVisible = () => old!.evaluate(({ BrowserWindow }) => !!BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('index.html'))?.isVisible());
+  const file = () => path.join(dir, 'settings.json');
+  const saved = () => JSON.parse(fs.readFileSync(file(), 'utf8')) as { companion?: unknown; alerts: { snoozeUntil: number } };
+
+  async function launch(motion: 'reduce' | 'no-preference'): Promise<void> {
+    const env = { ...process.env, PROMPTLING_BRIDGE: 'fake', CLAUDE_CONFIG_DIR: path.join(dir, 'claude') };
+    delete (env as NodeJS.ProcessEnv).ELECTRON_RUN_AS_NODE;
+    old = await _electron.launch({ args: ['.', `--user-data-dir=${dir}`], env });
+    box = await old.firstWindow();
+    await box.emulateMedia({ reducedMotion: motion });
+    await expect.poll(() => old!.windows().some((w) => w.url().endsWith('pet.html'))).toBe(true); // closing while it loads hangs
+    expect(await old.evaluate(() => process.env.CLAUDE_CONFIG_DIR)).toBe(path.join(dir, 'claude')); // never the real ~/.claude
+    if (process.platform === 'linux') {
+      await ask('repairHooks');
+      await ask('applyHookSettings');
+    }
+    await expect.poll(() => box.evaluate(() => document.body.dataset.mode)).toBe('collapsed');
+    await expect.poll(async () => ((await ask('hookStatus')) as { state: string }).state).toBe('listening');
+  }
+
+  test.beforeAll(async () => {
+    to = await freePort();
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-e2e-'));
+    fs.writeFileSync(file(), JSON.stringify({ companion: false, ui: { compact: true }, hooks: { enabled: true, port: to, token: TOKEN } }));
+    await launch('reduce');
+  });
+  test.afterAll(async () => {
+    await old?.close().catch(() => undefined);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  test('the pet shows and takes the alert, and Alerts Off silences it', async () => {
+    const alert = box.locator('#alert-bell');
+    await expect.poll(petVisible).toBe(true);
+    await perm(A);
+    await expect.poll(async () => (await state()).target).toBe('pet');
+    await ask('setAlertLevel', 'off');
+    expect((await state()).target).toBe('none');
+    await expect(alert).toBeHidden();
+    const toasts = (await state()).toasts.length;
+    await ask('toggleWindow');
+    await expect.poll(boxVisible).toBe(false);
+    const other = '22222222-2222-4222-8222-222222222222';
+    await perm(other); // a new alert with the box hidden
+    expect((await state()).current?.kind).toBe('needs-you');
+    expect((await state()).target).toBe('none');
+    expect((await state()).toasts.length).toBe(toasts);
+    await ask('toggleWindow');
+    await expect.poll(boxVisible).toBe(true);
+    await end(A);
+    await end(other);
+    await expect.poll(async () => (await state()).current).toBeNull();
+    await ask('setAlertLevel', 'needs-you');
+    expect(saved().companion).toBe(false); // left in the file, and ignored
+  });
+
+  test('a snooze set before a restart ends by itself, and nothing on the pill moves with reduced motion', async () => {
+    await ask('togglePetHidden'); // the pill's bell, not the pet
+    await ask('snoozeAlerts', true);
+    const hour = saved().alerts.snoozeUntil - Date.now();
+    expect(hour).toBeGreaterThan(59 * 60_000);
+    expect(hour).toBeLessThanOrEqual(60 * 60_000);
+    await old!.close();
+    old = undefined;
+    const s = saved();
+    s.alerts.snoozeUntil = Date.now() + 15_000; // the rest of the hour, cut short
+    fs.writeFileSync(file(), JSON.stringify(s));
+    await launch('reduce');
+
+    const alert = box.locator('#alert-bell');
+    expect((await state()).snoozed).toBe(true);
+    await perm(A);
+    await expect.poll(async () => (await state()).current?.kind).toBe('needs-you');
+    expect((await state()).target).toBe('none');
+    await expect(alert).toBeHidden();
+    // Only watch the page from here: nothing but the snooze timer can put the alert on the pill.
+    await expect(alert).toBeVisible({ timeout: 30_000 });
+    expect((await state()).snoozed).toBe(false);
+
+    const motion = () => box.evaluate(() => {
+      const svg = getComputedStyle(document.querySelector('#alert-bell svg')!);
+      return { name: svg.animationName, transform: svg.transform, running: document.getAnimations().filter((a) => a.playState === 'running').length };
+    });
+    await expect(box.locator('#ask .ask-label')).toHaveText('Needs you');
+    await expect.poll(motion).toEqual({ name: 'none', transform: 'none', running: 0 }); // polled: the pill may still be fading in
+    await box.emulateMedia({ reducedMotion: 'no-preference' });
+    await expect.poll(async () => (await motion()).name).toBe('bell-swing'); // so the check above can fail
+    expect((await motion()).running).toBeGreaterThan(0);
+    await end(A);
+  });
 });
 
 // Windows only: the fake claude CLI asks through Promptling's approval server, as e2e/approvals.spec.ts does.

@@ -12,13 +12,13 @@ When you use `claude` in a terminal, VS Code or JetBrains, the pet reacts:
 | A tool is running | Working |
 | It needs your permission | Waiting |
 | It finished | Done, then idle after a few seconds |
-| It failed (an API error) | Failed, then idle |
+| It failed (an API error) | Failed, until you see it |
 | You pressed Esc to stop it | Idle |
 
-- Your Promptling chat comes first. While a reply in Promptling is running, outside sessions do not change the pet.
+- Your Promptling chat comes first. While a reply in Promptling is running, outside sessions do not change the pet, except when a session needs you or failed: then the alert shows.
 - With several sessions, the pet shows the most urgent one. Waiting beats failed, failed beats working, and so on.
 - Promptling's own replies are never counted twice.
-- A permission prompt also shows the bell on the pill. While the box is hidden, Windows shows a notification that names the folder only.
+- A permission prompt shows on the pet. If you can't see the pet, it shows in the chat bar. If the chat box is hidden, Windows shows a notification that names the folder only. With [Alerts](../README.md#alerts) Off or snoozed you get no alert, and the pet does not hold a failed session.
 - The tray menu lists each session as `folder: state`. It shows five at most, then "N more".
 
 ## On by default

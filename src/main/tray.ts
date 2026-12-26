@@ -14,8 +14,6 @@ export interface TrayActions {
   choosePet(): void;
   installPet(): void;
   isPetHidden(): boolean;
-  isCompanionOn(): boolean;
-  toggleCompanion(): void;
   togglePetHidden(): void;
   refreshPets(): void;
   toolsMenu(): ToolsMenuItem[];
@@ -62,8 +60,6 @@ export function refreshTray(): void {
             }))
           : [{ label: 'No recent chats', enabled: false }],
       },
-      // One switch for the pet and the alerts together; Pet → Hide pet and Alerts below stay their own toggles.
-      { label: 'Companion (pet and alerts)', type: 'checkbox', checked: actions.isCompanionOn(), click: actions.toggleCompanion },
       {
         label: 'Pet',
         submenu: [

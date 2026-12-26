@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alertSettings, approvalRules, companionOn, companionView, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_HOOK_PORT, DEFAULT_PET_ID, hookSettings, parseSettings, petSettings, toolSettings, uiSettings, withConnector, withTool } from './settings';
+import { alertSettings, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_HOOK_PORT, DEFAULT_PET_ID, hookSettings, parseSettings, petSettings, toolSettings, uiSettings, withConnector, withTool } from './settings';
 
 test('returns a valid settings object', () => {
   assert.deepEqual(parseSettings('{"x":1,"y":2}'), { x: 1, y: 2 });
@@ -157,14 +157,11 @@ test('alertSettings falls back to needs-you and no snooze', () => {
   assert.equal(alertSettings({ alerts: { snoozeUntil: 1700000000000 } }).snoozeUntil, 1700000000000);
 });
 
-test('the companion is on by default; only a real false turns it off', () => {
-  assert.equal(companionOn({}), true);
-  assert.equal(companionOn({ companion: false }), false);
-  for (const companion of [true, 'false', 0, null]) assert.equal(companionOn({ companion }), true);
-});
-test('companion off hides the pet and the alerts; on leaves their own toggles in charge', () => {
-  assert.deepEqual(companionView({}), { petShown: true, alertLevel: 'needs-you' });
-  assert.deepEqual(companionView({ companion: false, pet: { enabled: true }, alerts: { level: 'all' } }), { petShown: false, alertLevel: 'off' });
-  assert.deepEqual(companionView({ pet: { enabled: false }, alerts: { level: 'all' } }), { petShown: false, alertLevel: 'all' });
-  assert.deepEqual(companionView({ pet: { enabled: true }, alerts: { level: 'off' } }), { petShown: true, alertLevel: 'off' });
+test('a saved companion value from the removed switch changes nothing', () => {
+  const old = parseSettings('{"companion":false}');
+  assert.equal(petSettings(old).enabled, true);
+  assert.equal(alertSettings(old).level, 'needs-you');
+  const own = parseSettings('{"companion":false,"pet":{"enabled":false},"alerts":{"level":"all"}}');
+  assert.equal(petSettings(own).enabled, false);
+  assert.equal(alertSettings(own).level, 'all');
 });

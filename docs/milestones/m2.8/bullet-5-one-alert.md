@@ -80,7 +80,7 @@ Before the first task: done. The hook-on-quit fix (#49) is committed on its own 
   _Done when:_ each kind holds until seen, a click opens the right place and dragging still moves the box.
 - [x] **M2.8-5.4 Chat bar alert.** Build "The chat bar alert" above.
   _Done when:_ it matches the Figma draft, the bell does not move with reduced motion, and `bell-alerts.spec.ts` is updated.
-- [ ] **M2.8-5.5 Settings, tests and docs (#50).** Remove the Companion switch. Test that a snooze ends on its own, also after a restart, and that nothing rocks with reduced motion. Fix `docs/tools.md` (a hidden approval gives no notice when alerts are Off or snoozed).
+- [x] **M2.8-5.5 Settings, tests and docs (#50).** Remove the Companion switch. Test that a snooze ends on its own, also after a restart, and that nothing rocks with reduced motion. Fix `docs/tools.md` (a hidden approval gives no notice when alerts are Off or snoozed).
   _Done when:_ `npm test`, `npm run e2e` and `npm run e2e:real` pass. (The main session runs `e2e:real`, not the worker.)
 
 ## Hand checks (from #50, #51, #52)
