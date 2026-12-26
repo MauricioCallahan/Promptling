@@ -34,6 +34,8 @@ Turning it back on from the tray asks you first.
 
 ## What is written
 
+The hooks are in the file only while Promptling runs. Quitting takes them out and the next start puts them back.
+
 Promptling edits one file: `%CLAUDE_CONFIG_DIR%\settings.json` if that variable is set, else `%USERPROFILE%\.claude\settings.json`.
 
 It adds one `http` hook for each of these 9 events: `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Notification`, `Stop`, `StopFailure`, `Interrupt` and `SessionEnd`. Each one looks like this:
@@ -70,7 +72,7 @@ The port is `47811`. If another program uses it, set `"hooks": { "port": 50000 }
 - **Command line:** run `Promptling.exe --remove-hooks`. The uninstaller does this for you.
 - **By hand:** open the settings file above. Delete every hook whose `url` is `http://127.0.0.1:<port>/hook` and which has an `X-Promptling-Token` header. Then delete any group left empty.
 
-If Promptling is closed, Claude Code carries on with no error.
+If Promptling was killed or crashed, the hooks stay behind and Claude Code shows `ECONNREFUSED` hook errors (it still works). Start Promptling and quit it from the tray to clear them.
 
 ## Limits
 

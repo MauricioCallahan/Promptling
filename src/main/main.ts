@@ -527,6 +527,13 @@ export async function setFollowSessions(on: unknown): Promise<HooksWrite | undef
   refreshTray();
   return r;
 }
+// Quit: Claude Code prints an error for every event while nothing listens, so the entries only exist while we run. The
+// setting stays on and repairHooks() puts them back at the next start.
+function removeHooksOnExit(): void {
+  if (!hooksNow().enabled) return;
+  const r = removeHooks(claudeConfigDir());
+  if (!r.ok) logHooks(`could not remove the hooks on quit (${r.reason}${r.code ? ' ' + r.code : ''})`);
+}
 // Startup: puts missing or stale entries back (writes nothing when they are right). On a first run (no hooks setting yet)
 // this is what turns the default on, and a balloon says so once.
 export function repairHooks(): HooksWrite | 'off' {
@@ -1182,6 +1189,7 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
     petScan = scanPets();
     petSetting = petSettings(loadSettings());
     showChosenPet();
+    win?.on('session-end', removeHooksOnExit); // Windows shutdown and logout skip before-quit
     win?.webContents.on('did-finish-load', pushToolsState);
     win?.webContents.on('did-finish-load', pushAlert);
     win?.webContents.once('did-finish-load', () => win && createPet(win, shownPet, companionView(loadSettings()).petShown, (p) => void installPetFromZip(p), (phase) => compact && dragBox(phase), !compact));
@@ -1249,6 +1257,7 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
     }
     inflight?.abort();
     approvalPipe.dispose();
+    removeHooksOnExit();
     void hookListener.close();
     destroyTray();
   });

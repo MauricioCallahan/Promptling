@@ -42,6 +42,7 @@ const stat = (f: string) => fs.statSync(f);
 async function launch(): Promise<void> {
   app = await _electron.launch({ args: ['.', `--user-data-dir=${profile}`], env });
   await app.firstWindow();
+  await expect.poll(() => app!.windows().some((p) => p.url().endsWith('pet.html'))).toBe(true); // closing while the pet window loads hangs
   expect(await app.evaluate(() => process.env.CLAUDE_CONFIG_DIR)).toBe(claudeDir);
 }
 function removeHooksProcess(): Promise<number | null> {
@@ -162,9 +163,26 @@ test('--remove-hooks with Promptling closed', async () => {
   expect(readClaude()).toBe(ORIGINAL);
   expect(mine().enabled).toBe(false);
   const log = fs.readFileSync(path.join(profile, 'bridge.log'), 'utf8');
-  expect(log).toContain('hooks removed the hooks (--remove-hooks)');
+  expect(log).toContain('hooks no hooks to remove (--remove-hooks)'); // quitting had already removed them
   expect(log).not.toContain('echo mine');
   expect(log).not.toContain(token);
+});
+
+test('quitting takes our hooks out and the next start puts them back', async () => {
+  await launch();
+  expect(await call('setFollowSessions', true)).toMatchObject({ ok: true });
+  await app!.close();
+  app = undefined;
+  expect(readClaude()).toBe(ORIGINAL);
+  expect(mine().enabled).toBe(true);
+  await launch();
+  try {
+    await expect.poll(async () => (await status()).state).toBe('listening');
+    expectOurHooks();
+  } finally {
+    await app!.close();
+    app = undefined;
+  }
 });
 
 test('on by default: a first launch with no enabled setting adds the hooks and listens', async () => {

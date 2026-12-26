@@ -11,7 +11,7 @@ const BODY = JSON.stringify({ hook_event_name: 'PreToolUse', session_id: 'sess-1
 function post(port: number, o: { method?: string; path?: string; headers?: Record<string, string>; body?: string } = {}): Promise<number | 'refused'> {
   return new Promise((resolve) => {
     const req = http.request(
-      { host: '127.0.0.1', port, method: o.method ?? 'POST', path: o.path ?? '/hook', headers: { 'Content-Type': 'application/json', 'X-Promptling-Token': TOKEN, ...o.headers } },
+      { host: '127.0.0.1', port, agent: false, method: o.method ?? 'POST', path: o.path ?? '/hook', headers: { 'Content-Type': 'application/json', 'X-Promptling-Token': TOKEN, ...o.headers } },
       (res) => {
         res.resume();
         resolve(res.statusCode ?? 0);
