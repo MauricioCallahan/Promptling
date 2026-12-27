@@ -14,6 +14,7 @@ export interface Alert {
   n: number; // raise counter, newest is highest
   until?: number; // epoch ms: dropped from then on
   toasted?: true; // it has had its one Windows notification
+  later?: true; // no Windows notification yet: a prompt just shown may be answered at once
 }
 
 const RANK: Record<AlertKind, number> = { 'needs-you': 3, error: 2, ready: 1 };
@@ -30,9 +31,10 @@ export function alertTarget(kind: AlertKind, o: { level: AlertLevel; snoozed: bo
   return o.petShows ? 'pet' : 'bell';
 }
 
-// Whether the user can see a reply that ended: not behind a hidden box or the pill, and in an open chat only its own.
+// Whether the user can see a reply that ended: not behind a hidden box, the pill or the All chats list, and in an open
+// chat only its own.
 export function replySeen(o: { visible: boolean; compact: boolean; mode: string; sameChat: boolean }): boolean {
-  if (!o.visible || (o.compact && o.mode === 'collapsed')) return false;
+  if (!o.visible || (o.compact && (o.mode === 'collapsed' || o.mode === 'chats'))) return false;
   return !o.compact || o.mode === 'chat' ? o.sameChat : true;
 }
 
@@ -57,14 +59,21 @@ export function createAlerts(o: { now: () => number }) {
   let counter = 0;
   return {
     // true only when the id is new or its kind changed (that is a new alert: it rings and can notify again)
-    raise(kind: AlertKind, source: AlertSource, id: string, where: string, until?: number): boolean {
+    raise(kind: AlertKind, source: AlertSource, id: string, where: string, until?: number, later?: boolean): boolean {
       const old = map.get(id);
       if (old && old.kind === kind) {
         old.where = where;
         old.until = until;
         return false;
       }
-      map.set(id, { id, kind, source, where, n: ++counter, ...(until === undefined ? {} : { until }) });
+      map.set(id, { id, kind, source, where, n: ++counter, ...(until === undefined ? {} : { until }), ...(later ? { later: true } : {}) });
+      return true;
+    },
+    // The alert may notify now. True when it was waiting to.
+    ripen(id: string): boolean {
+      const a = map.get(id);
+      if (!a?.later) return false;
+      delete a.later;
       return true;
     },
     clear(id: string): boolean {

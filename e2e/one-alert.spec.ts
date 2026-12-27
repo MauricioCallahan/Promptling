@@ -122,6 +122,7 @@ test('a permission prompt holds the waiting row on the pet, and a click clears i
   expect(s.target).toBe('pet');
   expect(s.toasts).toEqual([]);
   await expect(bell()).toBeHidden();
+  await expect(page.locator('#stage-live')).toHaveText('Claude in alpha needs you'); // for a screen reader
   await pet.click('#pet');
   await expect.poll(current).toBeNull();
   await expect.poll(row).toBe('0');
@@ -248,6 +249,79 @@ test('hiding the pet moves a held alert to the bell, and showing it takes it bac
   await expect.poll(async () => (await status()).target).toBe('pet');
   await expect.poll(row).toBe('6');
   await endSession();
+});
+
+test.describe('review fixes', () => {
+  const target = async () => (await status()).target;
+  const toasts = async () => (await status()).toasts.length;
+
+  test('a permission prompt notifies only with the later Notification', async () => {
+    await toPill();
+    const before = await toasts();
+    await call('toggleWindow');
+    await hook('PermissionRequest');
+    await expect.poll(target).toBe('toast');
+    expect(await toasts()).toBe(before);
+    await perm();
+    await expect.poll(toasts).toBe(before + 1);
+    await call('toggleWindow');
+    await endSession();
+  });
+
+  test('with animations off the chat bar takes the alert, and a long folder name is not cut off', async () => {
+    await toPill();
+    await page.click('#ask'); // the chat box, before the alert, so its strip shows
+    await expect.poll(mode).toBe('chat');
+    await app.evaluate(() => void (process.env.PROMPTLING_REDUCED_MOTION = 'on'));
+    await hook('PermissionRequest', { cwd: '/home/u/a-very-long-folder-name-that-fills-the-line' });
+    await expect.poll(target).toBe('bell');
+    const text = page.locator('#strip-text');
+    await expect(text).toContainText('needs you');
+    expect(await text.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await app.evaluate(() => void (process.env.PROMPTLING_REDUCED_MOTION = 'off'));
+    await endSession();
+  });
+
+  test('All chats does not count as seeing a reply, and a click on the pet leaves the list for it', async () => {
+    await toPill();
+    await page.click('#ask');
+    await replyOnPill('/slow fifth');
+    await page.click('#ask');
+    await page.click('#head-chats');
+    await expect.poll(mode).toBe('chats');
+    await page.waitForTimeout(500);
+    expect((await current())?.kind).toBe('ready');
+    await pet.click('#pet');
+    await expect(page.locator('#chat-list')).toBeHidden();
+    await expect(page.locator('#card-body, #messages').filter({ hasText: 'word20' }).first()).toBeVisible();
+    await expect.poll(current).toBeNull();
+  });
+
+  test('deleting a chat drops its alert', async () => {
+    await toPill();
+    await page.click('#ask');
+    await replyOnPill('/slow sixth');
+    await page.click('#ask');
+    await page.click('#head-chats');
+    await expect.poll(mode).toBe('chats');
+    const item = page.locator('#chat-list li').filter({ hasText: '/slow sixth' });
+    await item.hover(); // Delete shows on hover
+    await item.locator('button.delete').click();
+    await page.click('#chat-list button.yes');
+    await expect.poll(current).toBeNull();
+  });
+
+  // Last: the pet page stays dead.
+  test('a crashed pet page hands the alert to the bell', async () => {
+    await toPill();
+    await perm();
+    await expect.poll(target).toBe('pet');
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('pet.html'))!.webContents.forcefullyCrashRenderer());
+    await expect.poll(target).toBe('bell');
+    await expect(bell()).toBeVisible();
+    await hook('SessionEnd');
+    await expect.poll(current).toBeNull();
+  });
 });
 
 // A profile saved while the tray still had its Companion switch, turned off. Its own launches: the last one starts in the

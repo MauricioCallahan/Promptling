@@ -12,13 +12,13 @@ When you use `claude` in a terminal, VS Code or JetBrains, the pet reacts:
 | A tool is running | Working |
 | It needs your permission | Waiting |
 | It finished | Done, then idle after a few seconds |
-| It failed (an API error) | Failed, until you see it |
+| It failed (an API error) | Failed, until you see it (or for 10 minutes) |
 | You pressed Esc to stop it | Idle |
 
 - Your Promptling chat comes first. While a reply in Promptling is running, outside sessions do not change the pet, except when a session needs you or failed: then the alert shows.
 - With several sessions, the pet shows the most urgent one. Waiting beats failed, failed beats working, and so on.
 - Promptling's own replies are never counted twice.
-- A permission prompt shows on the pet. If you can't see the pet, it shows in the chat bar. If the chat box is hidden, Windows shows a notification that names the folder only. With [Alerts](../README.md#alerts) Off or snoozed you get no alert, and the pet does not hold a failed session.
+- A permission prompt shows on the pet. If you can't see the pet, or Windows animations are off, it shows in the chat bar. If the chat box is hidden, Windows shows a notification a few seconds later that names the folder only. An alert you have not seen goes away after 10 minutes. With [Alerts](../README.md#alerts) Off or snoozed you get no alert, and the pet does not hold a failed session.
 - The tray menu lists each session as `folder: state`. It shows five at most, then "N more".
 
 ## On by default
@@ -72,7 +72,7 @@ The port is `47811`. If another program uses it, set `"hooks": { "port": 50000 }
 - **Command line:** run `Promptling.exe --remove-hooks`. The uninstaller does this for you.
 - **By hand:** open the settings file above. Delete every hook whose `url` is `http://127.0.0.1:<port>/hook` and which has an `X-Promptling-Token` header. Then delete any group left empty.
 
-If Promptling was killed or crashed, the hooks stay behind and Claude Code shows `ECONNREFUSED` hook errors (it still works). Start Promptling and quit it from the tray to clear them.
+If Promptling was killed or crashed, the hooks stay behind and Claude Code shows `ECONNREFUSED` hook errors (it still works). Start Promptling and quit it from the tray to clear them. If you already set `enabled` to `false` by hand, run `Promptling.exe --remove-hooks` instead.
 
 ## Limits
 

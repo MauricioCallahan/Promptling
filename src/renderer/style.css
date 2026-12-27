@@ -230,7 +230,7 @@ body[data-mode]:not([data-mode="chat"]) #alert-strip { display: none; }
 #strip-icon { flex: none; width: 18px; height: 18px; color: var(--clay-accent); }
 #alert-strip[data-kind="error"] #strip-icon { color: var(--clay-danger); }
 #strip-icon svg { display: block; width: 18px; height: 18px; }
-#strip-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* folder names can be long */
+#strip-text { flex: 1; min-width: 0; overflow-wrap: anywhere; } /* a long folder name wraps, so "needs you" always shows */
 #alert-strip[data-kind="error"] #strip-text { font-weight: 700; }
 #strip-action { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: var(--surface); color: var(--clay-ink); font: inherit; cursor: pointer; }
 #alert-strip[data-kind="ready"] #strip-action { background: var(--clay-accent-fill); color: #fff; }

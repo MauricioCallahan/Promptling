@@ -1,6 +1,6 @@
 # M2.8 Bullet 5: one alert at a time, pet or chat bar
 
-**Status:** plan updated 2026-12-26, worker manifest added (based on `ebafd57`). Not started.
+**Status:** built 2026-12-26, all five tasks. Hand checks below still open.
 
 **Goal:** every alert shows in exactly one place: on the pet when you can see it, otherwise in the chat bar.
 
@@ -106,6 +106,10 @@ Before the first task: done. The hook-on-quit fix (#49) is committed on its own 
 - **Remove the tray's Companion switch** (decided 2026-12-26). Hide pet and Alerts already do its job.
   - A saved `"companion": false` is ignored from then on. The pet and alerts follow their own settings, so they come back unless Hide pet or Alerts Off is set.
   - No migration: the switch was only ever on this branch, never released. The leftover key stays in `settings.json` and does nothing.
+- **Review fixes** (2026-12-26):
+  - With Windows animations off the chat bar takes the alert, not the pet. A pet alert is also announced to screen readers.
+  - An outside permission prompt shows at once, but its Windows notification waits for the later `Notification` hook.
+  - The All chats list does not count as seeing a reply.
 
 ## Out of scope
 

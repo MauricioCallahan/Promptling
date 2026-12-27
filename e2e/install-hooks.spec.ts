@@ -185,6 +185,20 @@ test('quitting takes our hooks out and the next start puts them back', async () 
   }
 });
 
+test('turning it off by hand while Promptling runs still takes our hooks out on quit', async () => {
+  await launch();
+  try {
+    await expect.poll(async () => (await status()).state).toBe('listening');
+    expectOurHooks();
+    // The documented way, done while running: no token either.
+    fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { compact: false }, hooks: { enabled: false, port } }));
+  } finally {
+    await app!.close();
+    app = undefined;
+  }
+  expect(readClaude()).toBe(ORIGINAL);
+});
+
 test('on by default: a first launch with no enabled setting adds the hooks and listens', async () => {
   // Every other spec runs with PROMPTLING_HOOKS_DEFAULT=off (playwright.config.ts); this one turns the real default back on.
   fs.writeFileSync(claudeFile(), ORIGINAL);

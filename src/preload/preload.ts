@@ -114,6 +114,9 @@ contextBridge.exposeInMainWorld('pet', {
   onAlert: (cb: (a: unknown) => void): void => {
     ipcRenderer.on('alert:show', (_e, a: unknown) => cb(a));
   },
+  onAlertSay: (cb: (a: unknown) => void): void => {
+    ipcRenderer.on('alert:say', (_e, a: unknown) => cb(a));
+  },
   onAlertOpen: (cb: (source: 'approval' | 'reply') => void): void => {
     ipcRenderer.on('alert:open', (_e, source: unknown) => {
       if (source === 'approval' || source === 'reply') cb(source);

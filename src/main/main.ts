@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Notification, screen, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Notification, screen, shell, systemPreferences } from 'electron';
 import path from 'node:path';
 import { deleteMessages, isChatId, loadChats, appendMessage, loadMessages, matches, readMessages, recent, rename, saveChats, setSession, transcriptPath, upsert, withPreview, type Chat, type SavedTool } from './chats';
 import fs from 'node:fs';
@@ -280,9 +280,15 @@ function alertNow() {
   const { level, snoozeUntil } = alertSettings(loadSettings());
   return { level, snoozed: isSnoozed(snoozeUntil, Date.now()) };
 }
+// With Windows animations off the pet holds a still frame that looks like idle, so the chat bar takes the alert.
+// PROMPTLING_REDUCED_MOTION (on/off) overrides the system for e2e, whatever the runner's own setting is.
+function petStill(): boolean {
+  const forced = process.env.PROMPTLING_REDUCED_MOTION;
+  return forced ? forced === 'on' : systemPreferences.getAnimationSettings().prefersReducedMotion;
+}
 function targetOf(a: Alert | undefined): AlertTarget {
   if (!a) return 'none';
-  return alertTarget(a.kind, { ...alertNow(), boxHidden: !win?.isVisible(), petShows: petCanShow(STATE_ROW[ALERT_STATE[a.kind]]) });
+  return alertTarget(a.kind, { ...alertNow(), boxHidden: !win?.isVisible(), petShows: !petStill() && petCanShow(STATE_ROW[ALERT_STATE[a.kind]]) });
 }
 // Puts the most urgent alert in its one place, so call it whenever an alert, the level, the snooze, the box or the pet
 // changes. The box only gets an alert meant for the bell (no id, only kind, source, label and the raise counter).
@@ -290,11 +296,13 @@ let alertExpiryTimer: NodeJS.Timeout | undefined;
 function alertsChanged(): void {
   const a = alerts.current();
   const target = targetOf(a);
-  if (a && target === 'toast' && !a.toasted) {
+  if (a && target === 'toast' && !a.toasted && !a.later) {
     a.toasted = true;
     toast(a.kind, toastText(a.kind, a.source, a.where));
   }
   win?.webContents.send('alert:show', a && target === 'bell' ? { kind: a.kind, source: a.source, label: alertLabel(a.kind, a.where), n: a.n } : null);
+  // The pet only moves, so the box's live region still says the words.
+  if (a && target === 'pet') win?.webContents.send('alert:say', { label: alertLabel(a.kind, a.where), n: a.n });
   // An outside alert that expires (often a StopFailure with no later event) must leave the pill too.
   clearTimeout(alertExpiryTimer);
   const at = alerts.nextExpiry();
@@ -319,6 +327,12 @@ function toast(kind: AlertKind, text: { title: string; body: string }): void {
 export function onToastClick(): void {
   openAlert();
 }
+// Clicked or dismissed: the alert goes, and the pet stops acting out that session.
+function dropAlert(a: Alert): void {
+  alerts.clear(a.id);
+  if (a.source === 'outside') outside.seen(a.id.slice('outside:'.length));
+  alertsChanged();
+}
 // Opens the current alert, for a click on the pet, the bell or a notification.
 export function openAlert(): void {
   if (!win) return;
@@ -326,9 +340,7 @@ export function openAlert(): void {
   if (!a) return showWindow(); // a notification clicked after its alert was gone
   if (a.source === 'outside') {
     if (!win.isVisible()) showWindow();
-    alerts.clear(a.id);
-    outside.seen(a.id.slice('outside:'.length));
-    alertsChanged();
+    dropAlert(a);
     popUpTray(); // Promptling can't open the terminal: the tray menu lists the sessions
     return;
   }
@@ -336,8 +348,8 @@ export function openAlert(): void {
   showWindow();
   win.webContents.send('alert:open', a.source);
 }
-function raiseAlert(kind: AlertKind, source: AlertSource, id: string, where: string, until?: number): void {
-  alerts.raise(kind, source, id, where, until);
+function raiseAlert(kind: AlertKind, source: AlertSource, id: string, where: string, until?: number, later?: boolean): void {
+  alerts.raise(kind, source, id, where, until, later);
   alertsChanged();
 }
 export function setAlertLevel(level: unknown): void {
@@ -464,13 +476,17 @@ const hookListener = createHookListener({
     if (fromPromptling(e, chats.map((c) => c.sessionId), workspace)) return;
     const s = hookState(e);
     if (s === undefined) return;
-    // Claude Code sends this seconds after PermissionRequest for the same prompt, and a dismissed alert must not come back.
-    if (e.event === 'Notification' && outside.isWaiting(e.session)) return;
+    // Claude Code sends this seconds after PermissionRequest for the same prompt: only now is a Windows notification worth
+    // it. A dismissed alert does not come back.
+    if (e.event === 'Notification' && outside.isWaiting(e.session)) {
+      if (alerts.ripen(`outside:${e.session}`)) alertsChanged();
+      return;
+    }
     const folder = folderName(e.cwd);
     outside.event(e.session, s, e.cwd === undefined ? undefined : folder);
     const id = `outside:${e.session}`;
     const until = Date.now() + OUTSIDE_EXPIRE_MS;
-    if (s === 'waiting') raiseAlert('needs-you', 'outside', id, folder, until);
+    if (s === 'waiting') raiseAlert('needs-you', 'outside', id, folder, until, e.event === 'PermissionRequest');
     else if (s === 'error') raiseAlert('error', 'outside', id, folder, until);
     else if (alerts.clear(id)) alertsChanged();
     showPet(false);
@@ -514,6 +530,7 @@ export function outsideStatus() {
   return { own, outside: o, shown: pickShown(own, o, heldState()), lines: sessionLines(outside.sessions()) };
 }
 
+let wroteHooks = false; // this run put them there, so quit takes them out even if the setting was turned off by hand
 // Turning on writes the hooks first and saves the setting only when that worked (a failed write saves nothing, not even a
 // token). If the save then fails, the hooks are taken out again, so Claude Code's file and our setting never disagree.
 function installOurHooks(): HooksWrite {
@@ -521,6 +538,7 @@ function installOurHooks(): HooksWrite {
   const token = h.token ?? newHookToken();
   const r = installHooks(claudeConfigDir(), h.port, token);
   if (!r.ok) return r;
+  wroteHooks = true;
   if (!saveSettings({ hooks: { enabled: true, port: h.port, token } })) {
     if (r.changed) removeHooks(claudeConfigDir());
     return { ok: false, reason: 'write-failed', code: 'save' };
@@ -567,7 +585,7 @@ export async function setFollowSessions(on: unknown): Promise<HooksWrite | undef
 // Quit: Claude Code prints an error for every event while nothing listens, so the entries only exist while we run. The
 // setting stays on and repairHooks() puts them back at the next start.
 function removeHooksOnExit(): void {
-  if (!hooksNow().enabled) return;
+  if (!wroteHooks && !hooksNow().enabled) return;
   const r = removeHooks(claudeConfigDir());
   if (!r.ok) logHooks(`could not remove the hooks on quit (${r.reason}${r.code ? ' ' + r.code : ''})`);
 }
@@ -1179,9 +1197,7 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
       if (!win || e.sender !== win.webContents) return;
       const a = alerts.current();
       if (!a || n !== a.n || a.source === 'approval' || targetOf(a) !== 'bell') return alertsChanged();
-      alerts.clear(a.id);
-      if (a.source === 'outside') outside.seen(a.id.slice('outside:'.length));
-      alertsChanged();
+      dropAlert(a);
     });
     ipcMain.on('box:mouse', (e, inside: unknown) => {
       if (fromBox(e) && typeof inside === 'boolean') win!.setIgnoreMouseEvents(!inside, { forward: true });

@@ -268,6 +268,7 @@ declare const pet: {
   onCollapse(cb: (instant: boolean) => void): void;
   onRestore(cb: () => void): void;
   onAlert(cb: (a: unknown) => void): void;
+  onAlertSay(cb: (a: unknown) => void): void;
   onAlertOpen(cb: (source: 'approval' | 'reply') => void): void;
   openAlert(): void;
   dismissAlert(n: number): void;
@@ -468,16 +469,19 @@ const stripButton = document.getElementById('strip-action')!;
 let shownAlert: AlertView | null = null;
 let heard = 0; // the raise counter of the last alert a screen reader was told about
 let announced = '';
+// Once per alert, however often main re-routes it.
+function say(label: string, n: number): void {
+  if (n === heard) return;
+  heard = n;
+  live.textContent = announced = label;
+}
 function showAlert(a: unknown): void {
   shownAlert = parseAlert(a);
   showPillAlert(shownAlert);
   showStrip(shownAlert);
   if (!shownAlert) {
     if (announced && live.textContent === announced) live.textContent = ''; // not a stage label written since
-  } else if (shownAlert.n !== heard) {
-    heard = shownAlert.n;
-    live.textContent = announced = shownAlert.label;
-  }
+  } else say(shownAlert.label, shownAlert.n);
 }
 function showPillAlert(a: AlertView | null): void {
   alertBell.hidden = !a;
@@ -528,6 +532,7 @@ function openAlert(source: 'approval' | 'reply'): void {
     return;
   }
   if (mode === 'chat' || mode === 'finished') return; // the reply is on screen
+  if (!chatsPanel.hidden) void showList(false);
   if (ending && !doneKept && replyEl?.isConnected) fillDone(replyEl); // a click can beat the stage pill's last 600ms: build the card now
   doneKept ? setMode('finished') : expand('chat');
 }
@@ -1170,6 +1175,11 @@ askButton.addEventListener('click', () => {
   compose();
 });
 pet.onAlert(showAlert);
+// An alert the pet has: nothing to draw here, only to announce.
+pet.onAlertSay((a) => {
+  const { label, n } = (a ?? {}) as { label?: unknown; n?: unknown };
+  if (typeof label === 'string' && typeof n === 'number') say(label.slice(0, 120), n);
+});
 pet.onAlertOpen(openAlert);
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !compact || mode === 'collapsed' || mode === 'working') return;

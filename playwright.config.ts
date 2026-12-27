@@ -9,6 +9,8 @@ export const REAL_MODELS = ['haiku', 'sonnet', 'opus'];
 process.env.PROMPTLING_HOOKS_DEFAULT = 'off';
 // Alert toasts are recorded in alertStatus() instead of shown, so no spec pops a real notification.
 process.env.PROMPTLING_TOASTS = 'off';
+// The pet takes alerts as if Windows animations were on; a CI machine may have them off.
+process.env.PROMPTLING_REDUCED_MOTION = 'off';
 
 export default defineConfig({
   testDir: 'e2e',

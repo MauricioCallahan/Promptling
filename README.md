@@ -61,7 +61,7 @@ The pet also reacts to Claude Code that you run yourself, in a terminal, VS Code
 Promptling alerts you when Claude needs you (a tool to allow, or a permission prompt in a Claude Code session), when a reply is ready and when a reply failed. Every alert shows in one place:
 
 - **You can see the pet:** it holds its waiting, waving or failed animation until you see the alert. Click the pet to open what raised it.
-- **The pet is hidden, or can't show it:** the collapsed pill says **Needs you**, **Reply ready** or **Reply failed**. Click it to open the alert. An open chat box shows a strip under its header instead.
+- **The pet is hidden or can't show it, or Windows animations are off:** the collapsed pill says **Needs you**, **Reply ready** or **Reply failed**. Click it to open the alert. An open chat box shows a strip under its header instead.
 - **The chat box is hidden:** Windows shows a notification. Click it to open what raised it.
 
 In the tray, **Alerts** picks All alerts, Only when Claude needs me (the default) or Off. With the default, a hidden chat box notifies you only when Claude needs you, and a ready or failed reply waits until you show the box. **Off** stops alerts in all three places, and **Snooze 1 hour** does the same for an hour. Notifications never show your prompts or Claude's replies.

@@ -34,6 +34,18 @@ test('same id and kind returns false, keeps n and updates where; a new kind retu
   assert.equal(a.raise('error', 'outside', 'o1', 'err'), true);
   assert.equal(a.current()?.where, 'two'); // needs-you still beats error
 });
+test('an alert raised for later waits for ripen, once', () => {
+  const a = createAlerts({ now: () => 0 });
+  a.raise('needs-you', 'outside', 'o1', 'proj', undefined, true);
+  assert.equal(a.current()?.later, true);
+  a.raise('needs-you', 'outside', 'o1', 'proj'); // a repeat changes nothing about it
+  assert.equal(a.current()?.later, true);
+  assert.equal(a.ripen('o1'), true);
+  assert.equal(a.current()?.later, undefined);
+  assert.equal(a.ripen('o1'), false);
+  assert.equal(a.ripen('gone'), false);
+});
+
 test('a repeated raise keeps the toasted mark; a new kind drops it, so it can notify again', () => {
   const { a } = make();
   a.raise('needs-you', 'outside', 'o1', 'one');
@@ -165,7 +177,7 @@ test('replySeen: a hidden box or the pill never, an open chat only its own, anyt
     [true, false, 'collapsed', false, false],
     [true, true, 'working', false, true],
     [true, true, 'finished', false, true],
-    [true, true, 'chats', false, true],
+    [true, true, 'chats', false, false], // the All chats list shows no reply
   ];
   for (const [visible, compact, mode, sameChat, want] of table) assert.equal(replySeen({ visible, compact, mode, sameChat }), want, `${visible} ${compact} ${mode} ${sameChat}`);
 });
