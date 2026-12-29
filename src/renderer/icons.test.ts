@@ -35,7 +35,7 @@ for (const name of Object.keys(ICONS) as IconName[]) {
 }
 
 test('the whole Lucide icon set is in assets/icons with its license', () => {
-  for (const n of ['bell', 'bell-ring', 'bell-dot', 'bell-off', 'triangle-alert', 'info', 'circle-alert']) {
+  for (const n of ['bell', 'bell-off', 'info', 'circle-alert', ...Object.keys(ICONS)]) {
     assert.ok(existsSync(asset(`${n}.svg`)), n);
   }
   const lic = readFileSync(asset('LICENSE'), 'utf8');

@@ -2,7 +2,7 @@
 
 ## Lucide
 
-The send button's arrow is the Lucide icon `arrow-up` (https://lucide.dev/icons/arrow-up), and the Ask pill's spark is `sparkle` (https://lucide.dev/icons/sparkle), both inlined in `src/renderer/index.html`. The alert bell icons (`bell`, `bell-ring`, `bell-dot`, `bell-off`, `triangle-alert`, `info`, `circle-alert`, lucide-static 1.94.0) are in `assets/icons/` and drawn inline by `src/renderer/icons.ts`.
+The send button's arrow is the Lucide icon `arrow-up` (https://lucide.dev/icons/arrow-up), and the Ask pill's spark is `sparkle` (https://lucide.dev/icons/sparkle), both inlined in `src/renderer/index.html`. The alert bell icons (`bell`, `bell-ring`, `bell-dot`, `bell-off`, `triangle-alert`, `info`, `circle-alert`, lucide-static 1.94.0) and the + menu icons (`wrench`, `plug`, `list-restart`, `globe`, `link`, `rotate-cw`, `hand`, `zap`, `ban`, `check`, `chevron-right`, `chevron-left`, `plus`, `external-link`, same version) are in `assets/icons/` and drawn inline by `src/renderer/icons.ts`.
 
 ```
 ISC License
@@ -24,7 +24,7 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ## Feather (via Lucide)
 
-The Lucide icons `info`, `circle-alert` and `triangle-alert` are derived from Feather.
+The Lucide icons `info`, `circle-alert`, `triangle-alert`, `check`, `chevron-left`, `chevron-right`, `external-link`, `link` and `plus` are derived from Feather.
 
 ```
 The MIT License (MIT) (for the icons listed above)

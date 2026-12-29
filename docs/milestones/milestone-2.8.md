@@ -261,7 +261,7 @@ Plan: docs/milestones/m2.8/bullet-6-tools-in-the-box.md
 
 - [x] **M2.8-6.1 Main's side.** `toolsState()` also gives each connector's status and approval, and whether this chat has an Allow for this chat. Checked IPC for the new actions, with a native dialog for Run without asking.
   _Done when:_ unit tests cover the new state and `Approvals.hasAllowed()`, and bad names, modes, actions and senders are ignored.
-- [ ] **M2.8-6.2 Menu pages and icons.** Pure `src/renderer/plusMenu.ts` gives each page's rows and status words; the Lucide icons with their notice.
+- [x] **M2.8-6.2 Menu pages and icons.** Pure `src/renderer/plusMenu.ts` gives each page's rows and status words; the Lucide icons with their notice.
   _Done when:_ `plusMenu.test.ts` covers every page, connector state, count and name clash, and `icons.test.ts` covers the new icons.
 - [ ] **M2.8-6.3 The menu on +.** The draft's look and motion; the full box's count button never hides.
   _Done when:_ it matches the plan's numbers and motion, nothing moves with reduced motion, an approval card closes it, and the specs that used **+** for All chats use `#head-chats`.
