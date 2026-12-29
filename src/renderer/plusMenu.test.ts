@@ -119,9 +119,9 @@ test('needs sign-in: claude.ai has a link, mcp.json has none', () => {
 test('could not connect: the advice depends on where the connector is from', () => {
   const of = (item: MenuItem) => pageRows(state([item]), { connector: item.key }).rows;
   const cloud = of(ai('Gmail', { status: 'failed' }));
-  assert.deepEqual(brief(cloud), ['switch:On', 'notice:Promptling could not connect to Gmail. Try again, or check it on claude.ai.', 'action:Reload connectors']);
+  assert.deepEqual(brief(cloud), ['switch:On', 'notice:Promptling could not connect to Gmail. Press Reload connectors, or check it on claude.ai.', 'action:Reload connectors']);
   assert.equal(rowsOf(cloud, 'notice')[0].dot, 'danger');
-  assert.equal(brief(of(own('gh', { status: 'failed' })))[1], 'notice:Promptling could not connect to gh. Try again, or check its entry in mcp.json.');
+  assert.equal(brief(of(own('gh', { status: 'failed' })))[1], 'notice:Promptling could not connect to gh. Press Reload connectors, or check its entry in mcp.json.');
 });
 test('a claude.ai connector keeps " (claude.ai)" only when an mcp.json server has the same name, ignoring case', () => {
   const s = state([own('gmail'), ai('Gmail'), ai('Notion')]);

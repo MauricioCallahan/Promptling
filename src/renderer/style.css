@@ -286,6 +286,7 @@ body[data-mode] #tools .menu-page.old { top: auto; right: auto; bottom: 6px; lef
 /* The switch. Off has an outline: --clay-line on white is too faint to see (it needs 3:1). */
 #tools .switch { position: relative; flex: none; width: 30px; height: 18px; margin: 0; appearance: none; border-radius: 9px; background: var(--clay-line); box-shadow: inset 0 0 0 1px var(--clay-muted); cursor: pointer; }
 #tools .switch::before { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+#tools .switch::after { content: ''; position: absolute; inset: -11px -5px; } /* a 40px target around the 30x18 switch */
 #tools .switch:checked { background: var(--clay-accent-fill); box-shadow: none; }
 #tools .switch:checked::before { transform: translateX(12px); }
 #tools :is(button, a):focus-visible, #tools .choice:has(input:focus-visible) { outline: 2px solid var(--clay-accent); outline-offset: -2px; }

@@ -21,10 +21,10 @@ export function classify(text: string, code?: number | null): ErrorCase {
 
 // A tool Claude Code was not allowed to use: a web tool names the setting that turns it on.
 export function deniedMessage(tool: string): string {
-  if (tool === 'WebSearch') return 'Web search is off. Turn it on in Tools and connectors.';
-  if (tool === 'WebFetch') return 'Web fetch is off. Turn it on in Tools and connectors.';
+  if (tool === 'WebSearch') return 'Web search is off. Press + and turn it on under Tools.';
+  if (tool === 'WebFetch') return 'Web fetch is off. Press + and turn it on under Tools.';
   const ai = /^mcp__claude_ai_(.+?)__/.exec(tool);
-  if (ai) return `${ai[1].replace(/_/g, ' ')} (claude.ai) is off. Turn it on in Tools and connectors.`;
+  if (ai) return `${ai[1].replace(/_/g, ' ')} (claude.ai) is off. Press + and turn it on under Connectors.`;
   return `Claude Code asked to use ${tool}, but tools are off in pet chats.`;
 }
 

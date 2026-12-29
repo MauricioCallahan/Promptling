@@ -856,7 +856,13 @@ function tile(content: Node | string): HTMLElement {
   return el;
 }
 const icon = (name: IconName) => iconSvg(name, document);
-const itemText = (label: string, status: string, dot?: string) => part('span', 'text', part('span', 'name', label), dotted('status', status, dot));
+// A long name is cut off with "…", so hovering shows all of it.
+function titled(className: string, text: string): HTMLElement {
+  const el = part('span', className, text);
+  el.title = text;
+  return el;
+}
+const itemText = (label: string, status: string, dot?: string) => part('span', 'text', titled('name', label), dotted('status', status, dot));
 
 function menuRow(row: Row, title: string): HTMLElement {
   switch (row.kind) {
@@ -908,7 +914,7 @@ function buildPage(page: Page, title: string | undefined, rows: Row[]): HTMLElem
   const el = part('div', 'menu-page');
   el.dataset.page = typeof page === 'string' ? page : `connector:${page.connector}`;
   if (title !== undefined) {
-    const back = rowButton('back', 'row back', icon('chevron-left'), part('span', 'label', title));
+    const back = rowButton('back', 'row back', icon('chevron-left'), titled('label', title));
     back.setAttribute('aria-label', `Back: ${title}`);
     el.append(back);
   }
@@ -1099,6 +1105,22 @@ toolsPanel.addEventListener('change', (e) => {
   const box = e.target as HTMLInputElement; // main answers each with the new state
   if (box.dataset.key) pet.setToolOn(box.dataset.key, box.checked);
   else if (box.type === 'radio' && typeof menuPage !== 'string') pet.setToolApproval(menuPage.connector, box.value as 'ask' | 'auto' | 'deny');
+});
+// A browser's radios pick as the arrows move, which would pass "Run without asking" (and its dialog) on the way to Deny.
+// Here the arrows only move; Space or Enter picks.
+toolsPanel.addEventListener('keydown', (e) => {
+  const radio = e.target as HTMLInputElement;
+  if (radio.type !== 'radio') return;
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    radio.click();
+    return;
+  }
+  const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+  if (!step) return;
+  e.preventDefault();
+  const group = [...radio.closest('.group')!.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+  group[(group.indexOf(radio) + step + group.length) % group.length].focus();
 });
 // A click elsewhere in the box closes it; focus goes wherever the click puts it.
 document.getElementById('box')!.addEventListener('pointerdown', (e) => {

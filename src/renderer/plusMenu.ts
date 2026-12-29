@@ -133,7 +133,7 @@ function oneConnectorRows(item: MenuItem): Row[] {
     rows.push(reload);
   } else if (item.on && item.status === 'failed') {
     const where = item.claudeAi ? 'it on claude.ai' : 'its entry in mcp.json';
-    rows.push({ kind: 'notice', label: `Promptling could not connect to ${item.label}. Try again, or check ${where}.`, dot: 'danger' }, reload);
+    rows.push({ kind: 'notice', label: `Promptling could not connect to ${item.label}. Press Reload connectors, or check ${where}.`, dot: 'danger' }, reload);
   } else {
     rows.push({ kind: 'section', label: `When Claude uses ${item.label}` });
     for (const [key, icon, label] of CHOICES) rows.push({ kind: 'choice', key, icon, label, checked: (item.approval ?? 'ask') === key, disabled: !item.on });

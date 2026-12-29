@@ -196,6 +196,54 @@ const sendAs = (from: 'index.html' | 'pet.html', channel: string, ...args: unkno
     ipcMain.emit(m.channel, { sender: w.webContents }, ...m.args);
   }, { from, channel, args });
 
+test('arrows move between the approval choices without picking one; Space and Enter pick', async () => {
+  await openConnectors();
+  await row(`open:${GMAIL}`).click();
+  const before = settingsText();
+  const asked = (await dialogs()).length;
+  await radio('ask').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(radio('auto')).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(radio('deny')).toBeFocused();
+  await page.keyboard.press('ArrowDown'); // wraps round
+  await expect(radio('ask')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(radio('deny')).toBeFocused();
+  await expect(radio('ask')).toBeChecked();
+  expect(settingsText()).toBe(before);
+  expect(await dialogs()).toHaveLength(asked);
+
+  await page.keyboard.press('Space');
+  await expect.poll(() => settings().connectors[GMAIL]).toEqual({ approval: 'deny' });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => settings().connectors[GMAIL]).toEqual({ approval: 'ask' });
+  expect(await dialogs()).toHaveLength(asked);
+  await closeMenu();
+});
+
+test('a long name can be read by hovering it', async () => {
+  await openConnectors();
+  await expect(current().locator('.name', { hasText: 'broken' })).toHaveAttribute('title', 'broken');
+  await row('open:broken').click();
+  await expect(row('back').locator('.label')).toHaveAttribute('title', 'broken');
+  await closeMenu();
+});
+
+test('a press just beside a connector switch still flips it', async () => {
+  const before = settingsText();
+  await openConnectors();
+  const at = (await toggle(GMAIL).boundingBox())!;
+  await page.mouse.click(at.x + at.width / 2, at.y - 8); // above the drawn switch, inside its 40px target
+  await expect.poll(() => settings().connectors?.[GMAIL]?.enabled).toBe(false);
+  await page.mouse.click(at.x - 3, at.y + at.height / 2); // left of it: the switch, not the name next to it
+  await expect.poll(() => settings().connectors[GMAIL].enabled).toBe(true);
+  await expect(row(`open:${GMAIL}`)).toBeVisible();
+  await closeMenu();
+  fs.writeFileSync(file('settings.json'), before); // the later tests compare whole entries
+});
+
 test('the box stays open while the Run without asking dialog is up', async () => {
   await app.evaluate(({ dialog }) => {
     dialog.showMessageBox = (() => new Promise((done) => ((globalThis as any).__answer = done))) as typeof dialog.showMessageBox;
@@ -275,7 +323,7 @@ test('connector states: the list words, the first menu, sign-in, could not conne
 
   await row('nav:connectors').click();
   await row('open:broken').click();
-  await expect(notice()).toHaveText('Promptling could not connect to broken. Try again, or check its entry in mcp.json.');
+  await expect(notice()).toHaveText('Promptling could not connect to broken. Press Reload connectors, or check its entry in mcp.json.');
   await expect(current().locator('input[type="radio"]')).toHaveCount(0);
   await toggle('broken').uncheck();
   await row('back').click();
