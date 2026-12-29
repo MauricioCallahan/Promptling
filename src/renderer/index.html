@@ -47,9 +47,7 @@
         </div>
         <ul id="chat-list"></ul>
       </section>
-      <section id="tools" aria-label="Tools and connectors" hidden>
-        <ul id="tools-list"></ul>
-      </section>
+      <section id="tools" aria-label="Tools and connectors" hidden></section>
       <section id="approval" role="alertdialog" aria-labelledby="approval-title" aria-describedby="approval-count" hidden>
         <p id="approval-title"></p>
         <span id="approval-count"></span>
@@ -71,7 +69,7 @@
           </button>
         </div>
         <form id="form">
-          <button type="button" id="plus" class="compact-only" aria-label="Chats">+</button>
+          <button type="button" id="plus" class="compact-only" aria-label="Tools and connectors" title="Tools and connectors" aria-expanded="false" aria-controls="tools"></button>
           <textarea id="input" rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
           <button type="submit" id="send"><!-- Lucide "arrow-up", ISC License, Copyright (c) 2026 Lucide Icons and Contributors; full notice in THIRD_PARTY_NOTICES.md --><svg class="send-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7" /><path d="M12 19V5" /></svg><span class="label">Send</span></button>
         </form>

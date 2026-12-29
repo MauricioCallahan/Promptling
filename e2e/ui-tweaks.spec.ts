@@ -83,13 +83,13 @@ test('after a send the finished card is still 360 wide', async () => {
   await expect.poll(mode).toBe('collapsed');
 });
 
-test('with motion on, the Ask pill opens the chat box in 225ms, and + opens All chats without a morph', async () => {
+test('with motion on, the Ask pill opens the chat box in 225ms, and All chats opens from it without a morph', async () => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.click('#ask');
   await expect.poll(mode).toBe('chat');
   expect(await morph()).toBe('225ms');
-  // From + the list replaces the bar at once: no morph, and the input doesn't ghost over the list.
-  await page.click('#plus');
+  // From the header's button the list replaces the bar at once: no morph, and the input doesn't ghost over the list.
+  await page.click('#head-chats');
   await expect.poll(mode).toBe('chats');
   await expect(page.locator('#bar')).toBeHidden();
   const plusAnims = await page.evaluate(() => document.getElementById('box')!.getAnimations().map((x) => (x as CSSAnimation).animationName));
