@@ -250,23 +250,3 @@ test.describe('chat box indicator', () => {
     await expect(row('nav:tools')).toContainText('1 on'); // the open menu follows
   });
 });
-
-test('Open mcp.json creates a missing file with no servers and never overwrites one', async () => {
-  // Stub shell.openPath so no editor opens; it records the path it was given.
-  const opened = async () =>
-    app.evaluate(({}, f) => (globalThis as unknown as { __opened?: string[] }).__opened ?? [], MAIN);
-  await app.evaluate(({ shell }) => {
-    const g = globalThis as unknown as { __opened: string[] };
-    g.__opened = [];
-    (shell as unknown as { openPath: (p: string) => Promise<string> }).openPath = async (p) => (g.__opened.push(p), '');
-  });
-  fs.rmSync(file('mcp.json'));
-  await call('openMcpJson');
-  expect(JSON.parse(fs.readFileSync(file('mcp.json'), 'utf8'))).toEqual({ mcpServers: {} });
-  expect(await opened()).toEqual([file('mcp.json')]);
-  writeMcp({ echo });
-  const kept = fs.readFileSync(file('mcp.json'), 'utf8');
-  await call('openMcpJson');
-  expect(fs.readFileSync(file('mcp.json'), 'utf8')).toBe(kept);
-  expect(await opened()).toHaveLength(2);
-});

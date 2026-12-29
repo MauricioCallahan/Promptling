@@ -265,7 +265,7 @@ Plan: docs/milestones/m2.8/bullet-6-tools-in-the-box.md
   _Done when:_ `plusMenu.test.ts` covers every page, connector state, count and name clash, and `icons.test.ts` covers the new icons.
 - [x] **M2.8-6.3 The menu on +.** The draft's look and motion; the full box's count button never hides.
   _Done when:_ it matches the plan's numbers and motion, nothing moves with reduced motion, an approval card closes it, and the specs that used **+** for All chats use `#head-chats`.
-- [ ] **M2.8-6.4 Out of the tray.** The submenu and the code only it used are removed; Follow Claude Code sessions stays (#57).
+- [x] **M2.8-6.4 Out of the tray.** The submenu and the code only it used are removed; Follow Claude Code sessions stays (#57).
   _Done when:_ nothing in `src/` still points to that submenu, and the session specs pass unchanged.
 - [ ] **M2.8-6.5 Smoke test and docs.** `e2e/plus-menu.spec.ts`; the README and docs describe the menu.
   _Done when:_ `npm test` and `npm run e2e` pass and no doc sends you to the tray for these.

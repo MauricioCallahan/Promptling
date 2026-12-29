@@ -2,7 +2,6 @@ import { app, Menu, Tray } from 'electron';
 import path from 'node:path';
 import type { Chat } from './chats';
 import type { AlertLevel } from './settings';
-import type { ToolsMenuItem } from './toolsMenu';
 
 export interface TrayActions {
   toggle(): void;
@@ -16,8 +15,6 @@ export interface TrayActions {
   isPetHidden(): boolean;
   togglePetHidden(): void;
   refreshPets(): void;
-  toolsMenu(): ToolsMenuItem[];
-  onToolsAction(id: string): void;
   followSessions(): { on: boolean; line?: string; sessions?: string[] };
   toggleFollowSessions(): void;
   alerts(): { level: AlertLevel; snoozedUntil?: number };
@@ -28,14 +25,6 @@ export interface TrayActions {
 // Module-level so the Tray is not garbage-collected (the icon would vanish).
 let tray: Tray | null = null;
 let actions: TrayActions;
-
-// The plain-data submenu from toolsMenu.ts as a real one; every item with an action id calls main.
-const toTemplate = (items: ToolsMenuItem[]): Electron.MenuItemConstructorOptions[] =>
-  items.map(({ action, submenu, ...item }) => ({
-    ...item,
-    ...(submenu ? { submenu: toTemplate(submenu) } : {}),
-    ...(action ? { click: () => actions.onToolsAction(action) } : {}),
-  }));
 
 // Rebuild whenever state the menu shows changes (window visibility, chat list).
 export function refreshTray(): void {
@@ -70,7 +59,6 @@ export function refreshTray(): void {
           { label: 'Refresh pets', click: actions.refreshPets },
         ],
       },
-      { label: 'Tools and connectors', submenu: toTemplate(actions.toolsMenu()) },
       { label: 'Follow Claude Code sessions', type: 'checkbox', checked: follow.on, click: actions.toggleFollowSessions },
       ...(follow.line ? [{ label: follow.line, enabled: false }] : []),
       ...(follow.sessions ?? []).map((s) => ({ label: s.replace(/&/g, '&&'), enabled: false })),

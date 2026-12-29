@@ -11,7 +11,7 @@ import { isWebUrl } from './links';
 import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, resolveServers, type McpServer, type McpStatus } from './mcpConfig';
 import { MODES, type Mode } from './modes';
 import { alertSettings, ALERT_LEVELS, type AlertLevel, APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, hookSettings, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
-import { display, parseToolsAction, toolsMenu, toolsState, type ListState, type ToolsMenuState } from './toolsMenu';
+import { display, toolsState, type ListState, type ToolsMenuState } from './toolsMenu';
 import { ApprovalPipe, Approvals } from './approvals';
 import { createPet, petCanShow, PET_SIZE, playRow, setPet, setPetEnabled, setPetTop } from './petWindow';
 import { createMood, STATE_ROW, type PetState } from './petState';
@@ -642,7 +642,6 @@ function onMcpStatus(list: McpStatus[]): void {
   for (const s of list) if (!isOutside(s)) mcpState.set(s.name, s);
   claudeAiState = mergeClaudeAi(claudeAiState, list);
   for (const line of mcpLogLines(before, mcpStatus(), connectorsOff(loadSettings()), knownServers)) logMcp(line);
-  refreshTray(); // the menu's marks follow the latest init line
   pushToolsState();
 }
 
@@ -697,14 +696,12 @@ async function claudeAiNow(): Promise<ClaudeAiArgs> {
   return claudeAiArgs(claudeAiState, connectorsOff(loadSettings()), Object.keys(knownServers));
 }
 
-// The Tools and connectors tray submenu. Each change validates its arguments, saves the whole `tools` or `connectors`
-// object (saveSettings merges shallowly) and redraws the tray; every setting is read again on the next send.
-let shownChat: string | undefined; // the chat the box last sent from or opened, for "Reset approvals for this chat"
-// The tray's Reset item is enabled only with a chat, so it is redrawn whenever that changes.
+// The + menu's changes. Each change validates its arguments, saves the whole `tools` or `connectors`
+// object (saveSettings merges shallowly) and redraws the menu; every setting is read again on the next send.
+let shownChat: string | undefined; // the chat the box last sent from or opened, for "Ask me again in this chat"
 function showChat(id: string | undefined): void {
   if (shownChat === id) return;
   shownChat = id;
-  refreshTray();
   pushToolsState();
   seenCheck();
 }
@@ -714,24 +711,20 @@ const isConnector = (name: unknown): name is string =>
 export function setTool(key: unknown, on: unknown): void {
   if (!TOOL_KEYS.includes(key as ToolKey) || typeof on !== 'boolean') return;
   saveSettings({ tools: withTool(loadSettings(), key as ToolKey, on) });
-  refreshTray();
   pushToolsState();
 }
 export function setConnector(name: unknown, on: unknown): void {
   if (!isConnector(name) || typeof on !== 'boolean') return;
   saveSettings({ connectors: withConnector(loadSettings(), name, { enabled: on }) });
-  refreshTray();
   pushToolsState();
 }
 export function setConnectorApproval(name: unknown, mode: unknown): void {
   if (!isConnector(name) || !APPROVAL_MODES.includes(mode as ApprovalMode)) return;
   saveSettings({ connectors: withConnector(loadSettings(), name, { approval: mode as ApprovalMode }) });
-  refreshTray();
   pushToolsState();
 }
 export function resetChatApprovals(): void {
   if (shownChat) approvals.forget(shownChat);
-  refreshTray();
   pushToolsState();
 }
 
@@ -780,32 +773,9 @@ function toolsMenuState(): ToolsMenuState {
   };
 }
 
-// The chat box's indicator and panel: names, statuses and choices only. Sent after every change and when the box loads.
+// The chat box's indicator and + menu: names, statuses and choices only. Sent after every change and when the box loads.
 function pushToolsState(): void {
   win?.webContents.send('tools:state', toolsState(toolsMenuState()));
-}
-
-// A tray click: 'tool:' and 'on:' toggle from the saved setting, not from the checkbox Electron already flipped.
-function onToolsAction(id: string): void {
-  const a = parseToolsAction(id);
-  if (a?.kind === 'tool') setTool(a.key, !toolSettings(loadSettings())[a.key as ToolKey]);
-  else if (a?.kind === 'on') setConnector(a.name, connectorsOff(loadSettings()).includes(a.name));
-  else if (a?.kind === 'approval') setConnectorApproval(a.name, a.mode);
-  else if (a?.kind === 'reset-chat') resetChatApprovals();
-  else if (a?.kind === 'open-mcp') void openMcpJson();
-  else if (a?.kind === 'reload') reloadConnectors();
-}
-
-// Creates mcp.json with no servers if it is missing (never overwriting one: flag 'wx'), then opens it.
-export async function openMcpJson(): Promise<void> {
-  const file = path.join(app.getPath('userData'), 'mcp.json');
-  try {
-    fs.writeFileSync(file, '{\n  "mcpServers": {}\n}\n', { flag: 'wx' });
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') return notify('Could not create mcp.json', (err as Error).message);
-  }
-  const failed = await shell.openPath(file);
-  if (failed) notify('Could not open mcp.json', failed);
 }
 
 // Re-reads mcp.json (a parse error goes to a balloon, the error text only, and the last good servers stay), marks every
@@ -824,10 +794,8 @@ export function reloadConnectors(): void {
   claudeAiState = [];
   void readClaudeAiList().then((ok) => {
     if (!ok && !claudeAiState.length) claudeAiState = old;
-    refreshTray();
     pushToolsState();
   });
-  refreshTray();
   pushToolsState();
 }
 
@@ -1340,8 +1308,6 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
       refreshPets,
       isPetHidden: () => !petSetting.enabled,
       togglePetHidden,
-      toolsMenu: () => toolsMenu(toolsMenuState()),
-      onToolsAction,
       followSessions: () => {
         const on = hooksNow().enabled;
         return { on, line: hookStatusLine(hookListener.status(), on), sessions: on ? sessionLines(outside.sessions()) : [] };
@@ -1355,10 +1321,7 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
       snoozeAlerts,
     });
     // The claude.ai connectors, so they can be turned off before the first message (which would carry their tools).
-    void readClaudeAiList().then(() => {
-      refreshTray();
-      pushToolsState();
-    });
+    void readClaudeAiList().then(pushToolsState);
     const { hotkey: saved } = loadSettings();
     registerHotkey(typeof saved === 'string' && saved ? saved : DEFAULT_HOTKEY);
   });
