@@ -4,40 +4,42 @@ What Claude may use in a Promptling chat, how it asks you first, and how to add 
 
 ## Tools and connectors menu
 
-Right-click the tray icon and open **Tools and connectors**. It is the quickest way to change what Claude can use, and it writes the `tools` and `connectors` settings in `settings.json` for you.
+Press the **+** to the left of the chat box's input. In the full-size box (`"ui": { "compact": false }`), press the number next to the header instead: it counts the tools and connectors that are on. The menu is the quickest way to change what Claude can use, and it writes the `tools` and `connectors` settings in `settings.json` for you.
 
-**The items**
+**The pages**
 
-- **Web search** and **Web fetch**: tick to let Claude search or read the web, untick to stop it. A change applies from your next message.
-- **One entry per connector**, listed after the web items: first the servers in your `mcp.json`, then the connectors from your claude.ai account (shown as, for example, `Notion (claude.ai)`). Each one opens a small menu with **On** (tick or untick) and the approval choices below.
-- **Open mcp.json**: opens your `mcp.json` in your usual editor. If you don't have one yet, an empty one is created first. An existing file is never overwritten.
-- **Reload connectors**: reads `mcp.json` again and asks claude.ai for your connector list again. Use it after you edit the file or add a connector on claude.ai.
-- **Reset approvals for this chat**: forgets every **Allow for this chat** you gave in the chat that is showing, so its tools ask again. It is greyed out when no chat is showing.
+- **Tools:** **Web search** and **Web fetch**, each with a switch. A change applies from your next message.
+- **Connectors:** one row each with a switch and a status, the servers in your `mcp.json` first, then the connectors from your claude.ai account. Click a name to choose how that connector asks. Below the list are **Add connectors on claude.ai**, which opens your account's connectors page in the browser, and **Reload connectors**.
+- **Ask me again in this chat:** shows on the first page after you chose **Allow for this chat**. It forgets those answers in the chat that is showing, so its tools ask again.
 
-**The marks** in front of a connector show its last known state:
+Click **+** again, click elsewhere in the box or press Esc to close the menu. On a page, Esc goes back one step first.
 
-| Mark | Meaning |
+**Adding a connector** from your Claude account: press **Add connectors on claude.ai**, add it and sign in there, then press **Reload connectors**.
+
+**The status** under a connector's name shows the first of these that applies:
+
+| Status | Meaning |
 |---|---|
-| ✓ | Connected |
-| ✕ | Failed to start or connect (see `bridge.log` in the Promptling folder) |
-| ! | Needs you to sign in |
-| – | Not known yet. Connectors show this until Claude has been used, and again after a reload. |
+| Off | You switched it off. |
+| Needs sign-in on claude.ai | Sign in on claude.ai, then press **Reload connectors**. An `mcp.json` server says **Needs sign-in**: check its entry. |
+| Could not connect | It failed to start or connect (see `bridge.log` in the Promptling folder). |
+| Ask first / Runs without asking / Denied | Nothing is wrong, or Claude has not tried it yet; this is its approval choice. |
+
+Claude Code reports these at launch and with each reply, so they can be a reply behind.
 
 **Approval choices** (what happens when Claude wants to use one of the connector's tools):
 
 | Choice | What it does |
 |---|---|
 | **Ask first** | Shows the card with **Allow once**, **Allow for this chat** and **Deny**. This is the default. |
-| **Run without asking** | Runs the tools with no card. |
+| **Run without asking** | Runs the tools with no card. A dialog asks you to confirm first. |
 | **Deny** | Never runs them. Claude is told and carries on. |
 
 The choice is saved as `"approval"` (`"ask"`, `"auto"` or `"deny"`) under that connector in `settings.json`, for example `"connectors": { "claude.ai Gmail": { "approval": "auto" } }`. A rule you wrote in `tools.approval` for the same tools (for example `mcp__claude_ai_Gmail`) still wins over the menu.
 
 **Reload and a broken file.** If `mcp.json` has a mistake when you reload, a tray message shows the problem and the servers from the last good version stay in use. Fix the file and reload again.
 
-**The chat box indicator.** A small number next to the chat box header shows how many tools and connectors are on (the web tools that are ticked plus the connectors that are not switched off). Click it to see the list and tick or untick each one, with the same marks as the tray. Esc closes the list. With nothing on, the number is hidden. The compact bar has no indicator; use the tray menu there. A connector that is on but shows ✕ or ! still counts.
-
-**What runs where.** Servers from your `mcp.json` run on your PC, started by Promptling. Connectors from claude.ai run through your claude.ai account, and their sign-in stays with Claude Code, so Promptling can't sign you in to one. Connect it on claude.ai first and it appears here after a reload.
+**What runs where.** Servers from your `mcp.json` run on your PC, started by Promptling. Connectors from claude.ai run through your claude.ai account, and their sign-in stays with Claude Code, so Promptling can't sign you in to one.
 
 **Cost.** Every connector that is on adds its tool list to every message, which uses your Claude usage. Measured: about 4k input tokens per message with none, about 39k with only Gmail, and about 244k with seven. Switch off the ones you don't need. Promptling doesn't reduce this yet; it is tracked in [issue #39](https://github.com/MauricioCallahan/Promptling/issues/39).
 
@@ -48,7 +50,7 @@ The choice is saved as `"approval"` (`"ask"`, `"auto"` or `"deny"`) under that c
 This uses GitHub's own hosted MCP server. Check [GitHub's server README](https://github.com/github/github-mcp-server) if its address or sign-in has changed.
 
 1. Create a GitHub personal access token with only the access you need, and set it in your environment as `GITHUB_TOKEN` (for example `setx GITHUB_TOKEN "your-token"` in a terminal). Don't paste the token into any file. Quit and start Promptling again so it sees the variable.
-2. In the tray, choose **Tools and connectors → Open mcp.json** and make it read:
+2. Create `%APPDATA%\Promptling\mcp.json` in a text editor (or open it if you have one) and make it read:
 
    ```json
    {
@@ -62,11 +64,11 @@ This uses GitHub's own hosted MCP server. Check [GitHub's server README](https:/
    }
    ```
 
-3. Save, then choose **Tools and connectors → Reload connectors**. A message appears if the file has a mistake.
-4. Ask the pet something that needs GitHub, such as "list my open GitHub issues". After the first message, **github** in the menu shows ✓ if it connected.
+3. Save, then press **+ → Connectors → Reload connectors**. A tray message appears if the file has a mistake.
+4. Ask the pet something that needs GitHub, such as "list my open GitHub issues". After the first message, **github** on the Connectors page shows **Could not connect** if something is wrong.
 5. A card appears for the first GitHub tool Claude wants. Choose **Allow once**. To skip the card for every GitHub tool for the rest of the chat, choose **Allow Github for this chat** instead (the button uses the name in `mcp.json`).
 
-If **github** shows ✕, check the token and look in `bridge.log`.
+If **github** shows **Could not connect**, check the token and look in `bridge.log`.
 
 ## How asking differs from Claude Code
 

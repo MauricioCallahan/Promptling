@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// The Tools and connectors menu with the fake claude CLI: the tray items call exported functions in main, so the spec
-// drives those (app.evaluate + require, as mcp-servers.spec.ts reads mcpStatus) and checks settings.json, the next run's
-// flags and the chat box indicator. The tray itself and its balloons cannot be seen from Playwright.
+// Tools and connectors with the fake claude CLI, in the full box: the spec calls main's exported setters (app.evaluate +
+// require, as mcp-servers.spec.ts reads mcpStatus) and checks settings.json and the next run's flags, then the menu under
+// the count button. plus-menu.spec.ts covers the compact box's + menu.
 test.describe.configure({ mode: 'serial' });
 
 const GMAIL = 'claude.ai Gmail';

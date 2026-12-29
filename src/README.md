@@ -91,6 +91,7 @@ Everything Claude-specific sits behind the `Bridge` interface in `main/bridge.ts
 |---|---|
 | `approvals.ts` | Approval rules, the pending cards, the 5-minute timeout, and the named pipe the approval server talks to. |
 | `mcpConfig.ts` | Reads and checks your `mcp.json`. |
+| `toolsMenu.ts` | What the chat box's **+** menu is told about tools and connectors: names, statuses and choices only. |
 | `links.ts` | Only lets `http(s)` links from a reply open in the browser. |
 
 ## `approval/`: the approval MCP server
@@ -117,7 +118,8 @@ Each page gets only the calls it needs, never `ipcRenderer` itself. `preload.ts`
 | `suggestions.ts` | The starter prompts in an empty chat. |
 | `recent.ts` | The recent chats on the home screen and their short times. |
 | `sprite.ts` | Steps through a sprite sheet row frame by frame. |
-| `icons.ts` | The bell icons (Lucide, ISC) as fixed SVG data, built without HTML. |
+| `plusMenu.ts` | What each page of the **+** menu shows, as plain rows. |
+| `icons.ts` | The bell and **+** menu icons (Lucide, ISC) as fixed SVG data, built without HTML. |
 | `alertView.ts` | Checks an alert from main and picks its words, icon and button. |
 
 `pet.ts` and `picker.ts` drive the pet and picker pages. The `.html` and `.css` files sit next to them.

@@ -267,7 +267,7 @@ Plan: docs/milestones/m2.8/bullet-6-tools-in-the-box.md
   _Done when:_ it matches the plan's numbers and motion, nothing moves with reduced motion, an approval card closes it, and the specs that used **+** for All chats use `#head-chats`.
 - [x] **M2.8-6.4 Out of the tray.** The submenu and the code only it used are removed; Follow Claude Code sessions stays (#57).
   _Done when:_ nothing in `src/` still points to that submenu, and the session specs pass unchanged.
-- [ ] **M2.8-6.5 Smoke test and docs.** `e2e/plus-menu.spec.ts`; the README and docs describe the menu.
+- [x] **M2.8-6.5 Smoke test and docs.** `e2e/plus-menu.spec.ts`; the README and docs describe the menu.
   _Done when:_ `npm test` and `npm run e2e` pass and no doc sends you to the tray for these.
 
 ## Bullet 7: the approval box and tool lines in the + menu's style
