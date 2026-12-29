@@ -249,6 +249,48 @@ Plan: docs/milestones/m2.8/bullet-5-one-alert.md
 - [x] **M2.8-5.5 Settings, tests and docs (#50).** Remove the Companion switch (a saved `companion: false` is ignored); test that a snooze ends on its own (also after a restart) and that nothing rocks with reduced motion; fix `docs/tools.md`.
   _Done when:_ `npm test`, `npm run e2e` and `npm run e2e:real` pass.
 
+## Bullet 6: tools and connectors inside Promptling
+
+_Added 2026-12-26; updated 2026-12-28 to match the Figma draft._
+
+The tray's Tools and connectors submenu moves into an animated menu that opens from the **+** in the expanded chat, modelled on ChatGPT's. Follow Claude Code sessions stays in the tray until #57 is decided. Connectors come from your Claude account; a link opens its connectors page to add more. `mcp.json` keeps working but has no button. The menu follows each connector's state: off, needs sign-in, could not connect, or its approval choice. All chats stays on the ☰ button in the chat header. Branch: `m2.8-hooks`.
+
+**Done when** the **+** opens the menu in the compact box, looking and moving like the draft; every control the tray's submenu had, except Open mcp.json, works from it; Run without asking asks first; the submenu is gone from the tray; following Claude Code sessions works as before; and `e2e/plus-menu.spec.ts` passes.
+
+Plan: docs/milestones/m2.8/bullet-6-tools-in-the-box.md
+
+- [ ] **M2.8-6.1 Main's side.** `toolsState()` also gives each connector's status and approval, and whether this chat has an Allow for this chat. Checked IPC for the new actions, with a native dialog for Run without asking.
+  _Done when:_ unit tests cover the new state and `Approvals.hasAllowed()`, and bad names, modes, actions and senders are ignored.
+- [ ] **M2.8-6.2 Menu pages and icons.** Pure `src/renderer/plusMenu.ts` gives each page's rows and status words; the Lucide icons with their notice.
+  _Done when:_ `plusMenu.test.ts` covers every page, connector state, count and name clash, and `icons.test.ts` covers the new icons.
+- [ ] **M2.8-6.3 The menu on +.** The draft's look and motion; the full box's count button never hides.
+  _Done when:_ it matches the plan's numbers and motion, nothing moves with reduced motion, an approval card closes it, and the specs that used **+** for All chats use `#head-chats`.
+- [ ] **M2.8-6.4 Out of the tray.** The submenu and the code only it used are removed; Follow Claude Code sessions stays (#57).
+  _Done when:_ nothing in `src/` still points to that submenu, and the session specs pass unchanged.
+- [ ] **M2.8-6.5 Smoke test and docs.** `e2e/plus-menu.spec.ts`; the README and docs describe the menu.
+  _Done when:_ `npm test` and `npm run e2e` pass and no doc sends you to the tray for these.
+
+## Bullet 7: the approval box and tool lines in the + menu's style
+
+_Added 2026-12-29. Built after bullet 6._
+
+The box that asks before Claude uses a connector becomes a rounded card with one row per answer, and each tool's line in a reply becomes a small card with its state, a denied tool included. Branch: `m2.8-hooks`.
+
+**Done when** a connector request shows the new box, and every answer, key, count and detail works as before; each tool leaves a card with the right state, live and in a reopened chat; a denied tool says Denied; and `e2e/approval-box.spec.ts` passes.
+
+Plan: docs/milestones/m2.8/bullet-7-approval-box.md
+
+- [ ] **M2.8-7.1 Waiting and denied.** The approval card carries its tool's id; a finished tool says when it was denied, live and in the saved chat.
+  _Done when:_ unit tests cover a user, rule and timeout denial, an allowed tool that fails, a stopped reply, and old or bad saved values.
+- [ ] **M2.8-7.2 Labels and icons.** `toolLabel()` also gives the name, second part, tile and question for each kind of tool; the new Lucide icons.
+  _Done when:_ `toolLabel.test.ts` covers every row of both tables with empty, long and HTML-like input, and `icons.test.ts` covers the icons.
+- [ ] **M2.8-7.3 Tool lines.** Draw the card in replies, reopened chats and the Finished card.
+  _Done when:_ all five states match the draft, a long search never widens the box, and `tool-activity.spec.ts` passes with the new markup.
+- [ ] **M2.8-7.4 The approval box.** Style 1, with today's behavior.
+  _Done when:_ it matches the draft, and the approval, connector and alert specs pass with the new texts.
+- [ ] **M2.8-7.5 Smoke test and docs.** `e2e/approval-box.spec.ts`; `README.md` and `docs/tools.md` describe the new box.
+  _Done when:_ `npm test` and `npm run e2e` pass. (The main session runs `e2e:real`, not the worker.)
+
 ---
 
 ## Risks and fallbacks
