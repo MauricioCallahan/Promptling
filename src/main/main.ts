@@ -11,7 +11,7 @@ import { isWebUrl } from './links';
 import { claudeAiArgs, mcpLogLines, mergeClaudeAi, parseMcpConfig, parseMcpList, resolveServers, type McpServer, type McpStatus } from './mcpConfig';
 import { MODES, type Mode } from './modes';
 import { alertSettings, ALERT_LEVELS, type AlertLevel, APPROVAL_MODES, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, hookSettings, loadSettings, petSettings, saveSettings, TOOL_KEYS, toolSettings, uiSettings, withConnector, withTool, type ApprovalMode, type ToolKey } from './settings';
-import { parseToolsAction, toolsMenu, toolsState, type ToolsMenuState } from './toolsMenu';
+import { display, parseToolsAction, toolsMenu, toolsState, type ListState, type ToolsMenuState } from './toolsMenu';
 import { ApprovalPipe, Approvals } from './approvals';
 import { createPet, petCanShow, PET_SIZE, playRow, setPet, setPetEnabled, setPetTop } from './petWindow';
 import { createMood, STATE_ROW, type PetState } from './petState';
@@ -58,6 +58,7 @@ let boxRect: Rect | undefined; // the bounds last set (a drag moves it too), so 
 let layout: Layout | undefined; // where the pill sits in the window, as last sent to the renderer
 let lastTop = 0; // the drawn top last given to the pet
 let firstFit = true; // the compact box shows once the renderer has drawn its first mode
+let openDialogs = 0; // askUser()'s native dialogs: they take focus from the box, which must not collapse for it
 
 const petHeight = () => (petSettings(loadSettings()).enabled ? PET_SIZE.height : 0);
 const sameLayout = (a: Layout | undefined, b: Layout) => !!a && a.vertical === b.vertical && a.horizontal === b.horizontal && a.pillX === b.pillX && a.pillY === b.pillY;
@@ -245,6 +246,7 @@ function createWindow(): void {
   // A click anywhere outside the box (it passes through the transparent margin) takes focus away: back to the bar.
   // The pet window can't take focus, so pressing the pet (to drag) leaves the box as it is.
   w.on('blur', () => {
+    if (openDialogs > 0) return;
     if (mode !== 'collapsed' && w.isVisible()) w.webContents.send('box:collapse', false); // hide() blurs first on Windows
   });
   // The renderer picks what it reopens as: the pill if a reply is still running, otherwise the bar with no morph left to play.
@@ -665,13 +667,25 @@ async function loadClaudeAiList(): Promise<boolean> {
 // first message after launch is not strict), and a failed read is tried again on the next send, so the connectors are
 // never stuck off until restart. Sends share one read in flight.
 let claudeAiList: Promise<boolean> | undefined;
-const readClaudeAiList = (): Promise<boolean> =>
-  (claudeAiList ??= loadClaudeAiList()
+let listState: ListState = 'ok'; // how the latest read went, for the box
+let listReads = 0; // a reload starts a new read while an old one may still run: only the latest sets listState
+function readClaudeAiList(): Promise<boolean> {
+  if (claudeAiList) return claudeAiList;
+  const read = ++listReads;
+  listState = 'checking';
+  claudeAiList = loadClaudeAiList()
     .catch(() => false)
     .then((ok) => {
       if (!ok) claudeAiList = undefined;
+      if (read === listReads) {
+        listState = ok ? 'ok' : 'failed';
+        pushToolsState();
+      }
       return ok;
-    }));
+    });
+  pushToolsState();
+  return claudeAiList;
+}
 let listProblem = false; // logged once per run of failures
 async function claudeAiNow(): Promise<ClaudeAiArgs> {
   if (!claudeAiState.length) {
@@ -691,6 +705,7 @@ function showChat(id: string | undefined): void {
   if (shownChat === id) return;
   shownChat = id;
   refreshTray();
+  pushToolsState();
   seenCheck();
 }
 const isConnector = (name: unknown): name is string =>
@@ -717,14 +732,55 @@ export function setConnectorApproval(name: unknown, mode: unknown): void {
 export function resetChatApprovals(): void {
   if (shownChat) approvals.forget(shownChat);
   refreshTray();
+  pushToolsState();
+}
+
+// True for the first button (the confirming one). Parented to the box, so it opens on top of it.
+async function askUser(options: Electron.MessageBoxOptions): Promise<boolean> {
+  openDialogs++;
+  try {
+    const { response } = await (win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options));
+    return response === 0;
+  } finally {
+    openDialogs--;
+  }
+}
+
+// The box's approval choice. It also draws Claude's replies, so turning on "Run without asking" needs a yes in main's own
+// dialog; setConnectorApproval() stays dialog-free (e2e calls it).
+async function askConnectorApproval(name: unknown, mode: unknown): Promise<void> {
+  if (!isConnector(name) || !APPROVAL_MODES.includes(mode as ApprovalMode)) return;
+  if (mode === 'auto' && connectorApprovals(loadSettings())[name] !== 'auto') {
+    if (openDialogs > 0) return; // one question at a time; its answer redraws the box
+    const yes = await askUser({
+      type: 'warning',
+      buttons: ['Run without asking', 'Cancel'],
+      defaultId: 1,
+      cancelId: 1,
+      title: 'Run without asking',
+      message: `Let ${display(name)} run without asking?`,
+      detail: `In every chat, the tools of ${display(name)} will run with no approval card.`,
+    });
+    if (!yes) return pushToolsState();
+  }
+  setConnectorApproval(name, mode);
 }
 
 function toolsMenuState(): ToolsMenuState {
   const s = loadSettings();
-  return { tools: toolSettings(s), servers: Object.keys(knownServers), status: mcpStatus(), off: connectorsOff(s), approval: connectorApprovals(s), chat: shownChat };
+  return {
+    tools: toolSettings(s),
+    servers: Object.keys(knownServers),
+    status: mcpStatus(),
+    off: connectorsOff(s),
+    approval: connectorApprovals(s),
+    chat: shownChat,
+    allowed: !!shownChat && approvals.hasAllowed(shownChat),
+    list: claudeAiState.some((c) => c.claudeAi) ? 'ok' : listState,
+  };
 }
 
-// The chat box's indicator and panel: names, marks and on/off only. Sent after every change and when the box loads.
+// The chat box's indicator and panel: names, statuses and choices only. Sent after every change and when the box loads.
 function pushToolsState(): void {
   win?.webContents.send('tools:state', toolsState(toolsMenuState()));
 }
@@ -1145,17 +1201,26 @@ if (!app.requestSingleInstanceLock(removeHooksOnly ? { removeHooks: true } : und
     ipcMain.on('clipboard:write', (_e, text: unknown) => {
       if (typeof text === 'string' && text.length <= 1_000_000) clipboard.writeText(text);
     });
-    // The box may only switch a known tool or connector on or off (never an approval mode); anything else is ignored.
+    // The box may switch a known tool or connector on or off, pick a connector's approval ('auto' only after main's own
+    // dialog), reload the connectors and ask again in this chat; anything else, or from another window, is ignored.
     ipcMain.on('tools:set', (e, key: unknown, on: unknown) => {
       if (!win || e.sender !== win.webContents || typeof on !== 'boolean') return;
       if (TOOL_KEYS.includes(key as ToolKey)) setTool(key, on);
       else if (isConnector(key)) setConnector(key, on);
     });
+    ipcMain.on('tools:approval', (e, name: unknown, m: unknown) => {
+      if (win && e.sender === win.webContents) void askConnectorApproval(name, m);
+    });
+    ipcMain.on('tools:action', (e, id: unknown) => {
+      if (!win || e.sender !== win.webContents) return;
+      if (id === 'reload') reloadConnectors();
+      else if (id === 'reset-chat') resetChatApprovals();
+    });
     ipcMain.on('chat:stop', () => inflight?.abort());
     ipcMain.on('chat:new', () => showChat(undefined)); // the box started a new chat (no message yet)
     // Only the box may answer, and only the card it is showing (checked in Approvals.answer).
     ipcMain.on('approval:answer', (e, card: unknown, answer: unknown) => {
-      if (win && e.sender === win.webContents) approvals.answer(card, answer);
+      if (win && e.sender === win.webContents && approvals.answer(card, answer)) pushToolsState(); // it may be an Allow for this chat
     });
     ipcMain.on('chat:open', (_e, id: unknown) => {
       if (isChatId(id)) void openChat(id);

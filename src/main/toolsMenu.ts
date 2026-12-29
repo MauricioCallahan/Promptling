@@ -19,7 +19,13 @@ export interface ToolsMenuState {
   off: string[]; // connectors turned off
   approval: Record<string, ApprovalMode>; // from the settings; a missing one counts as ask
   chat: string | undefined; // the chat "Reset approvals" would reset
+  allowed: boolean; // that chat has an "Allow for this chat"
+  list: ListState;
 }
+
+// How reading the claude.ai connector list went; 'ok' as soon as any claude.ai connector is known.
+export type ListState = 'checking' | 'ok' | 'failed';
+export type ConnectorStatus = 'connected' | 'failed' | 'needs-auth' | 'unknown';
 
 // connected, failed, needs sign-in, or unknown or pending
 export function statusMark(status: string | undefined): string {
@@ -29,7 +35,7 @@ export function statusMark(status: string | undefined): string {
 // '&' marks an accelerator in Windows menus; double it to show a literal one.
 const esc = (t: string) => t.replace(/&/g, '&&');
 const CLAUDE_AI = 'claude.ai ';
-const display = (name: string) => (name.startsWith(CLAUDE_AI) ? `${name.slice(CLAUDE_AI.length)} (claude.ai)` : name);
+export const display = (name: string) => (name.startsWith(CLAUDE_AI) ? `${name.slice(CLAUDE_AI.length)} (claude.ai)` : name);
 
 const MODES: [ApprovalMode, string][] = [['ask', 'Ask first'], ['auto', 'Run without asking'], ['deny', 'Deny']];
 
@@ -87,16 +93,31 @@ export interface ToolsStateItem {
   label: string;
   on: boolean;
   mark: string; // '' for the web tools
+  approval?: ApprovalMode; // these three: connectors only
+  status?: ConnectorStatus;
+  claudeAi?: boolean;
 }
 
-// What the chat box shows: names, marks and on/off only (no URLs, commands or env). The count is the web tools that are
+// An invalid entry could not connect; pending, never tried and anything else say nothing is wrong yet.
+const connectorStatus = (status: string | undefined): ConnectorStatus =>
+  status === 'connected' || status === 'needs-auth' ? status : status === 'failed' || status === 'invalid' ? 'failed' : 'unknown';
+
+// What the chat box shows: names, statuses and choices only (no URLs, commands, env or error text). The count is the web tools that are
 // on plus the connectors that are not off, whatever their status; leaked user-scope servers never count.
-export function toolsState(s: ToolsMenuState): { count: number; items: ToolsStateItem[] } {
+export function toolsState(s: ToolsMenuState): { count: number; items: ToolsStateItem[]; canReset: boolean; list: ListState } {
   const statusOf = (name: string) => s.status.find((x) => x.name === name)?.status;
   const items: ToolsStateItem[] = [
     { key: 'webSearch', label: 'Web search', on: s.tools.webSearch, mark: '' },
     { key: 'webFetch', label: 'Web fetch', on: s.tools.webFetch, mark: '' },
-    ...connectorNames(s).map((name) => ({ key: name, label: display(name), on: !s.off.includes(name), mark: statusMark(statusOf(name)) })),
+    ...connectorNames(s).map((name) => ({
+      key: name,
+      label: display(name),
+      on: !s.off.includes(name),
+      mark: statusMark(statusOf(name)),
+      approval: Object.hasOwn(s.approval, name) ? s.approval[name] : ('ask' as const), // "constructor" is a valid server name
+      status: connectorStatus(statusOf(name)),
+      claudeAi: s.status.some((x) => x.claudeAi && x.name === name),
+    })),
   ];
-  return { count: items.filter((i) => i.on).length, items };
+  return { count: items.filter((i) => i.on).length, items, canReset: !!s.chat && s.allowed, list: s.list };
 }

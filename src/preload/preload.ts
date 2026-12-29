@@ -91,12 +91,19 @@ contextBridge.exposeInMainWorld('pet', {
   dragBox: (phase: 'start' | 'move' | 'end'): void => {
     ipcRenderer.send('box:drag', phase);
   },
-  // The tools indicator: main pushes the state, the box can only switch a listed item on or off.
+  // The tools indicator: main pushes the state and checks everything the box asks for.
   onToolsState: (cb: (state: unknown) => void): void => {
     ipcRenderer.on('tools:state', (_e, state: unknown) => cb(state));
   },
   setToolOn: (key: string, on: boolean): void => {
     ipcRenderer.send('tools:set', key, on);
+  },
+  // 'auto' is saved only after main's own dialog.
+  setToolApproval: (key: string, mode: 'ask' | 'auto' | 'deny'): void => {
+    ipcRenderer.send('tools:approval', key, mode);
+  },
+  toolsAction: (id: 'reload' | 'reset-chat'): void => {
+    ipcRenderer.send('tools:action', id);
   },
   onCompose: (cb: () => void): void => {
     ipcRenderer.on('chat:compose', () => cb());

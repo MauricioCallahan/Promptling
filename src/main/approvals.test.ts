@@ -157,7 +157,10 @@ test('Allow for this chat lets the same tool through in that chat only, and forg
     const one = approvals.begin('one');
     const first = request(pipe, one.env.PROMPTLING_TOKEN, 'Bash', 'ta');
     await until(() => !!last());
+    assert.equal(approvals.hasAllowed('one'), false);
     approvals.answer(last()!.id, 'chat');
+    assert.equal(approvals.hasAllowed('one'), true);
+    assert.equal(approvals.hasAllowed('two'), false);
     assert.deepEqual(await first, { allow: true });
     const cards = shown.length;
     assert.deepEqual(await request(pipe, one.env.PROMPTLING_TOKEN, 'Bash', 'tb'), { allow: true }); // no card this time
@@ -172,7 +175,9 @@ test('Allow for this chat lets the same tool through in that chat only, and forg
     approvals.answer(last()!.id, 'deny');
     assert.equal(((await asked) as { allow: boolean }).allow, false);
     other.end();
+    assert.equal(approvals.hasAllowed('two'), false); // a deny allows nothing
     approvals.forget('one');
+    assert.equal(approvals.hasAllowed('one'), false);
     const again = approvals.begin('one');
     const forgotten = request(pipe, again.env.PROMPTLING_TOKEN, 'Bash', 'te');
     await until(() => !!last());

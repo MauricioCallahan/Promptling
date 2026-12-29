@@ -111,6 +111,11 @@ export class Approvals implements ApprovalHost {
     return true;
   }
 
+  // Whether "Ask me again in this chat" has anything to undo.
+  hasAllowed(chatId: string): boolean {
+    return !!this.allowedInChat.get(chatId)?.size;
+  }
+
   // The chat was deleted: its "Allow for this chat" goes with it.
   forget(chatId: string): void {
     this.allowedInChat.delete(chatId);
