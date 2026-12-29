@@ -36,7 +36,7 @@ contextBridge.exposeInMainWorld('pet', {
   stopReply: (): void => {
     ipcRenderer.send('chat:stop');
   },
-  // The box started a new chat that has no message yet, so the tray's "Reset approvals for this chat" has none.
+  // The box started a new chat that has no message yet, so "Ask me again in this chat" has nothing to reset.
   newChat: (): void => {
     ipcRenderer.send('chat:new');
   },

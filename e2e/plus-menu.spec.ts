@@ -188,6 +188,68 @@ test('Deny saves with no dialog; Run without asking saves only after a yes', asy
   await closeMenu();
 });
 
+// What the blur handler and the IPC handlers see cannot be done by clicking: a blur and a second window are sent by hand.
+const blurBox = () => app.evaluate(({ BrowserWindow }) => void BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().endsWith('index.html'))!.emit('blur'));
+const sendAs = (from: 'index.html' | 'pet.html', channel: string, ...args: unknown[]) =>
+  app.evaluate(({ BrowserWindow, ipcMain }, m) => {
+    const w = BrowserWindow.getAllWindows().find((x) => x.webContents.getURL().endsWith(m.from))!;
+    ipcMain.emit(m.channel, { sender: w.webContents }, ...m.args);
+  }, { from, channel, args });
+
+test('the box stays open while the Run without asking dialog is up', async () => {
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = (() => new Promise((done) => ((globalThis as any).__answer = done))) as typeof dialog.showMessageBox;
+  });
+  await openConnectors();
+  await row(`open:${GMAIL}`).click();
+  await choice('Run without asking').click();
+  await expect.poll(() => app.evaluate(() => !!(globalThis as any).__answer)).toBe(true);
+  await blurBox(); // the dialog takes the focus
+  await page.waitForTimeout(500);
+  expect(await mode()).toBe('chat');
+  await expect(menu()).toBeVisible();
+  await app.evaluate(() => (globalThis as any).__answer({ response: 1, checkboxChecked: false }));
+  await expect(radio('ask')).toBeChecked();
+  await answerDialog(1);
+  await blurBox(); // with no dialog up, the box collapses as before
+  await expect.poll(mode).toBe('collapsed');
+});
+
+test('a choice sent by another window is ignored', async () => {
+  const before = settingsText();
+  await sendAs('pet.html', 'tools:set', 'webSearch', false);
+  await sendAs('pet.html', 'tools:approval', GMAIL, 'deny');
+  await page.waitForTimeout(500);
+  expect(settingsText()).toBe(before);
+  // The same messages from the box do change it.
+  await sendAs('index.html', 'tools:set', 'webSearch', false);
+  await expect.poll(() => settings().tools?.webSearch).toBe(false);
+  await sendAs('index.html', 'tools:approval', GMAIL, 'deny');
+  await expect.poll(() => settings().connectors?.[GMAIL]).toEqual({ approval: 'deny' });
+  await sendAs('index.html', 'tools:set', 'webSearch', true);
+  await sendAs('index.html', 'tools:approval', GMAIL, 'ask');
+  await expect.poll(() => [settings().tools.webSearch, settings().connectors[GMAIL].approval]).toEqual([true, 'ask']);
+});
+
+test('Reload on a connector\'s own page stays on it', async () => {
+  await openConnectors();
+  await row(`open:${DRIVE}`).click();
+  await page.evaluate(() => {
+    const pages: string[] = [];
+    (window as any).__pages = pages;
+    const tools = document.getElementById('tools')!;
+    new MutationObserver(() => pages.push(...[...tools.querySelectorAll<HTMLElement>('.menu-page')].map((p) => p.dataset.page!))).observe(tools, { childList: true, subtree: true });
+  });
+  await row('action:reload').click();
+  await page.waitForTimeout(2000); // the list is read again
+  await expect(row('back')).toContainText('Google Drive');
+  await expect(current().locator('input[type="radio"]')).toHaveCount(3); // the list says connected: updated in place
+  expect(await page.evaluate(() => (window as any).__pages)).not.toContain('connectors');
+  await closeMenu();
+  await send('/args'); // the reload cleared the sign-in status; a reply brings it back
+  await idle();
+});
+
 test('connector states: the list words, the first menu, sign-in, could not connect and off', async () => {
   await openMenu();
   await expect(row('nav:connectors')).toContainText('1 needs sign-in');
@@ -251,6 +313,8 @@ test('Ask me again shows after Allow for this chat, and brings the card back', a
   await send(`/approve ${GMAIL_TOOL}`);
   await card().locator('[data-answer="chat"]').click();
   await idle();
+  await sendAs('pet.html', 'tools:action', 'reset-chat'); // from another window: the row below must still be there
+  await page.waitForTimeout(500);
   await openMenu();
   await row('action:reset-chat').click();
   await expect(row('action:reset-chat')).toHaveCount(0);
@@ -264,6 +328,17 @@ test('Ask me again shows after Allow for this chat, and brings the card back', a
 test('an approval card closes an open menu and can be answered', async () => {
   await toChat();
   await page.fill('#input', `/approve ${GMAIL_TOOL}`);
+  // A click the moment the card shows, as one meant for the menu row under it would be. Sent from inside the page: a
+  // driven click can take longer than the half second the card ignores clicks for.
+  await page.evaluate(() => {
+    const approval = document.getElementById('approval')!;
+    const seen = new MutationObserver(() => {
+      if (approval.hidden) return;
+      seen.disconnect();
+      approval.querySelector('[data-answer="once"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    });
+    seen.observe(approval, { attributes: true, attributeFilter: ['hidden'] });
+  });
   // Sent and opened in one go, so the menu is up before the card can arrive.
   const opened = await page.evaluate(() => {
     (document.getElementById('form') as HTMLFormElement).requestSubmit();
@@ -273,6 +348,8 @@ test('an approval card closes an open menu and can be answered', async () => {
   expect(opened).toBe(true);
   await expect(card()).toBeVisible();
   await expect(menu()).toBeHidden();
+  await page.waitForTimeout(600);
+  await expect(card()).toBeVisible(); // the early click answered nothing
   await card().locator('[data-answer="once"]').click();
   await expect(page.locator('#messages .msg.claude').last().locator('.part')).toHaveText(`${GMAIL_TOOL}: ran`);
   await idle();
@@ -322,6 +399,17 @@ test('bad values from the box change nothing', async () => {
   await page.waitForTimeout(500); // the messages are one-way; give main time to handle them
   expect(settingsText()).toBe(before);
   expect(await dialogs()).toHaveLength(asked);
+});
+
+test('going back to a connector far down a long list scrolls to its row', async () => {
+  writeMcp(Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`server${i}`, { command: 'node', args: [ECHO] }])));
+  await openConnectors();
+  await row('action:reload').click();
+  await row('open:server7').click();
+  await page.keyboard.press('Escape');
+  await expect(row('open:server7')).toBeFocused();
+  await expect(row('open:server7')).toBeInViewport({ ratio: 1 });
+  await closeMenu();
 });
 
 test('with no connectors, or a list that cannot be read, the page says so', async () => {

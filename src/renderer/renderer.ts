@@ -10,7 +10,7 @@ import { ago, recentChats } from './recent.js';
 import { morphMs, pillToList, surfaceTop, drawnRect, union, slide, type Layout, type Rect } from './morph.js';
 import { STARTERS } from './suggestions.js';
 import { iconSvg, type IconName } from './icons.js';
-import { pageRows, backTo, type MenuState, type Page, type Row } from './plusMenu.js';
+import { pageRows, backTo, awaited, type MenuState, type Page, type Row } from './plusMenu.js';
 import { parseAlert, stripAction, ALERT_ICON, PILL_TEXT, type AlertView } from './alertView.js';
 
 const purify = DOMPurify(window);
@@ -581,6 +581,7 @@ const approvalInput = document.getElementById('approval-input')!;
 const allowOnce = approval.querySelector<HTMLButtonElement>('[data-answer="once"]')!;
 const allowChat = approval.querySelector<HTMLButtonElement>('[data-answer="chat"]')!;
 let card: Card | null = null;
+let clicksFrom = 0; // a card that took the menu's place ignores clicks until then: they were meant for a menu row
 let approvalFrom: Mode | null = null; // the mode the box was in before an approval opened the chat box
 const MAX_DETAILS = 4000;
 function inputText(input: unknown): string {
@@ -594,7 +595,10 @@ function showDetails(open: boolean): void {
 pet.onApproval((c) => {
   const fresh = c?.id !== card?.id;
   card = c;
-  if (c && fresh && !toolsPanel.hidden) hideMenu(); // at once, so the menu never covers a new card
+  if (c && fresh && !toolsPanel.hidden) {
+    hideMenu(); // at once, so the menu never covers a new card
+    clicksFrom = performance.now() + 500;
+  }
   approval.hidden = !c;
   if (c) {
     const label = toolLabel(c.toolName, c.input);
@@ -626,6 +630,7 @@ approval.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (t === approvalDetails) return showDetails(approvalDetails.getAttribute('aria-expanded') !== 'true');
   const a = t.closest<HTMLElement>('[data-answer]')?.dataset.answer;
+  if ((e as MouseEvent).detail > 0 && performance.now() < clicksFrom) return; // keys have detail 0
   if (a === 'once' || a === 'chat' || a === 'deny') answer(a);
 });
 // Enter = Allow once (a focused button keeps its own Enter), Esc = Deny and does not also collapse the box.
@@ -948,6 +953,13 @@ function focusRow(id: string): void {
   if (!shownPage) return;
   const target = shownPage.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]:not(:disabled)`) ?? shownPage.querySelector<HTMLElement>('button, input:not(:disabled), a');
   target?.focus({ preventScroll: true });
+  // A row far down a long list is scrolled to; scrollIntoView could scroll the card too.
+  const list = target?.closest<HTMLElement>('.menu-list');
+  if (!target || !list) return;
+  const row = target.getBoundingClientRect();
+  const box = list.getBoundingClientRect();
+  if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
+  else if (row.top < box.top) list.scrollTop -= box.top - row.top;
 }
 // The card goes to the new page's size while the two pages cross-fade.
 function changePage(old: HTMLElement, next: HTMLElement): void {
@@ -990,7 +1002,7 @@ function collapseReset(row: HTMLElement): void {
 }
 // `focus` names the row to focus; without it, focus stays on its row, and never moves in from outside the menu.
 function renderMenu(focus?: string, collapse = true): void {
-  if (!menuState) return;
+  if (!menuState || (shownPage && awaited(menuState, menuPage))) return;
   const view = pageRows(menuState, menuPage);
   menuPage = view.page; // a connector that is gone gives the connectors page
   const next = buildPage(menuPage, view.title, view.rows);

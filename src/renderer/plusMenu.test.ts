@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { backTo, connectorsValue, CONNECTORS_URL, pageRows, statusText, type MenuItem, type MenuState, type Page, type Row } from './plusMenu.js';
+import { awaited, backTo, connectorsValue, CONNECTORS_URL, pageRows, statusText, type MenuItem, type MenuState, type Page, type Row } from './plusMenu.js';
 
 const web = (webSearch = true, webFetch = true): MenuItem[] => [
   { key: 'webSearch', label: 'Web search', on: webSearch },
@@ -139,6 +139,14 @@ test('a connector that is gone while its page is open gives the connectors page'
   for (const connector of ['claude.ai Gmail', 'webSearch']) assert.deepEqual(pageRows(s, { connector }), pageRows(s, 'connectors'));
   assert.equal(pageRows(s, { connector: 'gone' }).page, 'connectors');
   assert.deepEqual(pageRows(s, { connector: 'files' }).page, { connector: 'files' });
+});
+test('a connector missing while the list is being read, or could not be, is awaited; a read list without it is not', () => {
+  const page: Page = { connector: 'claude.ai Gmail' };
+  assert.equal(awaited(state([], { list: 'checking' }), page), true);
+  assert.equal(awaited(state([], { list: 'failed' }), page), true);
+  assert.equal(awaited(state([], { list: 'ok' }), page), false);
+  assert.equal(awaited(state([ai('Gmail')], { list: 'checking' }), page), false);
+  assert.equal(awaited(state([], { list: 'checking' }), 'connectors'), false);
 });
 test('back goes one step up; the menu has no step', () => {
   const pages: Page[] = ['menu', 'tools', 'connectors', { connector: 'x' }];

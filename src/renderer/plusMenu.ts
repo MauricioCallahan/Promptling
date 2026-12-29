@@ -141,6 +141,12 @@ function oneConnectorRows(item: MenuItem): Row[] {
   return rows;
 }
 
+// Reload drops the claude.ai list and reads it again: until that has worked, a missing connector is not a gone one, and
+// its page stays as it is drawn.
+export function awaited(state: MenuState, page: Page): boolean {
+  return typeof page !== 'string' && state.list !== 'ok' && !state.items.some((i) => i.key === page.connector);
+}
+
 // The page given back is the one the rows are for: a connector that is gone gives the connectors page.
 export function pageRows(state: MenuState, page: Page): { page: Page; title?: string; rows: Row[] } {
   if (page === 'menu') return { page, rows: menuRows(state) };
