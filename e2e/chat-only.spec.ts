@@ -57,7 +57,7 @@ test('a denied permission ends the reply with a clear error instead of hanging',
 test('a denied web tool says which setting turns it on', async () => {
   await send('/deny WebFetch');
   await idle();
-  await expect(lastReply()).toContainText('Web fetch is off. Turn it on in Tools and connectors.');
+  await expect(lastReply()).toContainText('Web fetch is off. Press + and turn it on under Tools.');
 });
 
 test('the model comes from settings, defaults to sonnet, and a change applies to the next message', async () => {

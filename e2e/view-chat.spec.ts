@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 // The chat box and All chats in compact mode, with the fake claude CLI: three turns through Reply, the whole chat in
-// the chat box (at most 400 tall), replies that end there, the list with previews and search, and the reply-ready dot.
+// the chat box (at most 400 tall), replies that end there, the list with previews and search, and the ready bell.
 // Reduced motion is on, so modes switch at once.
 test.describe.configure({ mode: 'serial' });
 
@@ -14,7 +14,7 @@ let profile: string;
 
 test.beforeAll(async () => {
   profile = fs.mkdtempSync(path.join(os.tmpdir(), 'promptling-e2e-'));
-  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { compact: true } }));
+  fs.writeFileSync(path.join(profile, 'settings.json'), JSON.stringify({ ui: { compact: true }, pet: { enabled: false } })); // with the pet shown, the ready alert goes to it, not the bell
   const env = { ...process.env, PROMPTLING_CLAUDE: process.env.FAKE_CLAUDE_PATH ?? path.join(__dirname, 'fixtures', 'fake-claude.cmd') };
   delete (env as NodeJS.ProcessEnv).PROMPTLING_BRIDGE;
   app = await _electron.launch({ args: ['.', `--user-data-dir=${profile}`], env });
@@ -75,9 +75,20 @@ test('a reply sent in the chat box stays there and fills no card; Esc then shows
   await expect(page.locator('#send')).toHaveText('Send', { timeout: 30_000 });
   await expect(msgs()).toHaveCount(8);
   expect(await mode()).toBe('chat');
+  // Your messages are on the right, Claude's replies on the left.
+  const off = await page.evaluate(() => {
+    const m = document.getElementById('messages')!;
+    const s = getComputedStyle(m);
+    const edge = m.getBoundingClientRect().left + m.clientLeft;
+    const user = m.querySelector('.msg.user')!.getBoundingClientRect();
+    const claude = m.querySelector('.msg.claude')!.getBoundingClientRect();
+    return { user: Math.abs(user.right - (edge + m.clientWidth - parseFloat(s.paddingRight))), claude: Math.abs(claude.left - (edge + parseFloat(s.paddingLeft))) };
+  });
+  expect(off.user).toBeLessThanOrEqual(1);
+  expect(off.claude).toBeLessThanOrEqual(1);
   await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
-  await expect(page.locator('#ready-dot')).toBeHidden();
+  await expect(page.locator('#alert-bell')).toBeHidden();
 });
 
 test('Esc during a streaming reply shows the stage pill; the reply ends on the card with Reply ready', async () => {
@@ -120,7 +131,7 @@ test('the list button opens All chats with the chat under Today and its preview;
   expect(await mode()).toBe('chats');
 });
 
-test('a reply that ends while collapsed shows the dot on the Ask pill, and clicking it opens the card', async () => {
+test('a reply that ends while collapsed shows bell-dot on the pill, and clicking it opens the card', async () => {
   await page.click('#chat-list li[data-id] button.open'); // the list from the last test: a saved chat opens in the chat box
   await expect.poll(mode).toBe('chat');
   await send('/tool dot');
@@ -128,9 +139,9 @@ test('a reply that ends while collapsed shows the dot on the Ask pill, and click
   await page.click('#head-chats'); // Esc in the chat box would show the stage pill; from the list it goes to the pill
   await page.keyboard.press('Escape');
   await expect.poll(mode).toBe('collapsed');
-  await expect(page.locator('#ready-dot')).toBeVisible({ timeout: 30_000 });
-  await page.click('#ask');
+  await expect(page.locator('#alert-bell[data-kind="ready"]')).toBeVisible({ timeout: 30_000 });
+  await page.click('#alert-bell');
   await expect.poll(mode).toBe('finished');
   await expect(body()).toContainText('Sunny');
-  await expect(page.locator('#ready-dot')).toBeHidden();
+  await expect(page.locator('#alert-bell')).toBeHidden();
 });

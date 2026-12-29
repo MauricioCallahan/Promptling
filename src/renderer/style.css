@@ -10,10 +10,7 @@ header button:hover, header button[aria-expanded="true"] { background: #ddd; }
 .tools-button { font-size: 12px; }
 .tools-button::before { content: '\1F50C'; margin-right: 3px; } /* the plug */
 #box { position: relative; }
-#tools { position: absolute; top: 34px; right: 8px; z-index: 5; min-width: 180px; max-height: 60%; overflow-y: auto; padding: 6px 8px; background: #fff; border-radius: 8px; box-shadow: 0 2px 10px rgb(0 0 0 / 18%), 0 0 0 1px rgb(0 0 0 / 10%); }
-#tools-list { list-style: none; margin: 0; padding: 0; }
-#tools-list label { display: flex; align-items: center; gap: 6px; padding: 4px 2px; cursor: pointer; }
-#tools-list input:focus-visible, .tools-button:focus-visible { outline: 2px solid #3a7bd5; }
+.tools-button:focus-visible { outline: 2px solid #3a7bd5; }
 #close:hover { background: #e04040; color: #fff; }
 main { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
 .msg { position: relative; max-width: 85%; padding: 6px 10px; border-radius: 10px; overflow-wrap: anywhere; }
@@ -81,6 +78,8 @@ form button { padding: 0 12px; cursor: pointer; }
   --clay-line: #d8d5cb;
   --clay-ink: #2f2c24;
   --clay-accent: #c96442;
+  --clay-accent-soft: #f8e9e2; /* behind the alert strip: needs you */
+  --clay-danger-soft: #f6e3de; /* behind the alert strip: failed */
   --clay-accent-fill: #b85433; /* the accent behind white text and as link text: 4.5:1, which #c96442 misses (3.9) */
   --clay-bubble: #efeae0;
   --clay-muted: #6b6a64; /* 4.5:1 on the bubble colour too */
@@ -104,16 +103,33 @@ body[data-mode] #bar { position: relative; flex: none; align-self: center; left:
 body[data-mode] .pill { position: absolute; inset: 0; display: flex; }
 /* The Ask pill: one button that fills the pill. */
 #ask { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; height: 100%; padding: 0 16px; border: 0; border-radius: inherit; background: none; color: var(--clay-ink); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; }
-/* The reply-ready dot, on the spark's top right corner: a reply ended while the box was collapsed; the pill opens that card. */
-#ready-dot { position: absolute; top: 10px; left: 28px; width: 8px; height: 8px; border-radius: 50%; background: var(--clay-accent); box-shadow: 0 0 0 1.5px var(--surface, #fff); }
-#ready-dot[hidden] { display: none; }
 #ask .spark { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--clay-muted); transition: color 150ms; }
 #ask:is(:hover, :focus-visible) .spark { color: var(--clay-accent); }
+/* An alert on the Ask pill (main pushes it): its icon takes the spark's place and its words the label's, in the same
+   160px (PILL_W). data-alert on body is the kind. */
+#alert-bell { position: relative; flex: none; width: 18px; height: 18px; color: var(--clay-accent); }
+#alert-bell[data-kind="error"] { color: var(--clay-danger); }
+#alert-bell svg { display: block; width: 18px; height: 18px; }
+body[data-alert] #ask .spark { display: none; }
+body[data-alert="error"] #ask .ask-label { font-weight: 700; }
+/* An outline, not a border: it follows the radius, shifts nothing and leaves the shadow and hover lift alone. */
+body[data-mode="collapsed"][data-alert="needs-you"] #bar { outline: 1.5px solid var(--clay-accent); outline-offset: -1.5px; }
+/* "Needs you" rocks until it is seen: a 400ms rest, then lean left and lean right, 100ms a swing. Each lean shows a
+   short motion arc on the other side. The reduced-motion block below stops all of it. */
+#alert-bell .arc { position: absolute; top: 4px; width: 4px; height: 10px; box-sizing: border-box; opacity: 0; }
+#alert-bell .arc.left { left: -6px; border-left: 1.5px solid; border-radius: 100% 0 0 100% / 50% 0 0 50%; }
+#alert-bell .arc.right { right: -6px; border-right: 1.5px solid; border-radius: 0 100% 100% 0 / 0 50% 50% 0; }
+body[data-mode="collapsed"][data-alert="needs-you"] #alert-bell svg { animation: bell-swing 700ms ease-in-out infinite; }
+body[data-mode="collapsed"][data-alert="needs-you"] #alert-bell .arc.right { animation: arc-right 700ms linear infinite; }
+body[data-mode="collapsed"][data-alert="needs-you"] #alert-bell .arc.left { animation: arc-left 700ms linear infinite; }
+@keyframes bell-swing { 0%, 57%, 100% { transform: none; } 71.5% { transform: rotate(-12deg); } 86% { transform: rotate(12deg); } }
+@keyframes arc-right { 0%, 57%, 86%, 100% { opacity: 0; } 71.5% { opacity: 1; } }
+@keyframes arc-left { 0%, 71.5%, 100% { opacity: 0; } 86% { opacity: 1; } }
 /* The input bar keeps its full width inside the pill, centered, so growing the pill reveals it from the middle. */
 body[data-mode] #form { position: absolute; left: 50%; bottom: 0; width: var(--bar-w); height: var(--bar-h); transform: translateX(-50%); box-sizing: border-box; padding: 0 10px; border-top: 0; align-items: center; }
 body[data-mode] #plus { display: grid; }
-#plus { flex: none; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; color: #333; font-size: 22px; line-height: 1; cursor: pointer; }
-#plus:hover { background: #f0f0f0; }
+#plus { flex: none; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+#plus svg { width: 18px; height: 18px; stroke-width: 2; }
 body[data-mode] #input { height: 36px; padding: 8px 4px; border: 0; background: transparent; line-height: 20px; box-sizing: border-box; }
 /* Send keeps its Send/Stop text for screen readers; compact mode draws it as a round arrow (a square while Claude replies). */
 body[data-mode] #send { position: relative; flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: #222; font-size: 0; }
@@ -201,7 +217,22 @@ body[data-mode="chat"] :is(#messages, #thinking) { transition: opacity 150ms; }
 body.leaving #box { background: transparent; box-shadow: none; }
 body.leaving :is(#messages, #thinking) { opacity: 0; }
 body.leaving #card { opacity: 0; transition: opacity 150ms linear; }
-body.leaving :is(#chat-head, #chat-stage) { opacity: 0; }
+body.leaving :is(#chat-head, #chat-stage, #alert-strip) { opacity: 0; }
+
+/* The alert strip, under the header of an open chat box (compact View chat, and the full box, which has no pill). */
+#alert-strip { display: flex; flex: none; align-items: center; gap: 10px; margin: 8px 10px 0; padding: 8px 8px 8px 12px; border-radius: 14px; background: var(--clay-accent-soft); color: var(--clay-ink); font-size: 12px; font-weight: 500; line-height: 16px; transition: opacity 150ms; }
+body[data-mode]:not([data-mode="chat"]) #alert-strip { display: none; }
+#alert-strip[data-kind="ready"] { background: var(--clay-bubble); }
+#alert-strip[data-kind="error"] { background: var(--clay-danger-soft); }
+#strip-icon { flex: none; width: 18px; height: 18px; color: var(--clay-accent); }
+#alert-strip[data-kind="error"] #strip-icon { color: var(--clay-danger); }
+#strip-icon svg { display: block; width: 18px; height: 18px; }
+#strip-text { flex: 1; min-width: 0; overflow-wrap: anywhere; } /* a long folder name wraps, so "needs you" always shows */
+#alert-strip[data-kind="error"] #strip-text { font-weight: 700; }
+#strip-action { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: var(--surface); color: var(--clay-ink); font: inherit; cursor: pointer; }
+#alert-strip[data-kind="ready"] #strip-action { background: var(--clay-accent-fill); color: #fff; }
+#strip-action:hover { filter: brightness(0.94); }
+#strip-action:focus-visible { outline: 2px solid var(--clay-ink); outline-offset: 2px; }
 
 /* View chat (compact chat mode): the v2 header row, a rule, the messages, the stage line while a reply runs, then the Reply bar. */
 body[data-mode="chat"] #chat-head { display: flex; flex: none; align-items: center; gap: 8px; height: 35px; box-sizing: border-box; padding: 0 8px 0 16px; border-bottom: 1px solid var(--clay-line); color: var(--clay-ink); transition: opacity 150ms; }
@@ -214,8 +245,57 @@ body[data-mode] #thinking { display: none; } /* compact mode shows the stage lin
 body[data-mode="chat"] #chat-stage:not([hidden]) { display: flex; flex: none; align-items: center; gap: 8px; padding: 2px 16px 8px; color: var(--clay-muted); font-size: 12px; line-height: 16px; transition: opacity 150ms; }
 body[data-mode="chat"] #chat-stage .dots i { width: 5px; height: 5px; }
 
-/* Compact: the count sits in the pill's top right corner; the panel opens in the grown box. */
-body[data-mode] #tools { top: 8px; }
+/* The + menu (Figma "Tools and connectors"): a card under the full box's count button; in the compact box, above +.
+   renderer.ts animates the card (and does not with reduced motion). */
+#tools { position: absolute; top: 34px; right: 8px; z-index: 5; display: flex; flex-direction: column; width: 280px; max-height: calc(100% - 42px); box-sizing: border-box; overflow: hidden; padding: 6px; border: 1px solid var(--clay-line); border-radius: 18px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 14%); color: var(--clay-ink); font-size: 13px; line-height: 16px; user-select: none; }
+#tools.one { width: 256px; } /* a connector's own page */
+/* 10px from the box's edge (1px of it is the box's border), 8px above the input bar, and never over the 35px header. */
+body[data-mode] #tools { top: auto; right: auto; left: 9px; bottom: calc(var(--bar-h) + 8px); max-height: calc(100% - var(--bar-h) - 47px); }
+#tools .menu-page { display: flex; flex-direction: column; min-height: 0; }
+#tools .menu-page.old { position: absolute; top: 6px; right: 6px; }
+body[data-mode] #tools .menu-page.old { top: auto; right: auto; bottom: 6px; left: 6px; }
+#tools .menu-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+#tools .menu-foot { flex: none; }
+#tools .row { position: relative; display: flex; flex: none; align-items: center; gap: 10px; width: 100%; height: 36px; box-sizing: border-box; overflow: hidden; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+#tools .row:hover { background: var(--clay-bubble); }
+#tools .row svg { flex: none; width: 18px; height: 18px; stroke-width: 2; }
+#tools .row > svg[data-icon="chevron-right"] { width: 16px; height: 16px; color: var(--clay-muted); }
+#tools .row > svg[data-icon="check"] { width: 16px; height: 16px; color: var(--clay-accent-fill); }
+#tools .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tools .value { display: flex; flex: none; align-items: center; gap: 10px; color: var(--clay-muted); font-size: 12px; }
+#tools .back { gap: 8px; font-weight: 500; }
+#tools .back svg { width: 16px; height: 16px; }
+#tools .item { height: 42px; padding: 0 10px 0 8px; }
+#tools .open { display: flex; flex: 1; align-items: center; align-self: stretch; gap: 10px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+#tools .tile { display: grid; flex: none; place-items: center; width: 24px; height: 24px; border-radius: 7px; background: var(--clay-bubble); font-size: 12px; font-weight: 600; text-transform: uppercase; }
+#tools .item:hover .tile { background: var(--surface); }
+#tools .tile svg { width: 14px; height: 14px; }
+#tools .text { display: flex; flex: 1; flex-direction: column; gap: 1px; min-width: 0; }
+#tools .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 17px; }
+#tools .status { display: flex; align-items: center; gap: 5px; color: var(--clay-muted); font-size: 11px; line-height: 14px; white-space: nowrap; }
+#tools .dot { flex: none; width: 6px; height: 6px; border-radius: 50%; }
+#tools .dot[data-dot="accent"] { background: var(--clay-accent); }
+#tools .dot[data-dot="danger"] { background: var(--clay-danger); }
+#tools .notice { display: flex; gap: 5px; padding: 8px 10px; color: var(--clay-muted); font-size: 12px; line-height: 17px; overflow-wrap: anywhere; }
+#tools .notice.marked { color: var(--clay-ink); }
+#tools .notice .dot { margin-top: 5.5px; }
+#tools .section { height: 24px; overflow: hidden; padding: 0 10px; color: var(--clay-muted); font-size: 11px; font-weight: 500; line-height: 24px; text-overflow: ellipsis; white-space: nowrap; }
+#tools .divider { height: 1px; margin: 4px 10px; background: var(--clay-line); }
+#tools .choice.disabled { opacity: 0.4; cursor: default; }
+#tools .choice.disabled:hover { background: none; }
+/* The switch. Off has an outline: --clay-line on white is too faint to see (it needs 3:1). */
+#tools .switch { position: relative; flex: none; width: 30px; height: 18px; margin: 0; appearance: none; border-radius: 9px; background: var(--clay-line); box-shadow: inset 0 0 0 1px var(--clay-muted); cursor: pointer; }
+#tools .switch::before { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+#tools .switch::after { content: ''; position: absolute; inset: -11px -5px; } /* a 40px target around the 30x18 switch */
+#tools .switch:checked { background: var(--clay-accent-fill); box-shadow: none; }
+#tools .switch:checked::before { transform: translateX(12px); }
+#tools :is(button, a):focus-visible, #tools .choice:has(input:focus-visible) { outline: 2px solid var(--clay-accent); outline-offset: -2px; }
+#tools .switch:focus-visible { outline: 2px solid var(--clay-accent); outline-offset: 1px; }
+@media (prefers-reduced-motion: no-preference) {
+  #tools .row, #plus { transition: background-color 100ms var(--ease); }
+  #tools .switch { transition: background-color 150ms var(--ease), box-shadow 150ms var(--ease); }
+  #tools .switch::before { transition: transform 150ms var(--ease); }
+}
 
 /* Announces the stage pill's label: always rendered, so a change is read even while the pill is still fading in. */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -262,13 +342,14 @@ body[data-mode] #input { color: var(--clay-ink); font-size: 14px; }
 body[data-mode] #input::placeholder { color: var(--clay-muted); }
 body[data-mode] #plus { color: var(--clay-muted); }
 body[data-mode] #plus:hover { background: var(--clay-bubble); }
+body[data-mode] #plus[aria-expanded="true"] { background: var(--clay-line); }
 body[data-mode] #send { width: 34px; height: 34px; background: var(--clay-accent-fill); }
 body[data-mode] #send:hover { filter: brightness(0.94); }
 body[data-mode="chat"] #box { border-radius: 26px; border: 1px solid var(--clay-line); background: var(--clay-surface); color: var(--clay-ink); box-shadow: 0 8px 24px rgb(0 0 0 / 10%); }
 body[data-mode="chat"] #bar { border-top: 1px solid var(--clay-line); border-radius: 0; }
 body[data-mode="chat"] #messages { padding: 12px 16px; gap: 10px; font-size: 13px; line-height: 19px; }
 body[data-mode="chat"] .msg { max-width: 100%; padding: 0; border-radius: 0; background: none; }
-body[data-mode="chat"] .user { align-self: flex-start; max-width: 85%; padding: 6px 12px; border-radius: 14px; background: var(--clay-bubble); } /* v2 puts the user's bubble on the left (decision 4) */
+body[data-mode="chat"] .user { align-self: flex-end; max-width: 85%; padding: 6px 12px; border-radius: 14px; background: var(--clay-bubble); } /* yours on the right, Claude's replies left and plain */
 body[data-mode="chat"] .claude code { background: var(--clay-bubble); }
 body[data-mode="chat"] .claude pre { background: var(--clay-bubble); border-radius: 10px; padding: 8px 10px; }
 body[data-mode="chat"] .claude pre code { background: none; }
@@ -302,7 +383,7 @@ body[data-vertical="top"][data-slide="open"] #box { justify-content: flex-end; a
 body[data-vertical="top"][data-slide="close"] #box { justify-content: flex-end; animation: slide-close var(--morph) var(--ease); }
 
 /* Compact polish: what still had the browser's own look. Under body[data-mode], so ui.compact off is unchanged. */
-body[data-mode] :is(#messages, #chat-list, #card-body, #approval-input, #tools, #input) { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--clay-muted) 60%, transparent) transparent; }
+body[data-mode] :is(#messages, #chat-list, #card-body, #approval-input, #tools .menu-list, #input) { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--clay-muted) 60%, transparent) transparent; }
 body[data-mode] .claude a { color: var(--clay-accent-fill); }
 body[data-mode] .tool:is(.done, .failed) { color: var(--clay-muted); }
 body[data-mode] #card-body .claude { background: none; } /* the full box's grey bubble */

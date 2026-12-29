@@ -46,11 +46,25 @@ The pet package format (`pet.json` and the sprite sheet layout) is described in 
 
 ## Tools
 
-Claude can search and read the web on its own. Before it uses any other tool, a card appears above the chat input: **Allow once**, **Allow for this chat** or **Deny**. A card nobody answers is denied after 5 minutes, so a chat never hangs. You can also add your own [MCP](https://modelcontextprotocol.io) servers in `%APPDATA%\Promptling\mcp.json`. The **Tools and connectors** tray menu turns tools and connectors on or off and sets how each asks; see [docs/tools.md](docs/tools.md#tools-and-connectors-menu).
+Claude can search and read the web on its own. Before it uses any other tool, a card appears above the chat input: **Allow once**, **Allow for this chat** or **Deny**. A card nobody answers is denied after 5 minutes, so a chat never hangs. You can also add your own [MCP](https://modelcontextprotocol.io) servers in `%APPDATA%\Promptling\mcp.json`. The **+** menu in the chat box turns tools and connectors on or off and sets how each asks; see [docs/tools.md](docs/tools.md#tools-and-connectors-menu).
 
 Connectors you set up on claude.ai (Gmail, Google Drive and so on) are on by default. Each one on adds its tools to every message, which costs usage: about 4k input tokens per message with none, about 39k with only Gmail, about 244k with seven. Turn one off in `settings.json` with `"connectors": { "claude.ai Notion": { "enabled": false } }`. A connector's `"approval"` decides what its tools do: `"ask"` (the default: the card, with Allow once), `"deny"`, or `"auto"` (they run with no card), for example `{ "claude.ai Gmail": { "approval": "auto" } }`. The same works for `mcp.json` servers. A `tools.approval` rule for the same tool prefix (for example `mcp__claude_ai_Gmail`) wins.
 
 This works differently from Claude Code in a terminal, which asks you itself. See [docs/tools.md](docs/tools.md) for the details, the approval rules and the `mcp.json` format.
+
+## Claude Code sessions
+
+The pet also reacts to Claude Code that you run yourself, in a terminal, VS Code or JetBrains. This is on by default. To turn it off, untick **Follow Claude Code sessions** in the tray menu. See [docs/claude-code-sessions.md](docs/claude-code-sessions.md) for what is written, privacy and how to remove it.
+
+## Alerts
+
+Promptling alerts you when Claude needs you (a tool to allow, or a permission prompt in a Claude Code session), when a reply is ready and when a reply failed. Every alert shows in one place:
+
+- **You can see the pet:** it holds its waiting, waving or failed animation until you see the alert. Click the pet to open what raised it.
+- **The pet is hidden or can't show it, or Windows animations are off:** the collapsed pill says **Needs you**, **Reply ready** or **Reply failed**. Click it to open the alert. An open chat box shows a strip under its header instead.
+- **The chat box is hidden:** Windows shows a notification. Click it to open what raised it.
+
+In the tray, **Alerts** picks All alerts, Only when Claude needs me (the default) or Off. With the default, a hidden chat box notifies you only when Claude needs you, and a ready or failed reply waits until you show the box. **Off** stops alerts in all three places, and **Snooze 1 hour** does the same for an hour. Notifications never show your prompts or Claude's replies.
 
 ## Settings
 
@@ -62,9 +76,11 @@ Settings live in `%APPDATA%\Promptling\settings.json`, which you can edit by han
 | `ui.compact` | `true` | Promptling waits as a small pill under the pet. **Ask Promptling…** on it opens the chat box with a few starter suggestions and your last 3 chats, and replies stream there; close the box while Claude works and it shrinks to a pill that names what Claude is doing, then shows the reply on a card. Set `"ui": { "compact": false }` for the full-size box. |
 | `model` | `"sonnet"` | The Claude Code model alias or full model id. |
 | `pet.enabled` / `pet.id` | `true` / `"pip"` | Show the pet, and which one. Usually set from **Pet → Choose pet…**. |
-| `tools.webSearch` / `tools.webFetch` | `true` | Let Claude search and read the web. The **Tools and connectors** tray menu writes these. |
+| `tools.webSearch` / `tools.webFetch` | `true` | Let Claude search and read the web. The chat box's **+** menu writes these. |
 | `tools.approval` | none | Rules that allow, ask or deny a tool. See [docs/tools.md](docs/tools.md). |
-| `connectors` | all on, tools ask | Turn an `mcp.json` server or a claude.ai connector off with `{ "<name>": { "enabled": false } }` (claude.ai ones are named `"claude.ai <Name>"`); set what its tools do with `"approval": "ask"`, `"deny"` or `"auto"`. The **Tools and connectors** tray menu writes this too. |
+| `connectors` | all on, tools ask | Turn an `mcp.json` server or a claude.ai connector off with `{ "<name>": { "enabled": false } }` (claude.ai ones are named `"claude.ai <Name>"`); set what its tools do with `"approval": "ask"`, `"deny"` or `"auto"`. The **+** menu writes this too. |
+| `alerts.level` / `alerts.snoozeUntil` | `"needs-you"` / none | When alerts show: `"all"`, `"needs-you"` (a hidden chat box notifies only when Claude needs you) or `"off"`. The snooze end time. Set from the tray's **Alerts** menu. |
+| `hooks.enabled` / `hooks.port` | `true` / `47811` | Follow Claude Code sessions outside Promptling, and the local port it listens on. Usually set from the tray; see [docs/claude-code-sessions.md](docs/claude-code-sessions.md). |
 
 ## Roadmap
 
@@ -81,5 +97,7 @@ Promptling is built in milestones; [ROADMAP.md](ROADMAP.md) has the overview. Ne
 ## License
 
 [MIT](LICENSE) © 2026 Mauricio Callahan
+
+Icons from [Lucide](https://lucide.dev) (ISC) and Feather (MIT); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Promptling is an independent project and is not affiliated with or endorsed by Anthropic. Claude and Claude Code are trademarks of Anthropic. Use of Claude through Promptling is subject to Anthropic's terms.

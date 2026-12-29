@@ -157,7 +157,7 @@ test('hovering the pill lifts it 2px and turns the spark clay', async () => {
 test('with motion on, leaving All chats does not slide the pill in from the side', async () => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.click('#ask');
-  await page.click('#plus');
+  await page.click('#head-chats');
   await expect.poll(mode).toBe('chats');
   await page.keyboard.press('Escape');
   if ((await mode()) === 'chats') await page.keyboard.press('Escape'); // the first Esc may clear the search

@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// The Tools and connectors menu with the fake claude CLI: the tray items call exported functions in main, so the spec
-// drives those (app.evaluate + require, as mcp-servers.spec.ts reads mcpStatus) and checks settings.json, the next run's
-// flags and the chat box indicator. The tray itself and its balloons cannot be seen from Playwright.
+// Tools and connectors with the fake claude CLI, in the full box: the spec calls main's exported setters (app.evaluate +
+// require, as mcp-servers.spec.ts reads mcpStatus) and checks settings.json and the next run's flags, then the menu under
+// the count button. plus-menu.spec.ts covers the compact box's + menu.
 test.describe.configure({ mode: 'serial' });
 
 const GMAIL = 'claude.ai Gmail';
@@ -161,22 +161,29 @@ test('Reload with a broken mcp.json keeps the old server in the next mcp-run.jso
 
 test.describe('chat box indicator', () => {
   const button = () => page.locator('#tools-button');
-  const box = (name: string) => page.locator(`#tools-list input[data-key="${name}"]`);
+  const current = () => page.locator('#tools .menu-page:not(.old)'); // the outgoing page lingers while it fades
+  const box = (name: string) => current().locator(`input[data-key="${name}"]`);
+  const row = (id: string) => current().locator(`[data-id="${id}"]`);
   test.beforeAll(async () => {
     await call('setConnector', GMAIL, true);
     await call('setConnector', DRIVE, true);
     await call('setConnectorApproval', GMAIL, 'ask');
   });
 
-  test('the count is web tools plus connectors on, and the panel lists them', async () => {
+  test('the count is web tools plus connectors on, and the menu lists them', async () => {
     await expect(button()).toHaveText('5'); // Web search, Web fetch, echo, Gmail, Drive
     await expect(button()).toHaveAttribute('aria-label', '5 tools and connectors on');
     await expect(button()).toHaveAttribute('aria-expanded', 'false');
     await button().click();
     await expect(button()).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('#tools')).toBeVisible();
-    await expect(page.locator('#tools-list li')).toHaveCount(5);
+    await expect(row('nav:tools')).toContainText('2 on');
+    await expect(row('nav:connectors')).toContainText('3 on');
+    await row('nav:connectors').click();
+    await expect(current().locator('input[role="switch"]')).toHaveCount(3);
     await expect(box(GMAIL)).toBeChecked();
+    await page.keyboard.press('Escape'); // back one step first
+    await expect(row('nav:connectors')).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.locator('#tools')).toBeHidden();
     await expect(button()).toBeFocused();
@@ -193,18 +200,23 @@ test.describe('chat box indicator', () => {
     await expect(page.locator('#chats')).toBeHidden();
   });
 
-  test('a panel checkbox changes settings.json and the count', async () => {
+  test('a switch in the menu changes settings.json and the count', async () => {
     await button().click();
+    await row('nav:connectors').click();
     await box(GMAIL).uncheck();
     await expect.poll(() => settings().connectors[GMAIL]).toEqual({ approval: 'ask', enabled: false });
     await expect(button()).toHaveText('4');
     await expect(box(GMAIL)).not.toBeChecked();
+    await row('back').click();
+    await row('nav:tools').click();
     await box('webSearch').uncheck();
     await expect.poll(() => settings().tools.webSearch).toBe(false);
     await expect(button()).toHaveText('3');
     await box('webSearch').check();
     await expect.poll(() => settings().tools.webSearch).toBe(true);
     await expect(button()).toHaveText('4');
+    await button().click(); // close the menu again
+    await expect(page.locator('#tools')).toBeHidden();
   });
 
   test('a tools:set from the renderer with an unknown name or a non-boolean changes nothing', async () => {
@@ -225,34 +237,16 @@ test.describe('chat box indicator', () => {
     await expect(button()).toHaveText('4');
   });
 
-  test('with everything off the button is hidden', async () => {
+  test('with everything off the button shows 0 and still opens the menu', async () => {
     await call('setTool', 'webSearch', false);
     await call('setTool', 'webFetch', false);
     await call('setConnector', 'echo', false);
     await call('setConnector', DRIVE, false);
-    await expect(button()).toBeHidden();
+    await expect(button()).toHaveText('0');
+    await button().click();
+    await expect(row('nav:tools')).toContainText('None on');
     await call('setTool', 'webSearch', true);
-    await expect(button()).toBeVisible();
     await expect(button()).toHaveText('1');
+    await expect(row('nav:tools')).toContainText('1 on'); // the open menu follows
   });
-});
-
-test('Open mcp.json creates a missing file with no servers and never overwrites one', async () => {
-  // Stub shell.openPath so no editor opens; it records the path it was given.
-  const opened = async () =>
-    app.evaluate(({}, f) => (globalThis as unknown as { __opened?: string[] }).__opened ?? [], MAIN);
-  await app.evaluate(({ shell }) => {
-    const g = globalThis as unknown as { __opened: string[] };
-    g.__opened = [];
-    (shell as unknown as { openPath: (p: string) => Promise<string> }).openPath = async (p) => (g.__opened.push(p), '');
-  });
-  fs.rmSync(file('mcp.json'));
-  await call('openMcpJson');
-  expect(JSON.parse(fs.readFileSync(file('mcp.json'), 'utf8'))).toEqual({ mcpServers: {} });
-  expect(await opened()).toEqual([file('mcp.json')]);
-  writeMcp({ echo });
-  const kept = fs.readFileSync(file('mcp.json'), 'utf8');
-  await call('openMcpJson');
-  expect(fs.readFileSync(file('mcp.json'), 'utf8')).toBe(kept);
-  expect(await opened()).toHaveLength(2);
 });

@@ -26,6 +26,11 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12h12" /></svg>
         </button>
       </div>
+      <div id="alert-strip" hidden>
+        <span id="strip-icon" aria-hidden="true"></span>
+        <span id="strip-text"></span>
+        <button type="button" id="strip-action"></button>
+      </div>
       <main id="messages"></main>
       <div id="chat-stage" class="compact-only" aria-hidden="true" hidden>
         <span class="dots"><i></i><i></i><i></i></span>
@@ -42,9 +47,7 @@
         </div>
         <ul id="chat-list"></ul>
       </section>
-      <section id="tools" aria-label="Tools and connectors" hidden>
-        <ul id="tools-list"></ul>
-      </section>
+      <section id="tools" aria-label="Tools and connectors" hidden></section>
       <section id="approval" role="alertdialog" aria-labelledby="approval-title" aria-describedby="approval-count" hidden>
         <p id="approval-title"></p>
         <span id="approval-count"></span>
@@ -61,12 +64,12 @@
         <div class="pill compact-only">
           <button type="button" id="ask" aria-label="Ask Promptling">
             <!-- Lucide "sparkle", ISC License, Copyright (c) 2026 Lucide Icons and Contributors; full notice in THIRD_PARTY_NOTICES.md --><svg class="spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /></svg>
+            <span id="alert-bell" aria-hidden="true" hidden></span>
             <span class="ask-label">Ask Promptling…</span>
-            <span id="ready-dot" hidden></span>
           </button>
         </div>
         <form id="form">
-          <button type="button" id="plus" class="compact-only" aria-label="Chats">+</button>
+          <button type="button" id="plus" class="compact-only" aria-label="Tools and connectors" title="Tools and connectors" aria-expanded="false" aria-controls="tools"></button>
           <textarea id="input" rows="2" placeholder="Message Claude…" aria-label="Message"></textarea>
           <button type="submit" id="send"><!-- Lucide "arrow-up", ISC License, Copyright (c) 2026 Lucide Icons and Contributors; full notice in THIRD_PARTY_NOTICES.md --><svg class="send-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7" /><path d="M12 19V5" /></svg><span class="label">Send</span></button>
         </form>

@@ -36,7 +36,7 @@ contextBridge.exposeInMainWorld('pet', {
   stopReply: (): void => {
     ipcRenderer.send('chat:stop');
   },
-  // The box started a new chat that has no message yet, so the tray's "Reset approvals for this chat" has none.
+  // The box started a new chat that has no message yet, so "Ask me again in this chat" has nothing to reset.
   newChat: (): void => {
     ipcRenderer.send('chat:new');
   },
@@ -91,12 +91,19 @@ contextBridge.exposeInMainWorld('pet', {
   dragBox: (phase: 'start' | 'move' | 'end'): void => {
     ipcRenderer.send('box:drag', phase);
   },
-  // The tools indicator: main pushes the state, the box can only switch a listed item on or off.
+  // The tools indicator: main pushes the state and checks everything the box asks for.
   onToolsState: (cb: (state: unknown) => void): void => {
     ipcRenderer.on('tools:state', (_e, state: unknown) => cb(state));
   },
   setToolOn: (key: string, on: boolean): void => {
     ipcRenderer.send('tools:set', key, on);
+  },
+  // 'auto' is saved only after main's own dialog.
+  setToolApproval: (key: string, mode: 'ask' | 'auto' | 'deny'): void => {
+    ipcRenderer.send('tools:approval', key, mode);
+  },
+  toolsAction: (id: 'reload' | 'reset-chat'): void => {
+    ipcRenderer.send('tools:action', id);
   },
   onCompose: (cb: () => void): void => {
     ipcRenderer.on('chat:compose', () => cb());
@@ -109,5 +116,24 @@ contextBridge.exposeInMainWorld('pet', {
   },
   onRestore: (cb: () => void): void => {
     ipcRenderer.on('box:restore', () => cb());
+  },
+  // Main pushes the bell and decides what a click on it opens.
+  onAlert: (cb: (a: unknown) => void): void => {
+    ipcRenderer.on('alert:show', (_e, a: unknown) => cb(a));
+  },
+  onAlertSay: (cb: (a: unknown) => void): void => {
+    ipcRenderer.on('alert:say', (_e, a: unknown) => cb(a));
+  },
+  onAlertOpen: (cb: (source: 'approval' | 'reply') => void): void => {
+    ipcRenderer.on('alert:open', (_e, source: unknown) => {
+      if (source === 'approval' || source === 'reply') cb(source);
+    });
+  },
+  openAlert: (): void => {
+    ipcRenderer.send('alert:click');
+  },
+  // The strip's Dismiss: n says which alert, so main never drops a newer one.
+  dismissAlert: (n: number): void => {
+    ipcRenderer.send('alert:dismiss', n);
   },
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_PET_ID, parseSettings, petSettings, toolSettings, uiSettings, withConnector, withTool } from './settings';
+import { alertSettings, approvalRules, connectorApprovals, connectorSettings, connectorsOff, DEFAULT_HOOK_PORT, DEFAULT_PET_ID, hookSettings, parseSettings, petSettings, toolSettings, uiSettings, withConnector, withTool } from './settings';
 
 test('returns a valid settings object', () => {
   assert.deepEqual(parseSettings('{"x":1,"y":2}'), { x: 1, y: 2 });
@@ -40,6 +40,35 @@ test('ui.compact false keeps the full box', () => {
 test('a bad ui.compact or ui falls back to compact', () => {
   for (const compact of ['false', 0, null]) assert.equal(uiSettings({ ui: { compact } }).compact, true);
   for (const ui of [false, 'x', null]) assert.equal(uiSettings({ ui } as never).compact, true);
+});
+
+test('hooks are on by default with the default port and no token when nothing is set', () => {
+  assert.deepEqual(hookSettings({}), { enabled: true, port: DEFAULT_HOOK_PORT, token: undefined });
+  assert.deepEqual(hookSettings({}, false), { enabled: false, port: DEFAULT_HOOK_PORT, token: undefined });
+  assert.equal(DEFAULT_HOOK_PORT, 47811);
+});
+test('a valid hooks object is kept', () => {
+  const token = 'ab12'.repeat(16);
+  assert.deepEqual(hookSettings({ hooks: { enabled: true, port: 50000, token } }), { enabled: true, port: 50000, token });
+  assert.equal(hookSettings({ hooks: { port: 1024 } }).port, 1024);
+  assert.equal(hookSettings({ hooks: { port: 65535 } }).port, 65535);
+});
+test('only a real boolean hooks.enabled is read; anything else is the default', () => {
+  assert.equal(hookSettings({ hooks: { enabled: false } }).enabled, false);
+  assert.equal(hookSettings({ hooks: { enabled: true } }, false).enabled, true);
+  for (const enabled of ['true', 'false', 1, 0, null]) {
+    assert.equal(hookSettings({ hooks: { enabled } }).enabled, true);
+    assert.equal(hookSettings({ hooks: { enabled } }, false).enabled, false);
+  }
+});
+test('a bad hooks.port falls back to the default', () => {
+  for (const port of ['47811', 80, 1023, 65536, 47811.5, NaN, null]) assert.equal(hookSettings({ hooks: { port } }).port, DEFAULT_HOOK_PORT);
+});
+test('a bad hooks.token gives no token', () => {
+  for (const token of ['ab12'.repeat(15), 'ab12'.repeat(16) + 'a', 'zz'.repeat(32), 5, null]) assert.equal(hookSettings({ hooks: { token } }).token, undefined);
+});
+test('hooks that is not an object falls back to the defaults', () => {
+  for (const hooks of [true, 'x', null, []]) assert.deepEqual(hookSettings({ hooks } as never), { enabled: true, port: DEFAULT_HOOK_PORT, token: undefined });
 });
 
 test('web tools are on when nothing is set', () => {
@@ -118,4 +147,21 @@ test('connectorApprovals gives ask when none or an unknown value is set', () => 
   const connectors = { a: { approval: 'auto' }, b: { approval: 'deny' }, c: {}, d: null, e: { approval: 'allow' } };
   assert.deepEqual(connectorApprovals({ connectors }), { a: 'auto', b: 'deny', c: 'ask', d: 'ask', e: 'ask' });
   assert.deepEqual(connectorApprovals({}), {});
+});
+test('alertSettings falls back to needs-you and no snooze', () => {
+  assert.deepEqual(alertSettings({}), { level: 'needs-you', snoozeUntil: undefined });
+  for (const level of ['all', 'needs-you', 'off']) assert.equal(alertSettings({ alerts: { level } }).level, level);
+  for (const level of ['Off', 'off ', 1, null, []]) assert.equal(alertSettings({ alerts: { level } }).level, 'needs-you');
+  for (const alerts of ['x', [], null, 5]) assert.deepEqual(alertSettings({ alerts }), { level: 'needs-you', snoozeUntil: undefined });
+  for (const snoozeUntil of ['123', -5, 0, NaN, Infinity]) assert.equal(alertSettings({ alerts: { snoozeUntil } }).snoozeUntil, undefined);
+  assert.equal(alertSettings({ alerts: { snoozeUntil: 1700000000000 } }).snoozeUntil, 1700000000000);
+});
+
+test('a saved companion value from the removed switch changes nothing', () => {
+  const old = parseSettings('{"companion":false}');
+  assert.equal(petSettings(old).enabled, true);
+  assert.equal(alertSettings(old).level, 'needs-you');
+  const own = parseSettings('{"companion":false,"pet":{"enabled":false},"alerts":{"level":"all"}}');
+  assert.equal(petSettings(own).enabled, false);
+  assert.equal(alertSettings(own).level, 'all');
 });

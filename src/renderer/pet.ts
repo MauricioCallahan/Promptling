@@ -2,6 +2,7 @@ import { cellPosition, nextFrame, sheetSize } from './sprite.js';
 
 declare const petWindow: {
   drag(phase: 'start' | 'move' | 'end'): void;
+  click(): void;
   onSheet(cb: (s: { url: string; columns: number; rows: number }) => void): void;
   onPlay(cb: (p: { row: number; durations: number[]; loop: boolean }) => void): void;
 };
@@ -11,7 +12,7 @@ const el = document.getElementById('pet')!;
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-// A press that moves a few pixels drags the box (main moves the pet with it); a plain click does nothing.
+// A press that moves a few pixels drags the box (main moves the pet with it); a plain click opens what the pet alerts.
 const body = document.body;
 let down: { x: number; y: number } | null = null;
 let moved = false;
@@ -26,6 +27,10 @@ body.addEventListener('pointermove', (e) => {
   if (!down || (!moved && Math.hypot(e.screenX - down.x, e.screenY - down.y) < 4)) return;
   moved = true;
   petWindow.drag('move');
+});
+// pointerup comes before lostpointercapture, and a cancelled press sends none, so it is not a click.
+body.addEventListener('pointerup', () => {
+  if (down && !moved) petWindow.click();
 });
 body.addEventListener('lostpointercapture', () => {
   if (down && moved) petWindow.drag('end');

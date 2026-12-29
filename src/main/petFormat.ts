@@ -62,6 +62,10 @@ export const ROWS = [
 ];
 const MAX_ROWS = 11;
 
+// A row that plays once repeats while an alert holds it, with a rest on its last frame.
+export const HOLD_REST_MS = 1500;
+export const holdDurations = (d: number[]): number[] => [...d.slice(0, -1), HOLD_REST_MS];
+
 // The row to play: one the sheet doesn't have (or that has no timings, like the look rows) plays idle instead.
 export const playableRow = (row: number, rows: number): number => (row < rows && ROWS[row] ? row : 0);
 

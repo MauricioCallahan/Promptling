@@ -1,5 +1,7 @@
 # Plan: Milestone 2.7, bullet 9 (step lines that fold into one)
 
+_2026-12-29: the step lines' look now comes from docs/milestones/m2.8/bullet-7-approval-box.md. Fold those cards; don't restyle them (task 9.3)._
+
 ## Context
 
 Promptling already shows each tool inline in the reply (M2.6-2: `div.tool` lines placed at the reply-text offset `at`, saved as `Message.tools`) and already gets a `thinking` stage event from the bridge (M2.7-2, `reply:stage`). This bullet turns both into step lines with an icon and folds a run of finished steps into one summary line with a dropdown, as in the Figma flow "AI patterns · one message" (node `130:117`, frames 11 "Reply streams · steps fold" and 14 "Open the steps").

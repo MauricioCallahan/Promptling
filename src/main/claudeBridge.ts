@@ -234,6 +234,11 @@ export function buildArgs({
 // Above Promptling's own 5-minute deny, so an open card always gets its answer from Promptling.
 export const MCP_TOOL_TIMEOUT_MS = 6 * 60_000;
 
+// The http hooks forward this as X-Promptling-Self, and the listener drops those requests (Code mode loads your hooks).
+export function childEnv(base: NodeJS.ProcessEnv, o: { session: boolean; connectors: boolean }): NodeJS.ProcessEnv {
+  return { ...base, PROMPTLING_SELF: '1', ...(o.session ? { MCP_TOOL_TIMEOUT: String(MCP_TOOL_TIMEOUT_MS) } : {}), ...(o.connectors ? { MCP_CONNECTION_NONBLOCKING: '0' } : {}) };
+}
+
 // mcp-run.json, written on every send that can ask or has servers: the approval server and the enabled mcp.json servers,
 // so --strict-mcp-config loads nothing else. It holds this reply's one-time token, which stops working when the reply ends.
 // The approval server comes last, so an mcp.json entry can never replace it.
@@ -293,7 +298,7 @@ export class ClaudeBridge implements Bridge {
       const args = buildArgs({ mode, sessionId: before, model: this.opts.model(), tools, rules, servers: session ? names : [], claudeAi, promptFile: path.relative(cwd, promptFile), approvals: session && path.relative(cwd, runConfigFile!) });
       // Claude Code's own MCP tool timeout must not fire before Promptling answers an open card.
       // With a connector on, the first turn must wait for the connectors, or it starts without their tools.
-      const env = { ...process.env, ...(session ? { MCP_TOOL_TIMEOUT: String(MCP_TOOL_TIMEOUT_MS) } : {}), ...(connectors ? { MCP_CONNECTION_NONBLOCKING: '0' } : {}) };
+      const env = childEnv(process.env, { session: !!session, connectors });
       child = spawn(file, shellArgs(args, shell), { cwd, shell, windowsHide: true, env });
     } catch (err) {
       session?.end();

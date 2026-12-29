@@ -9,6 +9,9 @@ import { groupChats, rowTime } from './groups.js';
 import { ago, recentChats } from './recent.js';
 import { morphMs, pillToList, surfaceTop, drawnRect, union, slide, type Layout, type Rect } from './morph.js';
 import { STARTERS } from './suggestions.js';
+import { iconSvg, type IconName } from './icons.js';
+import { pageRows, backTo, awaited, type MenuState, type Page, type Row } from './plusMenu.js';
+import { parseAlert, stripAction, ALERT_ICON, PILL_TEXT, type AlertView } from './alertView.js';
 
 const purify = DOMPurify(window);
 
@@ -265,10 +268,17 @@ declare const pet: {
   onReply(cb: () => void): void;
   onCollapse(cb: (instant: boolean) => void): void;
   onRestore(cb: () => void): void;
+  onAlert(cb: (a: unknown) => void): void;
+  onAlertSay(cb: (a: unknown) => void): void;
+  onAlertOpen(cb: (source: 'approval' | 'reply') => void): void;
+  openAlert(): void;
+  dismissAlert(n: number): void;
   onToolsState(cb: (state: ToolsState) => void): void;
   setToolOn(key: string, on: boolean): void;
+  setToolApproval(key: string, mode: 'ask' | 'auto' | 'deny'): void;
+  toolsAction(id: 'reload' | 'reset-chat'): void;
 };
-type ToolsState = { count: number; items: { key: string; label: string; on: boolean; mark: string }[] };
+type ToolsState = MenuState & { count: number };
 
 // One listener for every Copy button, including ones created by later renders.
 function onMessageClick(e: Event): void {
@@ -448,10 +458,86 @@ let replyEl: HTMLElement | null = null; // the bubble of the reply that just end
 const doneBody = document.getElementById('card-body')!;
 const doneStatus_ = document.getElementById('card-status')!;
 const doneTime_ = document.getElementById('card-time')!;
-// The reply-ready dot on the Ask pill: a reply ended while the box was collapsed (hidden counts: the pill is what shows).
-const readyDot = document.getElementById('ready-dot')!;
-function setReady(on: boolean): void {
-  readyDot.hidden = !on;
+// The chat bar alert, on the Ask pill and in the chat box's strip: main decides which alert shows (a reply that ended
+// unseen, an approval, an outside session).
+const askButton = document.getElementById('ask')!;
+const askLabel = askButton.querySelector('.ask-label')!;
+const askText = askLabel.textContent; // what the pill says without an alert, as index.html has it
+const askName = askButton.getAttribute('aria-label')!;
+const alertBell = document.getElementById('alert-bell')!;
+const strip = document.getElementById('alert-strip')!;
+const stripIcon = document.getElementById('strip-icon')!;
+const stripText = document.getElementById('strip-text')!;
+const stripButton = document.getElementById('strip-action')!;
+let shownAlert: AlertView | null = null;
+let heard = 0; // the raise counter of the last alert a screen reader was told about
+let announced = '';
+// Once per alert, however often main re-routes it.
+function say(label: string, n: number): void {
+  if (n === heard) return;
+  heard = n;
+  live.textContent = announced = label;
+}
+function showAlert(a: unknown): void {
+  shownAlert = parseAlert(a);
+  showPillAlert(shownAlert);
+  showStrip(shownAlert);
+  if (!shownAlert) {
+    if (announced && live.textContent === announced) live.textContent = ''; // not a stage label written since
+  } else say(shownAlert.label, shownAlert.n);
+}
+function showPillAlert(a: AlertView | null): void {
+  alertBell.hidden = !a;
+  askLabel.textContent = a ? PILL_TEXT[a.kind] : askText;
+  askButton.setAttribute('aria-label', a ? `${PILL_TEXT[a.kind]}: ${a.label}` : askName);
+  if (!a) {
+    askButton.removeAttribute('title');
+    delete document.body.dataset.alert;
+    delete alertBell.dataset.kind;
+    alertBell.replaceChildren();
+    return;
+  }
+  askButton.title = a.label;
+  document.body.dataset.alert = a.kind;
+  alertBell.dataset.kind = a.kind;
+  const arcs = ['left', 'right'].map((side) => {
+    const arc = document.createElement('span');
+    arc.className = `arc ${side}`;
+    return arc;
+  });
+  alertBell.replaceChildren(iconSvg(ALERT_ICON[a.kind], document), ...arcs);
+}
+function showStrip(a: AlertView | null): void {
+  const action = a && stripAction(a);
+  const focused = strip.contains(document.activeElement); // asked before hiding, which drops the focus
+  strip.hidden = !action;
+  if (a && action) {
+    strip.dataset.kind = a.kind;
+    stripIcon.replaceChildren(iconSvg(ALERT_ICON[a.kind], document));
+    stripText.textContent = a.label; // holds a folder name: textContent only
+    stripButton.textContent = action;
+  } else if (focused) input.focus();
+  refit(); // the strip is part of the chat box's height
+}
+stripButton.addEventListener('click', () => {
+  if (!shownAlert) return;
+  if (stripAction(shownAlert) === 'Open') pet.openAlert();
+  else pet.dismissAlert(shownAlert.n);
+});
+// What main opens after a click on the pet, the pill, the strip or a notification. It does not read shownAlert: that is
+// null when the pet has the alert.
+function openAlert(source: 'approval' | 'reply'): void {
+  // The full box has no modes: showing the window (main already did) is enough, and setMode would apply compact styling.
+  if (!compact) return;
+  if (source === 'approval') {
+    if (mode !== 'chat') setMode('chat');
+    allowOnce.focus();
+    return;
+  }
+  if (mode === 'chat' || mode === 'finished') return; // the reply is on screen
+  if (!chatsPanel.hidden) void showList(false);
+  if (ending && !doneKept && replyEl?.isConnected) fillDone(replyEl); // a click can beat the stage pill's last 600ms: build the card now
+  doneKept ? setMode('finished') : expand('chat');
 }
 function fillDone(el: HTMLElement): void {
   const copy = el.cloneNode(true) as HTMLElement; // the rendered Markdown, tool lines and Copy buttons come along
@@ -481,7 +567,6 @@ function endWorking(): void {
     else openReply(); // nothing to show: the input opens in the same chat
   } else if (shown && (mode === 'finished' || mode === 'collapsed' || mode === 'chats')) { // a reply that ends in the chat box fills no card
     fillDone(replyEl!);
-    if (mode === 'collapsed') setReady(true);
   }
 }
 doneBody.addEventListener('click', onMessageClick); // Copy and Retry work on the card too
@@ -496,6 +581,7 @@ const approvalInput = document.getElementById('approval-input')!;
 const allowOnce = approval.querySelector<HTMLButtonElement>('[data-answer="once"]')!;
 const allowChat = approval.querySelector<HTMLButtonElement>('[data-answer="chat"]')!;
 let card: Card | null = null;
+let clicksFrom = 0; // a card that took the menu's place ignores clicks until then: they were meant for a menu row
 let approvalFrom: Mode | null = null; // the mode the box was in before an approval opened the chat box
 const MAX_DETAILS = 4000;
 function inputText(input: unknown): string {
@@ -509,6 +595,10 @@ function showDetails(open: boolean): void {
 pet.onApproval((c) => {
   const fresh = c?.id !== card?.id;
   card = c;
+  if (c && fresh && !toolsPanel.hidden) {
+    hideMenu(); // at once, so the menu never covers a new card
+    clicksFrom = performance.now() + 500;
+  }
   approval.hidden = !c;
   if (c) {
     const label = toolLabel(c.toolName, c.input);
@@ -540,6 +630,7 @@ approval.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (t === approvalDetails) return showDetails(approvalDetails.getAttribute('aria-expanded') !== 'true');
   const a = t.closest<HTMLElement>('[data-answer]')?.dataset.answer;
+  if ((e as MouseEvent).detail > 0 && performance.now() < clicksFrom) return; // keys have detail 0
   if (a === 'once' || a === 'chat' || a === 'deny') answer(a);
 });
 // Enter = Allow once (a focused button keeps its own Enter), Esc = Deny and does not also collapse the box.
@@ -559,7 +650,7 @@ const chatsPanel = document.getElementById('chats')!;
 const chatList = document.getElementById('chat-list')!;
 const search = document.getElementById('search') as HTMLInputElement;
 async function showList(open: boolean): Promise<void> {
-  if (open && !toolsPanel.hidden) toolsOpen(false); // one panel at a time
+  if (open && !toolsPanel.hidden) hideMenu(); // one panel at a time
   chatsPanel.hidden = !open;
   messages.hidden = thinking.hidden = open;
   // Only the pill morphs into the list; from + or View chat the bar goes at once, as before (mode is still the old one here).
@@ -710,68 +801,331 @@ function listEscape(): void {
 }
 document.getElementById('list-new')!.addEventListener('click', compose);
 
-// The tools indicator: the count of tools and connectors that are on, and a panel listing them with an On checkbox each.
-// Main sends the state and checks every change; the box can only switch a listed item on or off. Text only, no HTML.
-const toolsButtons = [document.getElementById('tools-button')!];
+// The + menu (the full box opens it from its count button): tools, connectors and their approvals, a page at a time.
+// plusMenu.ts says what each page shows; main sends the state and checks every change. Text goes in with textContent only.
+const toolsButton = document.getElementById('tools-button')!; // the full box's count
+const plusButton = document.getElementById('plus')!;
+const toolsButtons = [toolsButton, plusButton];
 const toolsPanel = document.getElementById('tools')!;
-const toolsList = document.getElementById('tools-list')!;
-let toolsFrom: Mode = 'collapsed';
-let toolsOpener: HTMLElement = toolsButtons[0];
-function toolsOpen(open: boolean): void {
-  toolsPanel.hidden = !open;
+plusButton.replaceChildren(iconSvg('plus', document));
+const EASE = 'cubic-bezier(0.2, 0, 0, 1)'; // --ease
+let menuState: ToolsState | undefined;
+let menuPage: Page = 'menu';
+let shownPage: HTMLElement | undefined; // the drawn .menu-page
+let menuOpen = false; // false already while the card fades out
+let menuOpener: HTMLElement = toolsButton;
+let closeTimer = 0;
+let collapseTimer = 0; // "Ask me again" is collapsing
+
+function part<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  el.className = className;
+  el.append(...children);
+  return el;
+}
+function rowButton(id: string, className: string, ...children: (Node | string)[]): HTMLButtonElement {
+  const b = part('button', className, ...children);
+  b.type = 'button';
+  b.dataset.id = id;
+  return b;
+}
+function dotted(className: string, text: string, dot?: string): HTMLElement {
+  const el = part('span', className);
+  if (dot) {
+    const mark = part('span', 'dot');
+    mark.dataset.dot = dot;
+    mark.setAttribute('aria-hidden', 'true');
+    el.append(mark);
+  }
+  el.append(part('span', 'words', text));
+  return el;
+}
+function toggle(key: string, on: boolean, name: string): HTMLInputElement {
+  const box = part('input', 'switch');
+  box.type = 'checkbox';
+  box.setAttribute('role', 'switch');
+  box.setAttribute('aria-label', name);
+  box.checked = on;
+  box.dataset.key = key;
+  box.dataset.id = `switch:${key}`;
+  return box;
+}
+function tile(content: Node | string): HTMLElement {
+  const el = part('span', 'tile', content);
+  el.setAttribute('aria-hidden', 'true');
+  return el;
+}
+const icon = (name: IconName) => iconSvg(name, document);
+// A long name is cut off with "…", so hovering shows all of it.
+function titled(className: string, text: string): HTMLElement {
+  const el = part('span', className, text);
+  el.title = text;
+  return el;
+}
+const itemText = (label: string, status: string, dot?: string) => part('span', 'text', titled('name', label), dotted('status', status, dot));
+
+function menuRow(row: Row, title: string): HTMLElement {
+  switch (row.kind) {
+    case 'nav':
+      return rowButton(`nav:${row.key}`, 'row', icon(row.icon), part('span', 'label', row.label), dotted('value', row.value, row.dot), icon('chevron-right'));
+    case 'tool':
+      return part('label', 'row item', tile(icon(row.icon)), itemText(row.label, row.status), toggle(row.key, row.on, row.label));
+    case 'connector':
+      return part('div', 'row item', rowButton(`open:${row.key}`, 'open', tile(row.letter), itemText(row.label, row.status, row.dot)), toggle(row.key, row.on, row.label));
+    case 'switch':
+      return part('label', 'row', part('span', 'label', row.label), toggle(row.key, row.on, `${title}: ${row.label}`));
+    case 'choice': {
+      const radio = part('input', 'sr-only');
+      radio.type = 'radio';
+      radio.name = 'approval';
+      radio.value = row.key;
+      radio.checked = row.checked;
+      radio.disabled = row.disabled;
+      radio.dataset.id = `choice:${row.key}`;
+      const el = part('label', row.disabled ? 'row choice disabled' : 'row choice', radio, icon(row.icon), part('span', 'label', row.label));
+      if (row.checked) el.append(icon('check'));
+      return el;
+    }
+    case 'action':
+      return rowButton(`action:${row.key}`, 'row', icon(row.icon), part('span', 'label', row.label));
+    case 'link': {
+      const a = part('a', 'row', icon(row.icon), part('span', 'label', row.label));
+      a.href = row.href; // createWindow() opens web links in the default browser
+      a.target = '_blank';
+      a.rel = 'noreferrer';
+      a.dataset.id = `link:${row.label}`;
+      return a;
+    }
+    case 'notice': {
+      const el = dotted(row.dot ? 'notice marked' : 'notice', row.label, row.dot);
+      el.setAttribute('role', 'status');
+      return el;
+    }
+    case 'section':
+      return part('div', 'section', row.label);
+    case 'divider': {
+      const el = part('div', 'divider');
+      el.setAttribute('role', 'separator');
+      return el;
+    }
+  }
+}
+function buildPage(page: Page, title: string | undefined, rows: Row[]): HTMLElement {
+  const el = part('div', 'menu-page');
+  el.dataset.page = typeof page === 'string' ? page : `connector:${page.connector}`;
+  if (title !== undefined) {
+    const back = rowButton('back', 'row back', icon('chevron-left'), titled('label', title));
+    back.setAttribute('aria-label', `Back: ${title}`);
+    el.append(back);
+  }
+  // A long connector list scrolls; the divider, the link and Reload under it stay put.
+  const cut = rows.some((r) => r.kind === 'connector') ? rows.map((r) => r.kind).lastIndexOf('divider') : -1;
+  const list = part('div', 'menu-list');
+  let group: HTMLElement = list;
+  for (const row of cut < 0 ? rows : rows.slice(0, cut)) {
+    if (row.kind === 'section') {
+      // the approval choices are one radio group, named by the section label
+      group = part('div', 'group');
+      group.setAttribute('role', 'radiogroup');
+      group.setAttribute('aria-label', row.label);
+      list.append(group);
+    }
+    group.append(menuRow(row, title ?? ''));
+  }
+  el.append(list);
+  if (cut >= 0) el.append(part('div', 'menu-foot', ...rows.slice(cut).map((r) => menuRow(r, title ?? ''))));
+  return el;
+}
+// A redraw of the same page changes it in place, so focus, the list's scroll and a sliding switch knob survive.
+function patchChildren(old: Node, next: Node): void {
+  const kids = [...next.childNodes];
+  if (old.childNodes.length !== kids.length) return (old as Element).replaceChildren(...kids);
+  [...old.childNodes].forEach((kid, i) => patch(kid, kids[i]));
+}
+function patch(old: ChildNode, next: ChildNode): void {
+  if (old.nodeName !== next.nodeName) return old.replaceWith(next);
+  if (old instanceof Text) {
+    if (old.data !== (next as Text).data) old.data = (next as Text).data;
+    return;
+  }
+  const was = old as Element;
+  const now = next as Element;
+  for (const { name } of [...was.attributes]) if (!now.hasAttribute(name)) was.removeAttribute(name);
+  for (const { name, value } of [...now.attributes]) if (was.getAttribute(name) !== value) was.setAttribute(name, value);
+  if (was instanceof HTMLInputElement) was.checked = (now as HTMLInputElement).checked;
+  patchChildren(was, now);
+}
+function focusRow(id: string): void {
+  if (!shownPage) return;
+  const target = shownPage.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]:not(:disabled)`) ?? shownPage.querySelector<HTMLElement>('button, input:not(:disabled), a');
+  target?.focus({ preventScroll: true });
+  // A row far down a long list is scrolled to; scrollIntoView could scroll the card too.
+  const list = target?.closest<HTMLElement>('.menu-list');
+  if (!target || !list) return;
+  const row = target.getBoundingClientRect();
+  const box = list.getBoundingClientRect();
+  if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
+  else if (row.top < box.top) list.scrollTop -= box.top - row.top;
+}
+// The card goes to the new page's size while the two pages cross-fade.
+function changePage(old: HTMLElement, next: HTMLElement): void {
+  const from = { width: toolsPanel.offsetWidth, height: toolsPanel.offsetHeight }; // mid-move: where it is now
+  for (const a of toolsPanel.getAnimations()) a.cancel();
+  toolsPanel.querySelectorAll('.menu-page.old').forEach((el) => el.remove());
+  toolsPanel.classList.toggle('one', typeof menuPage !== 'string');
+  if (reducedMotion()) return old.replaceWith(next);
+  old.style.width = `${old.offsetWidth}px`;
+  old.style.height = `${old.offsetHeight}px`;
+  old.classList.add('old');
+  old.inert = true;
+  toolsPanel.append(next);
+  const to = { width: toolsPanel.offsetWidth, height: toolsPanel.offsetHeight };
+  // Held at its final size while the card moves, so its rows don't reflow or grow a scrollbar on the way.
+  next.style.width = `${next.offsetWidth}px`;
+  next.style.height = `${next.offsetHeight}px`;
+  next.style.flexShrink = '0';
+  const px = (s: { width: number; height: number }) => ({ width: `${s.width}px`, height: `${s.height}px` });
+  toolsPanel.animate([px(from), px(to)], { duration: 200, easing: EASE });
+  next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: EASE });
+  old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: EASE, fill: 'forwards' });
+  setTimeout(() => {
+    old.remove();
+    next.style.cssText = '';
+  }, 200);
+}
+// The "Ask me again" row and its divider shrink away; then the menu is drawn without them.
+function collapseReset(row: HTMLElement): void {
+  for (const el of [row.previousElementSibling as HTMLElement, row]) {
+    el.animate(
+      [{ height: `${el.offsetHeight}px`, opacity: 1 }, { height: '0px', minHeight: '0px', marginTop: '0px', marginBottom: '0px', opacity: 0 }],
+      { duration: 200, easing: EASE, fill: 'forwards' },
+    );
+  }
+  collapseTimer = window.setTimeout(() => {
+    collapseTimer = 0;
+    renderMenu(undefined, false);
+  }, 200);
+}
+// `focus` names the row to focus; without it, focus stays on its row, and never moves in from outside the menu.
+function renderMenu(focus?: string, collapse = true): void {
+  if (!menuState || (shownPage && awaited(menuState, menuPage))) return;
+  const view = pageRows(menuState, menuPage);
+  menuPage = view.page; // a connector that is gone gives the connectors page
+  const next = buildPage(menuPage, view.title, view.rows);
+  const held = toolsPanel.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.id : undefined;
+  const samePage = shownPage?.dataset.page === next.dataset.page;
+  const reset = shownPage?.querySelector<HTMLElement>('[data-id="action:reset-chat"]');
+  if (samePage && reset && !next.querySelector('[data-id="action:reset-chat"]') && collapse && !reducedMotion()) {
+    if (!collapseTimer) collapseReset(reset);
+    return;
+  }
+  clearTimeout(collapseTimer);
+  collapseTimer = 0;
+  if (samePage) patchChildren(shownPage!, next);
+  else {
+    if (shownPage) changePage(shownPage, next);
+    else {
+      toolsPanel.classList.toggle('one', typeof menuPage !== 'string');
+      toolsPanel.replaceChildren(next);
+    }
+    shownPage = next;
+  }
+  if (focus !== undefined) focusRow(focus);
+  else if (held !== undefined && !shownPage!.contains(document.activeElement)) focusRow(held);
+}
+function goTo(page: Page, focus: string): void {
+  menuPage = page;
+  renderMenu(focus);
+}
+function goBack(): void {
+  const from = menuPage;
+  const up = backTo(from);
+  if (up) goTo(up, typeof from === 'string' ? `nav:${from}` : `open:${from.connector}`);
+}
+function expanded(open: boolean): void {
   for (const b of toolsButtons) b.setAttribute('aria-expanded', String(open));
+}
+// Gone at once: for whatever takes the menu's place.
+function hideMenu(): void {
+  menuOpen = false;
+  clearTimeout(closeTimer);
+  clearTimeout(collapseTimer);
+  collapseTimer = 0;
+  for (const a of toolsPanel.getAnimations()) a.cancel();
+  toolsPanel.hidden = true;
+  toolsPanel.inert = false;
+  toolsPanel.replaceChildren();
+  shownPage = undefined;
+  expanded(false);
   refit();
 }
-function renderTools(state: ToolsState): void {
-  const label = `${state.count} tools and connectors on`;
-  for (const b of toolsButtons) {
-    b.textContent = String(state.count);
-    b.setAttribute('aria-label', label);
-    b.hidden = state.count === 0;
-  }
-  if (state.count === 0 && !toolsPanel.hidden) closeTools(); // nothing left to show
-  const focused = (document.activeElement as HTMLInputElement | null)?.dataset?.key;
-  toolsList.replaceChildren(
-    ...state.items.map((item) => {
-      const li = document.createElement('li');
-      const row = document.createElement('label');
-      const box = document.createElement('input');
-      box.type = 'checkbox';
-      box.checked = item.on;
-      box.dataset.key = item.key;
-      const text = document.createElement('span');
-      text.textContent = item.mark ? `${item.mark} ${item.label}` : item.label;
-      row.append(box, text);
-      li.append(row);
-      if (item.key === focused) queueMicrotask(() => box.focus());
-      return li;
-    }),
-  );
+// Fades out and drops, then hides. A timer, not the animation's end, so it also hides while the window isn't drawn.
+function closeMenu(refocus = true): void {
+  if (!menuOpen) return;
+  menuOpen = false;
+  expanded(false);
+  if (refocus) (menuOpener.offsetParent === null ? input : menuOpener).focus();
+  if (reducedMotion()) return hideMenu();
+  toolsPanel.inert = true;
+  toolsPanel.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(8px)' }], { duration: 120, easing: EASE, fill: 'forwards' });
+  closeTimer = window.setTimeout(hideMenu, 120);
 }
-function closeTools(): void {
-  toolsOpen(false);
-  if (compact && mode !== 'collapsed') setMode(toolsFrom);
-  const back = toolsOpener.hidden || toolsOpener.offsetParent === null ? input : toolsOpener;
-  back.focus();
-}
-function toggleTools(opener: HTMLElement): void {
-  if (!toolsPanel.hidden) return closeTools();
-  toolsOpener = opener;
+function openMenu(opener: HTMLElement): void {
+  if (!menuState) return;
   if (!chatsPanel.hidden) void showList(false);
-  toolsFrom = mode === 'chats' ? 'collapsed' : mode; // the list was just closed above
-  toolsOpen(true);
-  if (compact) setMode('chat'); // the box grows to hold the panel
-  toolsList.querySelector<HTMLInputElement>('input')?.focus();
+  hideMenu(); // an open during the fade-out wins
+  menuOpener = opener;
+  menuOpen = true;
+  menuPage = 'menu';
+  toolsPanel.hidden = false;
+  expanded(true);
+  renderMenu('nav:tools');
+  if (!reducedMotion()) toolsPanel.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 150, easing: EASE });
+  refit(); // the compact box grows to its full height to hold the card
 }
-toolsButtons.forEach((b) => b.addEventListener('click', () => toggleTools(b)));
-toolsList.addEventListener('change', (e) => {
-  const box = e.target as HTMLInputElement;
-  if (box.dataset.key) pet.setToolOn(box.dataset.key, box.checked); // main answers with the new state
+function renderTools(state: ToolsState): void {
+  menuState = state;
+  toolsButton.textContent = String(state.count);
+  toolsButton.setAttribute('aria-label', `${state.count} tools and connectors on`);
+  toolsButton.hidden = false; // also at 0: it is the full box's only way back in
+  if (menuOpen) renderMenu();
+}
+toolsButtons.forEach((b) => b.addEventListener('click', () => (menuOpen ? closeMenu() : openMenu(b))));
+toolsPanel.addEventListener('click', (e) => {
+  const id = (e.target as HTMLElement).closest<HTMLElement>('button[data-id]')?.dataset.id;
+  if (!id) return;
+  if (id === 'back') goBack();
+  else if (id === 'nav:tools') goTo('tools', 'back');
+  else if (id === 'nav:connectors') goTo('connectors', 'back');
+  else if (id.startsWith('open:')) goTo({ connector: id.slice('open:'.length) }, 'back');
+  else if (id === 'action:reload') pet.toolsAction('reload');
+  else if (id === 'action:reset-chat') pet.toolsAction('reset-chat');
 });
+toolsPanel.addEventListener('change', (e) => {
+  const box = e.target as HTMLInputElement; // main answers each with the new state
+  if (box.dataset.key) pet.setToolOn(box.dataset.key, box.checked);
+  else if (box.type === 'radio' && typeof menuPage !== 'string') pet.setToolApproval(menuPage.connector, box.value as 'ask' | 'auto' | 'deny');
+});
+// A browser's radios pick as the arrows move, which would pass "Run without asking" (and its dialog) on the way to Deny.
+// Here the arrows only move; Space or Enter picks.
 toolsPanel.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape') return;
-  e.stopPropagation(); // Esc closes the panel only, it does not also collapse the compact box
-  closeTools();
+  const radio = e.target as HTMLInputElement;
+  if (radio.type !== 'radio') return;
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    radio.click();
+    return;
+  }
+  const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+  if (!step) return;
+  e.preventDefault();
+  const group = [...radio.closest('.group')!.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+  group[(group.indexOf(radio) + step + group.length) % group.length].focus();
+});
+// A click elsewhere in the box closes it; focus goes wherever the click puts it.
+document.getElementById('box')!.addEventListener('pointerdown', (e) => {
+  const t = e.target as Node;
+  if (menuOpen && !toolsPanel.contains(t) && !toolsButtons.some((b) => b.contains(t))) closeMenu(false);
 });
 pet.onToolsState(renderTools);
 
@@ -916,6 +1270,7 @@ pet.onBoxLayout((l) => {
 
 function setMode(m: Mode): void {
   const from = compact ? currentRect() : undefined; // before anything changes
+  if (m !== 'chat' && !toolsPanel.hidden) hideMenu(); // the menu only fits the chat box
   const before = surface;
   leaving++;
   document.body.classList.remove('leaving');
@@ -930,7 +1285,6 @@ function setMode(m: Mode): void {
     document.body.style.setProperty('--from-h', `${before.h}px`);
   } else delete document.body.dataset.slide;
   mode = m;
-  if (m !== 'collapsed') setReady(false); // seeing the card (or anything but the pill) clears the dot
   document.body.dataset.mode = m;
   input.placeholder = placeholder(m);
   if (m === 'chat') refreshTitle();
@@ -960,7 +1314,8 @@ function chatHeight(): number {
   const box = chatHead.parentElement!; // #box: its border takes height from #messages too
   const border = box.offsetHeight - box.clientHeight;
   const card = approval.hidden ? 0 : approval.offsetHeight + parseFloat(getComputedStyle(approval).marginBottom);
-  return border + chatHead.offsetHeight + content + card + thinking.offsetHeight + chatStage.offsetHeight + form.offsetHeight; // the form, not the bar: the bar may still be morphing
+  const alert = strip.hidden ? 0 : strip.offsetHeight + parseFloat(getComputedStyle(strip).marginTop);
+  return border + chatHead.offsetHeight + alert + content + card + thinking.offsetHeight + chatStage.offsetHeight + form.offsetHeight; // the form, not the bar: the bar may still be morphing
 }
 // The All chats list: its header, search and rows, up to MODE_MAX.chats (then #chat-list scrolls). Measured from the last row.
 function listHeight(): number {
@@ -997,7 +1352,7 @@ new MutationObserver(refit).observe(thinking, watch);
 // Leave the chat box or the card, to a pill. The contents fade out first, then the window shrinks and the bar morphs.
 function leave(to: 'collapsed' | 'working' = 'collapsed'): void {
   if (!chatsPanel.hidden) void showList(false);
-  if (!toolsPanel.hidden) toolsOpen(false);
+  if (!toolsPanel.hidden) hideMenu();
   if ((mode !== 'chat' && mode !== 'finished') || reducedMotion()) return setMode(to);
   document.body.classList.add('leaving');
   const ask = ++leaving;
@@ -1032,7 +1387,7 @@ document.getElementById('head-collapse')!.addEventListener('click', leaveChat);
 // A new chat ends the running reply (it is saved so far), as the tray's New chat does, so Enter can send.
 function compose(): void {
   if (!chatsPanel.hidden) void showList(false); // from the list's New chat or Start a chat
-  if (!toolsPanel.hidden) toolsOpen(false);
+  if (!toolsPanel.hidden) hideMenu();
   if (state === 'thinking') {
     showStage('stop');
     stale = true;
@@ -1068,7 +1423,7 @@ pet.onRestore(() => {
   }
   document.body.classList.add('instant');
   if (!chatsPanel.hidden) void showList(false);
-  if (!toolsPanel.hidden) toolsOpen(false);
+  if (!toolsPanel.hidden) hideMenu();
   setMode('collapsed');
   void bar.offsetWidth; // apply the collapsed size before transitions come back
   delete document.body.dataset.slide; // an animation named now would start when the class goes
@@ -1084,15 +1439,22 @@ function openList(): void {
   setMode('chats'); // after the list is unhidden, so the box grows to hold it
   search.focus(); // again: the list was not displayed yet when showList focused it
 }
-document.getElementById('plus')!.addEventListener('click', openList);
 document.getElementById('head-chats')!.addEventListener('click', openList); // the way to the list from View chat
-// The Ask pill opens the empty chat; with the reply-ready dot showing it opens the kept card instead.
-document.getElementById('ask')!.addEventListener('click', () => {
+// The Ask pill opens the empty chat, or, while it shows an alert, what raised it.
+askButton.addEventListener('click', () => {
   if (askHeld) return void (askHeld = false); // the press was a hold or a drag: it moved the box instead
-  if (!readyDot.hidden && doneKept) setMode('finished');
-  else compose();
+  if (shownAlert) return pet.openAlert();
+  compose();
 });
+pet.onAlert(showAlert);
+// An alert the pet has: nothing to draw here, only to announce.
+pet.onAlertSay((a) => {
+  const { label, n } = (a ?? {}) as { label?: unknown; n?: unknown };
+  if (typeof label === 'string' && typeof n === 'number') say(label.slice(0, 120), n);
+});
+pet.onAlertOpen(openAlert);
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && menuOpen) return menuPage === 'menu' ? closeMenu() : goBack(); // the menu first: Esc does not also collapse
   if (e.key !== 'Escape' || !compact || mode === 'collapsed' || mode === 'working') return;
   if (mode === 'chat') return leaveChat();
   if (mode === 'chats') return listEscape();
@@ -1147,7 +1509,7 @@ boxEl.addEventListener('pointerdown', (e) => {
     askPress = { x: e.clientX, y: e.clientY, id: e.pointerId, timer: window.setTimeout(askToDrag, HOLD_MS) };
     return;
   }
-  if (t.closest('button, textarea, input, a, .msg, #chat-list') || (t.scrollHeight > t.clientHeight && e.offsetX > t.clientWidth)) return;
+  if (t.closest('button, textarea, input, a, .msg, #chat-list, #tools') || (t.scrollHeight > t.clientHeight && e.offsetX > t.clientWidth)) return;
   boxEl.setPointerCapture(e.pointerId);
   dragging = true;
   pet.dragBox('start');
